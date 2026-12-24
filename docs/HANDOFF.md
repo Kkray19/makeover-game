@@ -30,11 +30,15 @@ The script runs six artist agents (one owner per file set: face and body, eyes a
 ## What to tell Krish at the end of milestone 1
 What works, what to open on the phone (`npm run dev` prints a Network address; same Wi-Fi), and an honest verdict on the art with options: keep iterating code-drawn art, hire an illustrator for faces and hair on the same rig, or generated layers (risks: style drift and transparency). Then **stop and wait for his go-ahead** before milestone 2.
 
-## Open question for Krish: a github.io link for testing
-He asked for a public link to share with his girlfriend. Not done, on purpose:
-- Pages from a **private** repo needs a paid GitHub plan, and the site would be **public** anyway. The repo is currently free-tier and private (the plan could not be read from `gh`).
-- His rules: ask before deploying, spending money or making the repo public. The build already works from a sub-folder (`base: './'`).
-- Options to offer: (a) make the repo public, then enable Pages from a `gh-pages` branch (no GitHub Actions, his minutes are limited); (b) upgrade to a paid plan; (c) host the built `dist/` somewhere else he approves. Ask which, then do it only after his yes.
+## The public test link
+https://kkray19.github.io/makeover-game/ is live. Krish chose to make the repo public for it (December 23, 2026). It serves the `gh-pages` branch, which holds only the built game, so no GitHub Actions workflow of ours is involved.
+
+It does **not** update by itself. It currently shows the round 1 art. To publish a newer build, ask Krish first, then:
+1. `npm run check`, then `npx vite build --sourcemap false`.
+2. Clone the `gh-pages` branch into a separate scratch folder, replace its files with the contents of `dist/`, and keep the empty `.nojekyll` file.
+3. Commit and push `gh-pages` normally (no force-push). The site refreshes in a minute or two.
+
+The repo is public now: never commit secrets, personal details or local paths.
 
 ## Gotchas
 - The original repo path had spaces: always quote paths. In zsh an unquoted `$VAR` holding several words is not split. On macOS use `sed -i ''`.

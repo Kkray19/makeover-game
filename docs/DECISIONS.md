@@ -9,7 +9,8 @@ One line per default I picked, with the reason.
 - npm for packages. It ships with Node and keeps the later Capacitor step simple.
 - TypeScript 6.0.3, not 7.x. `typescript-eslint` supports TypeScript below 6.1, and forcing a peer mismatch would make lint results untrustworthy.
 - ESLint enforces the `@author Krish Kowli` header on every source file, config and tests included, so it can't be forgotten.
-- Screenshots for pull requests are committed under `docs/screenshots/` and linked from the PR body. A private repo has no other place to host them.
+- Screenshots for pull requests are committed under `docs/screenshots/` and linked from the PR body.
+- The repo is public (Krish's choice) so GitHub Pages can host a free test link. Pages serves the built game from the `gh-pages` branch, published by hand, without a workflow file in the repo.
 - `.claude/launch.json` is committed so the desktop app's preview can start the dev server.
 
 ## Art and rig

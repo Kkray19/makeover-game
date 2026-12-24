@@ -3,7 +3,7 @@
 Read `docs/BRIEF.md` first. Update this file before every push.
 
 ## Done
-- Private repo, docs, rules, decisions.
+- Repo (public since December 23, 2026), docs, rules, decisions.
 - Toolchain: TypeScript 6 (strict), Vite 8, React 19, PixiJS 8, Vitest 5, ESLint 10 with an `@author` header rule. `npm run check` runs typecheck, lint and tests.
 - Rig contract (`src/art/`): geometry from `Features`, layer registry and z order, hand-tuned skin ramps for all five tones, three hair modules, a headless PNG preview (`npm run art:render`) and an art gate test that checks every layer for every girl.
 - Engine: pure coverage grid (85% rule, per-pimple regions), step state machine, versioned on-device save. All unit tested.
@@ -21,7 +21,7 @@ Read `docs/BRIEF.md` first. Update this file before every push.
 - Follow `docs/HANDOFF.md`: run art round 2, re-test both tools, final screenshots, art verdict. Then show Krish milestone 1, give the verdict, and wait for the go-ahead before milestone 2 (one tiny full loop).
 
 ## Open questions
-- Krish wants a github.io link to share for testing. Not done: it needs a decision from him (public repo, paid plan, or other hosting). Options in `docs/HANDOFF.md`.
+- None. (The public test link is live: https://kkray19.github.io/makeover-game/. It shows round 1 art and is updated by hand, see `docs/HANDOFF.md`.)
 
 ## Known gaps / not verified
 - iOS Safari: the iOS Simulator on the dev Mac hung at boot, so the art and touch were only checked in a desktop browser at iPhone size. Check on a real phone.

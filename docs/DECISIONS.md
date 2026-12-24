@@ -22,6 +22,8 @@ One line per default I picked, with the reason.
 - `npm run art:render` uses `@resvg/resvg-js` (dev only) to preview art without a browser. The browser is still the final judge.
 - `src/art/layers.test.ts` renders every layer for all five girls and three hair types, and fails on invalid markup or art drawn outside a layer's bounds.
 - The closed smile is part of the lip outline (`SMILE_LIFT` in `geometry.ts`), shared by the bad-day and finished mouths. One outline means the lipstick swap under the finger never shows a fringe; the bad-day mouth looks glum through chapped texture and corner shadow instead.
+- The lower lip tapers into the mouth corners and the jaw width follows the face width (round 2). A lower lip that dropped straight from the corners read as a bowl, not a smile, and wide faces looked like a triangle.
+- Eye makeup, and any later eye tool, draws from `lidsOf(eye)` in `layers/eyes.ts`: the relaxed lids sit lower than `geo.eyes.*.opening`.
 - Faces differ through data: face width, jaw, eye size, tilt, lid fold, eye spacing, brow arch, nose width and lip fullness. No girl gets her own drawing code.
 - `npm run art:render --crop` renders the whole stage and then cuts out the pixels. Cropping with a tighter SVG viewBox crashes resvg when a clipped layer falls outside the crop.
 - Texture memory is estimated at 18 to 23 MB for one girl on an iPhone (computed from layer sizes, not measured). Hair textures are sized for the bigger bad-day look, so passing the look to the hair bounds would save memory later.

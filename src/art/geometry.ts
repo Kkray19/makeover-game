@@ -23,19 +23,19 @@ const SMILE_LIFT = 14;
 /** Face outline: crown, temple, jaw, chin, mirrored. */
 function buildFace(hw: number, f: Features): Shape {
   const s = f.jawSoftness;
-  const jawHW = 138 + (1 - s) * 22;
-  const jawY = 704 - (1 - s) * 10;
-  const chinHW = 54 + s * 16;
+  const jawHW = (148 + (1 - s) * 18) * f.faceWidth;
+  const jawY = 690 - (1 - s) * 8;
+  const chinHW = 26 + s * 14;
   const b = new PathBuilder();
   b.moveTo(CX, TOP);
   b.cubicTo(CX + hw * 0.62, TOP, CX + hw, TOP + 92, CX + hw, 452);
   // The handle into the jaw corner points along the handle out of it, so there is no dent.
   const outY = 754 + s * 6 - jawY;
   const outLen = Math.hypot(30, outY);
-  b.cubicTo(CX + hw, 566, CX + jawHW + (30 / outLen) * 59, jawY - (outY / outLen) * 59, CX + jawHW, jawY);
+  b.cubicTo(CX + hw, 560, CX + jawHW + (30 / outLen) * 76, jawY - (outY / outLen) * 76, CX + jawHW, jawY);
   b.cubicTo(CX + jawHW - 30, 754 + s * 6, CX + chinHW + 30, CHIN, CX, CHIN);
   b.cubicTo(CX - chinHW - 30, CHIN, CX - jawHW + 30, 754 + s * 6, CX - jawHW, jawY);
-  b.cubicTo(CX - jawHW - (30 / outLen) * 59, jawY - (outY / outLen) * 59, CX - hw, 566, CX - hw, 452);
+  b.cubicTo(CX - jawHW - (30 / outLen) * 76, jawY - (outY / outLen) * 76, CX - hw, 560, CX - hw, 452);
   b.cubicTo(CX - hw, TOP + 92, CX - hw * 0.62, TOP, CX, TOP);
   return b.close().build();
 }
@@ -179,8 +179,8 @@ export function makeGeometry(f: Features): Geometry {
   const lower = new PathBuilder()
     .moveTo(L, cy)
     .cubicTo(CX - mw * 0.28, lineSag, CX + mw * 0.28, lineSag, R, cy)
-    .cubicTo(R - mw * 0.1, my + lh * 0.85, CX + mw * 0.28, my + lh * 1.0, CX, my + lh * 1.04)
-    .cubicTo(CX - mw * 0.28, my + lh * 1.0, L + mw * 0.1, my + lh * 0.85, L, cy)
+    .cubicTo(R - mw * 0.15, my + lh * 0.5, CX + mw * 0.26, my + lh * 1.04, CX, my + lh * 1.04)
+    .cubicTo(CX - mw * 0.26, my + lh * 1.04, L + mw * 0.15, my + lh * 0.5, L, cy)
     .close()
     .build();
   const whole = new PathBuilder()
@@ -189,8 +189,8 @@ export function makeGeometry(f: Features): Geometry {
     .quadTo(CX - mw * 0.04, my - uh * 1.02, CX, my - uh * 0.72)
     .quadTo(CX + mw * 0.04, my - uh * 1.02, CX + mw * 0.1, my - uh)
     .cubicTo(CX + mw * 0.3, my - uh * 0.95, R - mw * 0.12, cy - uh * 0.15, R, cy)
-    .cubicTo(R - mw * 0.1, my + lh * 0.85, CX + mw * 0.28, my + lh * 1.0, CX, my + lh * 1.04)
-    .cubicTo(CX - mw * 0.28, my + lh * 1.0, L + mw * 0.1, my + lh * 0.85, L, cy)
+    .cubicTo(R - mw * 0.15, my + lh * 0.5, CX + mw * 0.26, my + lh * 1.04, CX, my + lh * 1.04)
+    .cubicTo(CX - mw * 0.26, my + lh * 1.04, L + mw * 0.15, my + lh * 0.5, L, cy)
     .close()
     .build();
   const line = new PathBuilder().moveTo(L, cy).cubicTo(CX - mw * 0.28, lineSag, CX + mw * 0.28, lineSag, R, cy).build();

@@ -1,6 +1,6 @@
 /**
- * Art for the finger tools: the pimple remover (a pastel blemish wand) and the lipstick. Each is
- * drawn upright with its working tip at the origin, then leaned 30 degrees so the tip sits at the
+ * Art for the finger tools: the pimple remover (a pastel blemish wand with an open ring, so the bump
+ * shows through as it pops) and the lipstick. Each is drawn upright with its working tip at the origin, then leaned 30 degrees so the tip sits at the
  * lower left of `bounds` and the handle clears the finger. The engine lands `tip` on the finger.
  *
  * @author Krish Kowli
@@ -12,7 +12,7 @@ import type { Point, ToolArt } from './types';
 
 const LEAN = 30;
 
-/** Decorative pastels: a mint wand with a lilac pearl, a lilac lipstick case, shared gold trim. */
+/** Decorative pastels: a mint wand with a lilac end pearl, a lilac lipstick case, shared gold trim. */
 const MINT = '#8FDCCB';
 const LILAC = '#C9B2F2';
 const ROSE = '#FF9FB2';
@@ -101,11 +101,14 @@ const heart = (y: number, s: number): string =>
 
 // ---- Blemish wand ----
 
+/** The centre of the ring: the pimple sits inside it. */
 const WAND_TIP: Point = { x: 30, y: 208 };
+/** Centre line and thickness of the ring. The opening clears the biggest pimple's bump. */
+const RING = { r: 21.5, wire: 5 };
 
 export const pimpleTool: ToolArt = {
   id: 'pimple-remover',
-  bounds: { x: 0, y: 0, w: 164, h: 238 },
+  bounds: { x: 0, y: 0, w: 164, h: 244 },
   tip: WAND_TIP,
   build: (uid) => {
     const id = (name: string): string => `${uid}-wand-${name}`;
@@ -115,13 +118,26 @@ export const pimpleTool: ToolArt = {
       cylinder(id('handle'), MINT, mintDark, 13) +
       metal(id('gold'), 10.5) +
       metal(id('neck'), 5.5) +
-      pearl(id('ball'), LILAC, lilacEdge);
+      pearl(id('ball'), LILAC, lilacEdge) +
+      linear(
+        id('ring'),
+        [{ o: 0, c: lighten(GOLD, 0.75) }, { o: 0.3, c: GOLD }, { o: 0.55, c: mix(GOLD, GOLD_DARK, 0.5) }, { o: 0.78, c: lighten(GOLD, 0.35) }, { o: 1, c: mix(GOLD, GOLD_DARK, 0.55) }],
+        -24,
+        -14,
+        24,
+        14,
+        true,
+      );
+    const arc = (r: number, a0: number, a1: number, color: string, w: number, o: number): string => {
+      const at = (deg: number): string => `${n(Math.cos((deg * Math.PI) / 180) * r)} ${n(Math.sin((deg * Math.PI) / 180) * r)}`;
+      return `<path d="M${at(a0)}A${n(r)} ${n(r)} 0 0 1 ${at(a1)}" fill="none" stroke="${color}" stroke-opacity="${o}" stroke-width="${w}" stroke-linecap="round"/>`;
+    };
     const handle = 'M7.6 -56C9.6 -84 13.2 -108 13 -134C12.8 -160 10.4 -180 9 -197L-9 -197C-10.4 -180 -12.8 -160 -13 -134C-13.2 -108 -9.6 -84 -7.6 -56Z';
     const groove = (y: number, w: number): string =>
       `<path d="M${n(-w)} ${y}Q0 ${y + 4.5} ${n(w)} ${y}" fill="none" stroke="${mintDark}" stroke-opacity="0.5" stroke-width="1.8" stroke-linecap="round"/>` +
       `<path d="M${n(-w)} ${y + 1.8}Q0 ${y + 6.3} ${n(w)} ${y + 1.8}" fill="none" stroke="#FFFFFF" stroke-opacity="0.5" stroke-width="1" stroke-linecap="round"/>`;
     const art =
-      // End pearl, handle, grip grooves, heart, collar, neck, then the working pearl on top.
+      // End pearl, handle, grip grooves, heart, collar, neck, then the open ring on top.
       `<circle cx="0" cy="-205" r="9.5" fill="${url(id('ball'))}"/>` +
       `<path d="${turned([[8.4, -201], [10.4, -198], [10.4, -191], [9.6, -188]], 1.6)}" fill="${url(id('gold'))}"/>` +
       `<path d="${handle}" fill="${url(id('handle'))}"/>` +
@@ -132,11 +148,20 @@ export const pimpleTool: ToolArt = {
       groove(-86, 8) +
       `<path d="${heart(-139, 7)}" fill="${ROSE}" stroke="${CREAM}" stroke-width="1.6" stroke-linejoin="round"/>` +
       `<path d="${turned([[6.6, -61], [10, -58], [10, -50], [6.4, -46]], 2.4)}" fill="${url(id('gold'))}"/>` +
-      `<path d="${turned([[3, -20], [5.6, -47]], 1)}" fill="${url(id('neck'))}"/>` +
-      `<circle cx="0" cy="-13" r="13.5" fill="${url(id('ball'))}"/>` +
-      `<ellipse cx="-4.8" cy="-18.4" rx="4" ry="2.6" transform="rotate(-40 -4.8 -18.4)" fill="#FFFFFF" fill-opacity="0.95"/>` +
-      `<circle cx="5.4" cy="-7" r="1.3" fill="#FFFFFF" fill-opacity="0.75"/>`;
-    return `<defs>${defs}</defs>${dropShadow(WAND_TIP, -13, -203, 17)}${leaned(WAND_TIP, art)}`;
+      `<path d="${turned([[3.4, -23], [5.6, -47]], 1)}" fill="${url(id('neck'))}"/>` +
+      `<circle cx="0" cy="0" r="${RING.r}" fill="none" stroke="${mix(GOLD, GOLD_DARK, 0.8)}" stroke-width="${RING.wire}"/>` +
+      `<circle cx="0" cy="0" r="${RING.r}" fill="none" stroke="${url(id('ring'))}" stroke-width="${RING.wire - 1.2}"/>` +
+      arc(RING.r + 0.6, 196, 262, lighten(GOLD, 0.88), 1.5, 0.95) +
+      arc(RING.r + 0.6, 16, 62, lighten(GOLD, 0.7), 1.2, 0.7) +
+      `<circle cx="0" cy="${n(-RING.r - 2.6)}" r="5.2" fill="${url(id('ball'))}"/>` +
+      `<ellipse cx="-1.7" cy="${n(-RING.r - 4.6)}" rx="1.6" ry="1.1" transform="rotate(-40 -1.7 ${n(-RING.r - 4.6)})" fill="#FFFFFF" fill-opacity="0.95"/>`;
+    // The ring's own shadow, kept faint so the skin inside stays clear.
+    const ringShadow = Array.from(
+      { length: 6 },
+      (_, i) =>
+        `<circle cx="${WAND_TIP.x + 3.5}" cy="${WAND_TIP.y + 4.5}" r="${RING.r}" fill="none" stroke="${INK}" stroke-opacity="0.035" stroke-width="${n(RING.wire + 5 - i * 1.6)}"/>`,
+    ).join('');
+    return `<defs>${defs}</defs>${ringShadow}${dropShadow(WAND_TIP, -46, -203, 17)}${leaned(WAND_TIP, art)}`;
   },
 };
 

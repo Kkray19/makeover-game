@@ -1,18 +1,43 @@
 /**
  * The comic mustache for the messy look: a fuzzy little handlebar made of individual hairs that
- * follow the lip outward and flick up at the tips. Same design and size on every girl, set a clear
- * strip above her lip and coloured from her own hair and skin.
+ * follow the lip outward and flick up at the tips. Same design on every girl, set a clear strip
+ * above her lip, in the same colours as her unibrow. Its fluff, tilt and curl vary a little with
+ * her own features.
  *
  * @author Krish Kowli
  */
-import { darken, lighten, luminance, mix } from '../color';
+import { darken, hexToRgb, lighten, luminance, mix } from '../color';
 import { padRect } from '../shapes';
 import { n } from '../svg';
 import type { ArtContext, Geometry, LayerDef, Point, Rect } from '../types';
+import { smoothstep, vivid } from './eyes';
 
 /** Clear strip above the lip (the soft clamp adds about 2 px, so 7 to 8 px show) and the design height. */
 const GAP = 5.5;
 const HEIGHT = 30;
+
+/** Her own take on the design: bushier or sleeker, a touch crooked, tips curled high or low. */
+interface Quirk {
+  /** Multiplier on thickness and stray fuzz. */
+  fluff: number;
+  /** Degrees the whole mustache leans, clockwise positive. */
+  tilt: number;
+  /** Multiplier on how high the tips curl. */
+  curl: number;
+}
+
+function quirkOf({ brows, eyes, mouth }: Geometry): Quirk {
+  const seed = (k: number): number => {
+    const v = Math.sin(mouth.w * 12.9898 + brows.right.peak.y * 78.233 + eyes.right.w * k) * 43758.5453;
+    return v - Math.floor(v);
+  };
+  const lean = seed(3.1) * 2 - 1;
+  return {
+    fluff: 1 + (brows.right.thickness / 18 - 1) * 1.1,
+    tilt: Math.sign(lean) * (1.6 + 3 * Math.abs(lean)),
+    curl: 0.82 + 0.4 * seed(7.7),
+  };
+}
 
 /** Small seeded random source, so the fuzz is identical on every build. */
 function seeded(seed: number): () => number {
@@ -93,16 +118,20 @@ function keepClear(geo: Geometry, p: Point, slack: number): Point {
   return over <= 0 ? p : { x: p.x, y: limit - soft * Math.exp(-over / soft) };
 }
 
-function halfShape(zone: Rect, dir: 1 | -1): { at: (t: number, v: number) => Point } {
+function halfShape(zone: Rect, dir: 1 | -1, { fluff, tilt, curl }: Quirk): { at: (t: number, v: number) => Point } {
   const cx = zone.x + zone.w / 2;
+  const lean = Math.tan((tilt * Math.PI) / 180);
   const spine = (t: number): Point => {
     const [seg, s] = t < TURN ? [BODY, t / TURN] : [CURL, (t - TURN) / (1 - TURN)];
-    return { x: cx + (dir * bezier(seg, s, 'x') * zone.w) / 2, y: zone.y + bezier(seg, s, 'y') * zone.h };
+    const base = BODY[3].y;
+    const y = t < TURN ? bezier(seg, s, 'y') : base + (bezier(seg, s, 'y') - base) * curl;
+    const dx = (dir * bezier(seg, s, 'x') * zone.w) / 2;
+    return { x: cx + dx, y: zone.y + y * zone.h + dx * lean };
   };
   /** Half thickness: full over the lip, slim at the curled tip. */
   const thick = (t: number): number => {
     const swell = 0.25 + 0.22 * Math.sin(Math.min(1, t / 0.6) * Math.PI);
-    return zone.h * (t < 0.45 ? swell : swell * (1 - ((t - 0.45) / 0.55) ** 1.15) + 0.03);
+    return zone.h * fluff * (t < 0.45 ? swell : swell * (1 - ((t - 0.45) / 0.55) ** 1.15) + 0.03);
   };
   return {
     at: (t0, v) => {
@@ -121,11 +150,18 @@ function halfShape(zone: Rect, dir: 1 | -1): { at: (t: number, v: number) => Poi
 
 type Tone = 'back' | 'mid' | 'front' | 'lit';
 
-function growHairs(geo: Geometry, dir: 1 | -1, rand: () => number, out: Record<Tone, string[]>): void {
-  const { at } = halfShape(hairZone(geo), dir);
+function growHairs(geo: Geometry, dir: 1 | -1, quirk: Quirk, rand: () => number, out: Record<Tone, string[]>): void {
+  const { at } = halfShape(hairZone(geo), dir, quirk);
+  // Hairs that reach for the nostrils get squashed: it is a mustache, not nose hair.
+  const roof = geo.nose.nostrilY + 13;
+  const nearNose = geo.nose.wingHalf + 6;
+  const fit = (p: Point, slack: number): Point => {
+    const q = keepClear(geo, p, slack);
+    return q.y < roof && Math.abs(q.x - geo.cx) < nearNose ? { x: q.x, y: roof - (roof - q.y) * 0.3 } : q;
+  };
   const hair = (root: Point, mid: Point, tip: Point, w: number): string => {
     const slack = rand() * 4;
-    return hairPath(keepClear(geo, root, slack), keepClear(geo, mid, slack), keepClear(geo, tip, slack), w);
+    return hairPath(fit(root, slack), fit(mid, slack), fit(tip, slack), w);
   };
   const grow = (tone: Tone, count: number, reach: number, width: number, spread: number, wild: number): void => {
     for (let i = 0; i < count; i++) {
@@ -144,36 +180,55 @@ function growHairs(geo: Geometry, dir: 1 | -1, rand: () => number, out: Record<T
   grow('front', 80, 0.17, 0.95, 0.9, 0.7);
   grow('lit', 34, 0.17, 0.85, 0.74, 0.3);
   // Loose fuzz that refuses to lie flat, longest along the bottom edge.
-  for (let i = 0; i < 46; i++) {
+  const strays = Math.round(46 * quirk.fluff ** 2);
+  for (let i = 0; i < strays; i++) {
     const below = rand() < 0.5;
     const side = below ? 1 : -1;
     const t = 0.05 + rand() * 0.6;
-    const lift = (below ? 0.35 : 0.25) + rand() * 0.35;
+    const lift = ((below ? 0.35 : 0.25) + rand() * 0.35) * quirk.fluff;
     out.front.push(hair(at(t, side * 0.75), at(t + 0.035, side * 1.08), at(t + 0.06 + rand() * 0.05, side * (1 + lift)), 0.6));
   }
 }
 
 /**
- * Mustache ink: her hair's line colour taken down until it is firmly darker than her skin. Dark hair
- * is already there; fair hair drops two steps so the gag still lands at phone size.
+ * Her brow colours, by the same recipe as the unibrow (`browTones` in brows.ts, keep them in step):
+ * hair colour eased towards her skin's own shadow, cool black warmed to brown on light skin, then
+ * deepened only until it stands out from her skin.
  */
-function hairInk(line: string, skinBase: string): string {
-  const most = luminance(skinBase) * 0.09;
-  const have = luminance(line);
-  const cap = 0.42 + 0.24 * Math.max(0, 1 - luminance(skinBase) / 0.4);
-  return have <= most ? line : darken(line, Math.min(cap, 1 - (most / have) ** 0.45));
+function furTones({ hair, skin }: ArtContext): Record<'base' | 'dark' | 'light', string> {
+  const ground = luminance(skin.base) + 0.05;
+  const ink = darken(mix(skin.deep, hair.shade, 0.25), 0.62);
+  const readable = (tone: string, contrast: number): string => {
+    let out = tone;
+    for (let k = 0.1; k <= 1 && ground / (luminance(out) + 0.05) < contrast; k += 0.1) out = mix(tone, ink, k);
+    return out;
+  };
+  const [r, , blue] = hexToRgb(hair.base);
+  const cool = smoothstep(-6, 5, blue - r) * smoothstep(0.1, 0.5, luminance(skin.base));
+  const cocoa = vivid(darken(mix(skin.deep, skin.lipDeep, 0.45), 0.7), 0.25);
+  const base = mix(hair.base, cocoa, 0.85 * cool);
+  const light = mix(hair.light, cocoa, 0.8 * cool);
+  const line = mix(hair.line, cocoa, 0.62 * cool);
+  const ease = 0.06 + 0.26 * luminance(skin.base) * (1 - smoothstep(0.02, 0.22, luminance(line))) * (1 - 0.7 * cool);
+  return {
+    base: readable(mix(mix(line, base, 0.35), skin.deep, ease), 2.2),
+    dark: readable(mix(darken(line, 0.12), skin.deep, ease * 0.75), 2.6),
+    light: readable(mix(mix(base, light, 0.6), skin.deep, ease * 0.6), 1.65),
+  };
 }
 
-function buildMustache({ geo, hair, skin }: ArtContext): string {
+function buildMustache(ctx: ArtContext): string {
+  const { geo, skin } = ctx;
   const zone = hairZone(geo);
+  const quirk = quirkOf(geo);
   const out: Record<Tone, string[]> = { back: [], mid: [], front: [], lit: [] };
-  growHairs(geo, 1, seeded(11), out);
-  growHairs(geo, -1, seeded(29), out);
+  growHairs(geo, 1, quirk, seeded(11), out);
+  growHairs(geo, -1, quirk, seeded(29), out);
 
   // A faint shadow on the skin, built from stacked translucent strokes along each half.
   const shadow = ([1, -1] as const)
     .map((dir) => {
-      const { at } = halfShape({ ...zone, y: zone.y + 3 }, dir);
+      const { at } = halfShape({ ...zone, y: zone.y + 3 }, dir, quirk);
       const pts = Array.from({ length: 9 }, (_, i) => at((i / 8) * 0.92, 0.2));
       const d = pts.map((p, i) => `${i ? 'L' : 'M'}${n(p.x)} ${n(p.y)}`).join('');
       return Array.from(
@@ -184,26 +239,26 @@ function buildMustache({ geo, hair, skin }: ArtContext): string {
     })
     .join('');
 
-  const ink = hairInk(hair.line, skin.base);
+  const fur = furTones(ctx);
   // The deeper the skin, the more the lit hairs have to do: they lift the shape off her lip and cheek.
   const deep = Math.max(0, Math.min(1, (0.6 - luminance(skin.base)) / 0.48));
   const tones: Record<Tone, readonly [string, number]> = {
-    back: [mix(ink, skin.base, 0.24), 0.85],
-    mid: [mix(ink, skin.base, 0.1), 0.9],
-    front: [darken(ink, 0.12), 0.94],
-    lit: [mix(mix(hair.light, ink, 0.3 * (1 - deep)), lighten(skin.base, 0.12), 0.55 * deep), 0.8 + 0.1 * deep],
+    back: [fur.dark, 0.92],
+    mid: [mix(fur.base, fur.dark, 0.35), 1],
+    front: [mix(fur.base, fur.light, 0.18), 1],
+    lit: [mix(fur.light, lighten(skin.base, 0.12), 0.28 * deep), 0.9],
   };
 
   // A soft underlay in her hair colour keeps the silhouette solid when the hairs are a pixel wide.
   const underlay = ([1, -1] as const)
     .map((dir) => {
-      const { at } = halfShape(zone, dir);
+      const { at } = halfShape(zone, dir, quirk);
       const edge = (v: number): string[] =>
         Array.from({ length: 15 }, (_, i) => {
           const p = keepClear(geo, at(0.03 + (i / 14) * 0.9, v), 2.5);
           return `${n(p.x)} ${n(p.y)}`;
         });
-      return `<path d="M${[...edge(-0.62), ...edge(0.62).reverse()].join('L')}Z" fill="${mix(ink, skin.base, 0.2)}" fill-opacity="0.55"/>`;
+      return `<path d="M${[...edge(-0.62), ...edge(0.62).reverse()].join('L')}Z" fill="${fur.dark}" fill-opacity="0.7"/>`;
     })
     .join('');
   const hairs = (Object.keys(tones) as Tone[])
@@ -216,7 +271,7 @@ export const mustacheLayers: LayerDef[] = [
   {
     id: 'mustache',
     z: 47,
-    bounds: ({ geo }) => padRect(hairZone(geo), 18),
+    bounds: ({ geo }) => padRect(hairZone(geo), 24),
     build: buildMustache,
   },
 ];

@@ -1,7 +1,8 @@
 /**
- * Lips: bare and chapped (messy), and satin lipstick plus gloss (finished). `geo.mouth.whole` is
- * the lipstick tool's target, so `lipsBare` and `lipsColor` are both painted inside that one clip:
- * the swap under the finger never shows a fringe. Every lipstick tone is derived from the shade.
+ * Lips. At rest: bare and chapped, then satin lipstick plus gloss. `geo.mouth.whole` is the lipstick
+ * tool's target, so `lipsBare` and `lipsColor` are painted inside that one clip and share one parting
+ * line: the swap under the finger never shows a fringe or a step. Then `lipsSmile`, her own smile
+ * from `geo.smile`, drawn over the resting mouth. Every lipstick tone is derived from the shade.
  *
  * @author Krish Kowli
  */
@@ -12,14 +13,12 @@ import type { ArtContext, Geometry, LayerDef, Point, Rect } from '../types';
 
 type Side = 'upper' | 'lower';
 
-/** How the parting line sits inside the shared outline: it lifts for the smile and sags on a bad day. */
-type Mood = 'smile' | 'glum';
+const WHITE = '#FFFFFF';
 
 /** Lip-relative coordinates: `u` runs corner to corner (-1..1), `v` from the parting line (0) to the edge (1). */
 interface LipMap {
   box: Rect;
   half: number;
-  mood: Mood;
   part: (u: number) => Point;
   at: (u: number, v: number, side: Side) => Point;
 }
@@ -90,22 +89,23 @@ function lineYAt(poly: readonly Point[], x: number): number {
   return poly[0]?.y ?? 0;
 }
 
-function lipMap({ mouth }: Geometry, mood: Mood): LipMap {
+/**
+ * The resting mouth. One parting line serves both the chapped and the painted lips, so they can meet
+ * at any paint edge. It is flat with a small dip under the bow, and droops at the ends (a little
+ * more on the left): glum when chapped, a soft pout once painted.
+ */
+function lipMap({ mouth }: Geometry): LipMap {
   const half = mouth.w / 2;
   const x = (u: number): number => mouth.cx + Math.max(-0.995, Math.min(0.995, u)) * half;
   const bell = (u: number, at: number, width: number): number => Math.exp(-(((Math.abs(u) - at) / width) ** 2));
-  // The smile keeps the lifted corners and gets a soft centre dip under the bow. The glum line is
-  // flatter: its middle rides up and its ends sag, inside the very same outline.
   const dip = (u: number): number => {
-    if (mood === 'smile') return mouth.upperH * (0.07 * bell(u, 0, 0.2) - 0.07 * bell(u, 0.42, 0.22));
-    const sag = Math.max(0, (Math.abs(u) - 0.42) / 0.58);
-    return mouth.upperH * (0.32 * sag * sag * (3 - 2 * sag) - 0.12 * bell(u, 0.3, 0.26));
+    const sag = Math.max(0, (Math.abs(u) - 0.4) / 0.6);
+    return mouth.upperH * ((u < 0 ? 0.34 : 0.24) * sag * sag * (3 - 2 * sag) + 0.03 * bell(u, 0, 0.16) - 0.12 * bell(u, 0.32, 0.25));
   };
   const part = (u: number): Point => ({ x: x(u), y: lineYAt(mouth.line.poly, x(u)) + dip(u) });
   return {
     box: polyBounds(mouth.whole.poly),
     half,
-    mood,
     part,
     at: (u, v, side) => {
       const p = part(u);
@@ -203,111 +203,169 @@ function paintLips(ctx: ArtContext, layer: string, map: LipMap, tones: LipTones,
 
 // ---- Bare lips (messy look) ----
 
-/** Cracks as [u, v start, v end, side, width]. */
+/** Fine dry lines as [u, v start, v end, side, width]. */
 const CRACKS: ReadonlyArray<readonly [number, number, number, Side, number]> = [
-  [-0.44, 0.14, 0.62, 'lower', 0.75],
-  [-0.24, 0.08, 0.46, 'lower', 0.65],
-  [-0.06, 0.05, 0.86, 'lower', 1.35],
-  [0.13, 0.12, 0.54, 'lower', 0.65],
-  [0.3, 0.07, 0.8, 'lower', 1.05],
-  [0.5, 0.16, 0.58, 'lower', 0.65],
-  [-0.33, 0.16, 0.7, 'upper', 0.7],
-  [-0.13, 0.2, 0.56, 'upper', 0.55],
-  [0.18, 0.14, 0.72, 'upper', 0.8],
-  [0.4, 0.18, 0.6, 'upper', 0.55],
+  [-0.64, 0.2, 0.7, 'lower', 0.7],
+  [-0.2, 0.08, 0.5, 'lower', 0.75],
+  [-0.07, 0.62, 0.92, 'lower', 0.6],
+  [0.24, 0.1, 0.42, 'lower', 0.7],
+  [0.62, 0.2, 0.66, 'lower', 0.7],
+  [-0.5, 0.2, 0.66, 'upper', 0.6],
+  [-0.1, 0.2, 0.7, 'upper', 0.65],
+  [0.12, 0.16, 0.6, 'upper', 0.6],
+  [0.56, 0.2, 0.62, 'upper', 0.6],
 ];
 
-/** Lifted edges of dry skin as [u, v, side, length, degrees]. */
-const PEELS: ReadonlyArray<readonly [number, number, Side, number, number]> = [
-  [-0.36, 0.4, 'lower', 7, 24],
-  [-0.17, 0.66, 'lower', 8.5, -12],
-  [0.21, 0.58, 'lower', 6.5, 16],
-  [-0.22, 0.46, 'upper', 5.5, -26],
-  [0.29, 0.4, 'upper', 5, 20],
+/** Peeling flakes as [u, v, side, length, height, degrees], sizes relative to the lower lip height. */
+const FLAKES: ReadonlyArray<readonly [number, number, Side, number, number, number]> = [
+  [-0.37, 0.48, 'lower', 0.72, 0.34, 10],
+  [0.42, 0.42, 'lower', 0.56, 0.3, -22],
+  [0.29, 0.5, 'upper', 0.54, 0.25, 12],
+  [-0.33, 0.46, 'upper', 0.38, 0.2, -14],
 ];
+
+/** A torn shard of dry skin in unit space: the first half of the points is its lifted upper edge. */
+const SHARD: ReadonlyArray<readonly [number, number]> = [
+  [-0.54, 0.16],
+  [-0.36, -0.34],
+  [-0.08, -0.3],
+  [0.16, -0.56],
+  [0.54, -0.3],
+  [0.4, 0.14],
+  [0.2, 0.06],
+  [0.02, 0.46],
+  [-0.2, 0.2],
+];
+
+/** A shard placed on the lip: its closed outline, or just the lifted edge. */
+function shardPath(c: Point, len: number, h: number, turn: number, flip: boolean, part: 'all' | 'edge'): string {
+  const a = (turn * Math.PI) / 180;
+  const pts = SHARD.map(([x, y]) => {
+    const lx = (flip ? -x : x) * len;
+    const ly = y * h;
+    return { x: c.x + lx * Math.cos(a) - ly * Math.sin(a), y: c.y + lx * Math.sin(a) + ly * Math.cos(a) };
+  });
+  if (part === 'edge') return smooth(pts.slice(0, 5));
+  const count = pts.length;
+  // Corners stay torn: each is only slightly rounded.
+  const cut = (i: number, j: number): Point => {
+    const p = pts[(i + count) % count] ?? c;
+    const q = pts[(j + count) % count] ?? c;
+    return { x: p.x + (q.x - p.x) * 0.3, y: p.y + (q.y - p.y) * 0.3 };
+  };
+  return `${pts.map((p, i) => `${i ? 'L' : 'M'}${pt(cut(i, i - 1))}Q${pt(p)} ${pt(cut(i, i + 1))}`).join('')}Z`;
+}
 
 function buildBare(ctx: ArtContext): string {
   const { skin } = ctx;
   const { lowerH } = ctx.geo.mouth;
-  const map = lipMap(ctx.geo, 'glum');
-  const id = (name: string): string => sid(ctx, 'lipsBare', name);
-  // Drained of colour: her own lip tone pulled halfway to her skin shadow, with a tired ashy cast.
-  const dull = mix(mix(skin.lip, skin.shade, 0.5), skin.eyebag, 0.16);
-  const pale = mix(dull, skin.pimpleHead, 0.6);
+  const map = lipMap(ctx.geo);
+  // 0 on light skin, 1 on the deepest.
+  const depth = Math.max(0, Math.min(1, (0.6 - luminance(skin.base)) / 0.48));
+  // Drained of colour: her own lip tone pulled towards her skin shadow. Never greyed on deep skin.
+  const dull = mix(mix(skin.lip, skin.shade, 0.46 - 0.2 * depth), skin.eyebag, 0.12 * (1 - depth));
+  // Dry skin is a lighter version of her own lip: pushed far enough to stay crisp at phone size.
+  const flake = mix(mix(skin.lip, skin.pimpleHead, 0.62), skin.blush, 0.22 * depth);
+  const edge = lighten(mix(flake, skin.pimpleHead, 0.5), 0.35);
+  const under = darken(skin.lipDeep, 0.18 + 0.16 * depth);
+  const raw = mix(darken(skin.lipDeep, 0.3), skin.pimple, 0.25);
 
-  // Cracks: a dark sliver with a pale lifted edge beside it.
-  const crack = (dx: number): string =>
-    CRACKS.map(([u, a, b, side, w], i) => {
-      const from = map.at(u * 0.95, a, side);
-      const to = map.at(u * 1.05, b, side);
-      return sliver({ x: from.x + dx, y: from.y }, { x: to.x + dx, y: to.y }, (i % 2 ? 0.9 : -0.9) + u * 1.6, w);
-    }).join('');
+  const cracks = CRACKS.map(([u, a, b, side, w], i) =>
+    sliver(map.at(u * 0.95, a, side), map.at(u * 1.05, b, side), (i % 2 ? 0.9 : -0.9) + u * 1.6, w),
+  ).join('');
 
-  // One dry pale patch on the lower lip, feathered so it reads as texture and not as shine.
-  const patchAt = (u: number, v: number, rx: number, ry: number, o: number): string => {
-    const c = map.at(u, v, 'lower');
-    return `<ellipse cx="${n(c.x)}" cy="${n(c.y)}" rx="${n(map.half * rx)}" ry="${n(lowerH * ry)}" fill="${url(id('patch'))}" fill-opacity="${o}"/>`;
+  const flakes = FLAKES.map(([u, v, side, len, h, turn], i) => {
+    const c = map.at(u, v, side);
+    const [L, H, flip] = [len * lowerH, h * lowerH, i % 2 === 1];
+    return (
+      `<path d="${shardPath({ x: c.x + 0.9, y: c.y + 2.2 }, L * 1.04, H * 1.06, turn, flip, 'all')}" fill="${under}" fill-opacity="0.75"/>` +
+      `<path d="${shardPath(c, L, H, turn, flip, 'all')}" fill="${flake}"/>` +
+      `<path d="${shardPath(c, L * 0.94, H * 0.9, turn, flip, 'edge')}" fill="none" stroke="${edge}" stroke-width="1.5" stroke-linecap="round"/>`
+    );
+  }).join('');
+
+  // One deep split in the lower lip: raw inside, with a dry lifted rim on both sides.
+  const splitAt = (dx: number, wide: number, from: number, to: number): string => {
+    const pts = [0, 0.3, 0.6, 1].map((t, i) => {
+      const p = map.at(0.07 + [0, 0.035, -0.01, 0.03][i]!, from + (to - from) * t, 'lower');
+      return { p, w: wide * (1 - t ** 1.4) };
+    });
+    const left = pts.map(({ p, w }) => ({ x: p.x + dx - w, y: p.y }));
+    const right = pts.map(({ p, w }) => ({ x: p.x + dx + w, y: p.y }));
+    return `${smooth(left)}${smooth([...right].reverse(), 'L')}Z`;
   };
-  const patch =
-    `<defs>${radial(id('patch'), [{ o: 0, c: pale, a: 0.9 }, { o: 0.5, c: pale, a: 0.62 }, { o: 1, c: pale, a: 0 }])}</defs>` +
-    patchAt(-0.28, 0.5, 0.3, 0.3, 0.95) +
-    patchAt(-0.12, 0.7, 0.2, 0.18, 0.7) +
-    patchAt(0.26, 0.62, 0.2, 0.2, 0.5);
+  const split =
+    `<path d="${splitAt(0, 3.7, -0.04, 0.88)}" fill="${flake}" fill-opacity="0.9"/>` +
+    `<path d="${splitAt(0.2, 2.3, -0.06, 0.8)}" fill="${raw}"/>`;
 
-  // Peeling edges: a pale crescent curling up off its own little shadow.
-  const peel = (dy: number, bend: number, w: number): string =>
-    PEELS.map(([u, v, side, len, turn]) => {
-      const p = map.at(u, v, side);
-      const a = (turn * Math.PI) / 180;
-      const dx = (Math.cos(a) * len) / 2;
-      const ry = (Math.sin(a) * len) / 2;
-      return sliver({ x: p.x - dx, y: p.y - ry + dy }, { x: p.x + dx, y: p.y + ry + dy }, bend, w);
-    }).join('');
+  // The grumpy part: shadow gathers under both ends of the mouth, so the corners look turned down.
+  const scowl = ([-1, 1] as const)
+    .map((dir) => {
+      const pts = [0.5, 0.68, 0.84, 0.97].map((u) => map.at(dir * u, u * u * 0.5, 'lower'));
+      return softStroke(smooth(pts), under, lowerH * 0.34, 0.75, 8);
+    })
+    .join('');
 
-  const detail =
-    patch +
-    `<path d="${crack(1.1)}" fill="${pale}" fill-opacity="0.5"/>` +
-    `<path d="${crack(0)}" fill="${skin.lipDeep}" fill-opacity="0.8"/>` +
-    `<path d="${peel(1, -1.7, 0.9)}" fill="${skin.lipDeep}" fill-opacity="0.5"/>` +
-    `<path d="${peel(0, -1.9, 1)}" fill="${pale}" fill-opacity="0.85"/>`;
+  const detail = scowl + `<path d="${cracks}" fill="${under}" fill-opacity="0.55"/>` + split + flakes;
 
   return paintLips(
     ctx,
     'lipsBare',
     map,
     {
-      upper: [mix(dull, skin.lipDeep, 0.08), mix(dull, skin.lipDeep, 0.2), mix(dull, skin.lipDeep, 0.42)],
-      lower: [mix(dull, skin.lipDeep, 0.26), mix(dull, skin.lipDeep, 0.06), dull, dull, mix(dull, skin.lipDeep, 0.2)],
+      upper: [mix(dull, skin.lipDeep, 0.06), mix(dull, skin.lipDeep, 0.2), mix(dull, skin.lipDeep, 0.46)],
+      lower: [mix(dull, skin.lipDeep, 0.3), mix(dull, skin.lipDeep, 0.08), mix(dull, flake, 0.12), dull, mix(dull, skin.lipDeep, 0.24)],
       shadow: skin.lipDeep,
       shadowAlpha: 0.42,
-      corner: darken(skin.lipDeep, 0.12),
-      cornerAlpha: 0.78,
+      corner: under,
+      cornerAlpha: 0.6,
       rim: skin.lipDeep,
       rimAlpha: 0.3,
-      seam: darken(skin.lipDeep, 0.22),
-      seamWeight: 1.7,
+      seam: darken(skin.lipDeep, 0.3),
+      seamWeight: 2,
     },
     detail,
   );
 }
 
-// ---- Lipstick (finished look) ----
+// ---- Lipstick (painted on the resting mouth) ----
 
-function buildColor(ctx: ArtContext): string {
-  const { lipstick, skin } = ctx;
-  const map = lipMap(ctx.geo, 'smile');
-  const id = (name: string): string => sid(ctx, 'lipsColor', name);
-  const { mouth } = ctx.geo;
-  const { upperH, lowerH } = mouth;
-  // Deep shades need stronger lights to keep their shape. Darks are pushed away from white so a rose
-  // shadow turns raspberry, not grey, and very pale nudes shade into her own flush, not brown.
+interface StickTones {
+  /** The shade pushed towards its own shadow, 0..1. */
+  dark: (t: number) => string;
+  /** The shade's satin light. */
+  glow: string;
+  /** Pale tint for gloss halos. */
+  tint: string;
+  /** 0 for a strong shade, 1 for a pale nude. */
+  nude: number;
+}
+
+/**
+ * Lights and darks for any shade. Deep shades need stronger lights to keep their shape. Darks are
+ * pushed away from white so a rose shadow turns raspberry, not grey, and very pale nudes shade into
+ * her own flush, not brown.
+ */
+function stickTones({ lipstick, skin }: ArtContext): StickTones {
   const lum = Math.min(1, luminance(lipstick) / 0.45);
   const nude = Math.max(0, Math.min(1, (luminance(lipstick) - 0.3) / 0.3));
   const rich = (t: number): string => lighten(darken(lipstick, t * (0.5 + 0.1 * lum)), -t * 0.7 * lum);
   const rosy = (t: number): string => mix(mix(lipstick, skin.blush, Math.min(0.7, t * 1.3)), skin.lipDeep, t * 0.5);
-  const dark = (t: number): string => mix(rich(t), rosy(t), nude);
   const vivid = darken(lipstick, -0.55 * (1 - lum));
-  const glow = lighten(vivid, 0.24 + 0.08 * (1 - lum) + 0.2 * nude);
+  return {
+    dark: (t) => mix(rich(t), rosy(t), nude),
+    glow: lighten(vivid, 0.24 + 0.08 * (1 - lum) + 0.2 * nude),
+    tint: lighten(darken(lipstick, -0.4 * (1 - lum)), 0.55),
+    nude,
+  };
+}
+
+function buildColor(ctx: ArtContext): string {
+  const { lipstick } = ctx;
+  const map = lipMap(ctx.geo);
+  const id = (name: string): string => sid(ctx, 'lipsColor', name);
+  const { upperH, lowerH } = ctx.geo.mouth;
+  const { dark, glow, nude } = stickTones(ctx);
 
   // Satin volume: two pillows on the lower lip and one soft light on each bow peak.
   const pillow = (u: number, v: number, side: Side, rx: number, ry: number, o: number, turn: number): string => {
@@ -322,19 +380,6 @@ function buildColor(ctx: ArtContext): string {
     pillow(-0.26, 0.62, 'upper', map.half * 0.32, upperH * 0.26, 0.74, -10) +
     pillow(0.26, 0.62, 'upper', map.half * 0.32, upperH * 0.26, 0.62, 10);
 
-  // The smile carries a touch past the lips: a soft dimple and a fine crease that flicks upward.
-  const corners = ([-1, 1] as const)
-    .map((dir) => {
-      const c = { x: mouth.cx + dir * map.half, y: map.part(1).y };
-      const tick = sliver({ x: c.x - dir * 6, y: c.y + 2.6 }, { x: c.x + dir * 3.8, y: c.y - 2.7 }, dir * 0.9, 1.5);
-      return (
-        `<ellipse cx="${n(c.x + dir * 2)}" cy="${n(c.y)}" rx="7.5" ry="6.5" fill="${url(id('dimple'))}"/>` +
-        `<path d="${tick}" fill="${mix(skin.deep, skin.lipDeep, 0.6)}" fill-opacity="0.8"/>`
-      );
-    })
-    .join('');
-  const smile = `<defs>${radial(id('dimple'), [{ o: 0, c: skin.deep, a: 0.42 }, { o: 0.45, c: skin.deep, a: 0.2 }, { o: 1, c: skin.deep, a: 0 }])}</defs>${corners}`;
-
   // Barely-there lip creases keep it satin rather than plastic.
   const creases = [-0.62, -0.46, -0.32, -0.18, -0.05, 0.08, 0.21, 0.35, 0.49, 0.64]
     .map((u, i) => {
@@ -344,7 +389,7 @@ function buildColor(ctx: ArtContext): string {
     })
     .join('');
 
-  return smile + paintLips(
+  return paintLips(
     ctx,
     'lipsColor',
     map,
@@ -367,12 +412,10 @@ function buildColor(ctx: ArtContext): string {
 // ---- Gloss ----
 
 function buildShine(ctx: ArtContext): string {
-  const map = lipMap(ctx.geo, 'smile');
+  const map = lipMap(ctx.geo);
   const id = (name: string): string => sid(ctx, 'lipsShine', name);
   const { mouth } = ctx.geo;
-  const white = '#FFFFFF';
-
-  const tint = lighten(darken(ctx.lipstick, -0.4 * (1 - Math.min(1, luminance(ctx.lipstick) / 0.45))), 0.55);
+  const { tint } = stickTones(ctx);
 
   // A round-ended gloss streak at depth `v` of the lower lip, from u0 to u1. It is placed in lip
   // space, so it curves up with the smile, and it is fatter toward the centre, like poured light.
@@ -394,27 +437,213 @@ function buildShine(ctx: ArtContext): string {
     return (
       `<circle cx="${n(p.x)}" cy="${n(p.y)}" r="${n(r * 1.05)}" fill="${url(id('halo'))}"/>` +
       `<path d="M${n(p.x)} ${n(p.y - r)}Q${n(p.x + k)} ${n(p.y - k)} ${n(p.x + r)} ${n(p.y)}Q${n(p.x + k)} ${n(p.y + k)} ${n(p.x)} ${n(p.y + r)}` +
-      `Q${n(p.x - k)} ${n(p.y + k)} ${n(p.x - r)} ${n(p.y)}Q${n(p.x - k)} ${n(p.y - k)} ${n(p.x)} ${n(p.y - r)}Z" fill="${white}" fill-opacity="0.95"/>`
+      `Q${n(p.x - k)} ${n(p.y + k)} ${n(p.x - r)} ${n(p.y)}Q${n(p.x - k)} ${n(p.y - k)} ${n(p.x)} ${n(p.y - r)}Z" fill="${WHITE}" fill-opacity="0.95"/>`
     );
   };
   return (
     `<defs>` +
     radial(id('halo'), [{ o: 0, c: tint, a: 0.6 }, { o: 0.5, c: tint, a: 0.25 }, { o: 1, c: tint, a: 0 }]) +
-    linear(id('gloss'), [{ o: 0, c: white, a: 0.98 }, { o: 0.55, c: white, a: 0.9 }, { o: 1, c: white, a: 0.55 }]) +
+    linear(id('gloss'), [{ o: 0, c: WHITE, a: 0.98 }, { o: 0.55, c: WHITE, a: 0.9 }, { o: 1, c: WHITE, a: 0.55 }]) +
     `</defs>` +
     `<ellipse cx="${n(glowAt.x)}" cy="${n(glowAt.y)}" rx="${n(map.half * 0.56)}" ry="${n(mouth.lowerH * 0.36)}" fill="${url(id('halo'))}" fill-opacity="0.7"/>` +
     `<path d="${streak(-0.52, -0.03, 0.42, 0.17)}" fill="${url(id('gloss'))}"/>` +
     `<path d="${streak(0.05, 0.15, 0.42, 0.15)}" fill="${url(id('gloss'))}"/>` +
-    `<path d="${streak(0.24, 0.5, 0.42, 0.11)}" fill="${white}" fill-opacity="0.55"/>` +
+    `<path d="${streak(0.24, 0.5, 0.42, 0.11)}" fill="${WHITE}" fill-opacity="0.55"/>` +
     `<path d="${streak(-0.4, 0.4, 0.87, 0.07)}" fill="${tint}" fill-opacity="0.42"/>` +
     twinkle(-0.27, 0.6, 4.6) +
     twinkle(0.25, 0.64, 3.2)
   );
 }
 
+// ---- Her smile (finished look) ----
+
+/** The four edges of a smiling mouth, each a function of `u` (-1 left corner .. 1 right corner). */
+interface SmileMap {
+  half: number;
+  upperOut: (u: number) => Point;
+  upperIn: (u: number) => Point;
+  lowerIn: (u: number) => Point;
+  lowerOut: (u: number) => Point;
+  /** Bottom edge of the teeth. */
+  teeth: (u: number) => Point;
+  /** Height of the opening at its widest, 0 when closed. */
+  gap: number;
+  /** A point on a lip: `v` runs from the inner edge (0) to the outer edge (1). */
+  at: (u: number, v: number, side: Side) => Point;
+}
+
+/**
+ * One U curve carries the whole mouth: both lips and the teeth hang from it. A tilt lifts the right
+ * corner, drops the left one, and slides the opening towards the raised side.
+ */
+function smileMap({ smile }: Geometry): SmileMap {
+  const { open, tilt, lift, upperH, lowerH } = smile;
+  const half = smile.w / 2;
+  const clampU = (u: number): number => Math.max(-1, Math.min(1, u));
+  const dome = (u: number, p: number, q: number): number => Math.max(0, 1 - Math.abs(clampU(u)) ** p) ** q;
+  const bell = (u: number, at: number, width: number): number => Math.exp(-(((Math.abs(u) - at) / width) ** 2));
+  const gap = open > 0 ? 6 + 19 * open : 0;
+
+  const spine = (u: number): number => smile.cy - lift * (u > 0 ? 1 + 0.3 * tilt : 1 - 0.55 * tilt) * Math.abs(clampU(u)) ** 2.1;
+  // The opening runs from `from` to `to`, widest at `peak`: the lips meet just short of each corner.
+  const to = 0.95;
+  const from = -to + 0.4 * tilt;
+  const peak = 0.3 * tilt;
+  const parted = (u: number): number => gap * (u < peak ? dome((u - peak) / (peak - from), 3.1 - 0.4 * tilt, 0.78 + tilt) : dome((u - peak) / (to - peak), 3.1, 0.78));
+  const upperT = upperH * (0.88 - 0.18 * open);
+  const lowerT = lowerH * (0.98 - 0.25 * open);
+  const bow = (u: number): number => 1 + 0.07 * bell(u, 0.2, 0.2) - 0.2 * bell(u, 0, 0.12);
+  const teethH = gap * (1 - 0.27 * Math.min(1, open / 0.8));
+  // An open smile sinks a little in the middle, so even the upper lip bends into the U.
+  const sink = (u: number): number => 1 + 4 * Math.min(1, open * 1.6) * (1 - Math.abs(clampU(u)) ** 2);
+
+  const inUp = (u: number): number => spine(u) + sink(u) - 0.06 * parted(u);
+  const inLow = (u: number): number => spine(u) + sink(u) + 0.94 * parted(u);
+  const point = (y: (u: number) => number) => (u: number): Point => ({ x: smile.cx + clampU(u) * half, y: y(u) });
+  const outUp = (u: number): number => Math.max(smile.top, inUp(u) - upperT * dome(u, 2.6, 0.76) * bow(u));
+  // On a smirk the lower lip stays full where the opening closes, so its outline is still one curve.
+  const outLow = (u: number): number =>
+    inLow(u) + lowerT * dome(u, 3.3, 0.52) + 0.55 * tilt * Math.max(0, gap * dome(u, 3.1, 0.78) - parted(u));
+  return {
+    half,
+    gap,
+    upperOut: point(outUp),
+    upperIn: point(inUp),
+    lowerIn: point(inLow),
+    lowerOut: point(outLow),
+    teeth: point((u) => inUp(u) + teethH * dome((u - peak * 0.6) / 0.92, 3.4, 0.75)),
+    at: (u, v, side) => point((k) => (side === 'upper' ? inUp(k) + (outUp(k) - inUp(k)) * v : inLow(k) + (outLow(k) - inLow(k)) * v))(u),
+  };
+}
+
+/** Samples packed towards the corners, where the curves turn fastest. */
+const along = (f: (u: number) => Point, from = -1, to = 1, count = 40): Point[] =>
+  Array.from({ length: count + 1 }, (_, i) => f(from + ((to - from) * (1 - Math.cos((i / count) * Math.PI))) / 2));
+
+function smileBounds({ geo }: ArtContext): Rect {
+  const map = smileMap(geo);
+  return padRect(polyBounds([...along(map.upperOut), ...along(map.lowerOut)]), 26);
+}
+
+function buildSmile(ctx: ArtContext): string {
+  const { geo, skin, lipstick } = ctx;
+  const { open, lowerH, upperH } = geo.smile;
+  const id = (name: string): string => sid(ctx, 'lipsSmile', name);
+  const map = smileMap(geo);
+  const { dark, glow, tint, nude } = stickTones(ctx);
+  const box = polyBounds([...along(map.upperOut), ...along(map.lowerOut)]);
+  const upperD = ribbon(along(map.upperOut), along(map.upperIn));
+  const lowerD = ribbon(along(map.lowerIn), along(map.lowerOut));
+  const wholeD = ribbon(along(map.upperOut), along(map.lowerOut));
+  const openD = ribbon(along(map.upperIn), along(map.lowerIn));
+  const mouthDark = darken(mix(skin.lipDeep, dark(0.7), 0.5), 0.44);
+
+  // A tapered band that follows a lip at depth `v`; stacked, it makes a soft light with no blur.
+  const band = (side: Side, u0: number, u1: number, v: number, thick: number): string => {
+    const edge = (sign: number): Point[] =>
+      Array.from({ length: 21 }, (_, i) => {
+        const a = (i / 20) * Math.PI;
+        return map.at((u0 + u1) / 2 - ((u1 - u0) / 2) * Math.cos(a), v + sign * thick * 0.5 * Math.sin(a) ** 0.75, side);
+      });
+    return ribbon(edge(-1), edge(1));
+  };
+  const softBand = (side: Side, u0: number, u1: number, v: number, thick: number, color: string, opacity: number, steps = 7): string =>
+    Array.from({ length: steps }, (_, i) => {
+      const k = (steps - i) / steps;
+      const mid = (u0 + u1) / 2;
+      const reach = ((u1 - u0) / 2) * (0.55 + 0.45 * k);
+      return `<path d="${band(side, mid - reach, mid + reach, v, thick * k)}" fill="${color}" fill-opacity="${(opacity / steps).toFixed(3)}"/>`;
+    }).join('');
+
+  const defs =
+    `<clipPath id="${id('upperClip')}"><path d="${upperD}"/></clipPath>` +
+    `<clipPath id="${id('lowerClip')}"><path d="${lowerD}"/></clipPath>` +
+    `<clipPath id="${id('openClip')}"><path d="${openD}"/></clipPath>` +
+    linear(id('sides'), [{ o: 0, c: dark(0.85), a: 0.5 }, { o: 0.1, c: dark(0.85), a: 0.2 }, { o: 0.24, c: dark(0.85), a: 0 }, { o: 0.76, c: dark(0.85), a: 0 }, { o: 0.9, c: dark(0.85), a: 0.2 }, { o: 1, c: dark(0.85), a: 0.5 }], box.x, 0, box.x + box.w, 0, true) +
+    linear(id('gloss'), [{ o: 0, c: WHITE, a: 0.96 }, { o: 0.55, c: WHITE, a: 0.86 }, { o: 1, c: WHITE, a: 0.5 }]) +
+    radial(id('dimple'), [{ o: 0, c: skin.deep, a: 0.62 }, { o: 0.45, c: skin.deep, a: 0.3 }, { o: 1, c: skin.deep, a: 0 }]) +
+    radial(id('cheek'), [{ o: 0, c: skin.light, a: 0.6 }, { o: 0.5, c: skin.light, a: 0.28 }, { o: 1, c: skin.light, a: 0 }]) +
+    radial(id('chin'), [{ o: 0, c: mix(skin.shade, skin.deep, 0.35), a: 0.6 }, { o: 0.5, c: skin.shade, a: 0.34 }, { o: 1, c: skin.shade, a: 0 }]);
+
+  // Skin around the smile: a lifted cheek and a dimple that grows out of each corner, and a soft
+  // shadow under the lower lip.
+  const corners = ([-1, 1] as const)
+    .map((dir) => {
+      const c = map.upperIn(dir);
+      const at = (dx: number, dy: number): Point => ({ x: c.x + dir * dx, y: c.y + dy });
+      const fold = mix(skin.deep, skin.lipDeep, 0.5);
+      // The mouth line runs on past the corner and fades up into the dimple.
+      return (
+        `<ellipse cx="${n(c.x + dir * 10)}" cy="${n(c.y - 10)}" rx="15" ry="13" fill="${url(id('cheek'))}"/>` +
+        `<ellipse cx="${n(c.x + dir * 3)}" cy="${n(c.y)}" rx="11" ry="13" transform="rotate(${dir * 14} ${n(c.x + dir * 3)} ${n(c.y)})" fill="${url(id('dimple'))}"/>` +
+        `<path d="${sliver(at(-8, 3.4), at(5, -2.4), dir * 0.9, 1.7)}" fill="${fold}" fill-opacity="0.6"/>`
+      );
+    })
+    .join('');
+  const base = map.lowerOut(0);
+  const underLip = `<ellipse cx="${n(base.x)}" cy="${n(base.y + 1)}" rx="${n(map.half * 0.58)}" ry="12" fill="${url(id('chin'))}"/>`;
+
+  // Inside an open smile: warm dark, a hint of tongue, one soft band of teeth in the lip's shadow.
+  const inside = (): string => {
+    if (map.gap <= 0) return '';
+    const top = map.upperIn(0).y;
+    const floor = map.lowerIn(0).y;
+    const teethD = ribbon(along((u) => ({ x: map.upperIn(u).x, y: map.upperIn(u).y - 3 }), -0.94, 0.94), along(map.teeth, -0.94, 0.94));
+    const enamel = '#FFFCF7';
+    const shaded = mix(enamel, mix(skin.lipDeep, skin.blush, 0.3), 0.5);
+    const gaps = [-0.5, -0.33, -0.165, 0, 0.165, 0.33, 0.5]
+      .map((u) => sliver(map.upperIn(u), { x: map.teeth(u).x, y: map.teeth(u).y - 1 }, u * 1.2, 0.5))
+      .join('');
+    return (
+      `<defs>` +
+      linear(id('deep'), [{ o: 0, c: darken(mouthDark, 0.25) }, { o: 1, c: mix(mouthDark, skin.lipDeep, 0.35) }], 0, top, 0, floor, true) +
+      linear(id('teeth'), [{ o: 0, c: shaded }, { o: 0.16, c: mix(enamel, shaded, 0.45) }, { o: 0.32, c: enamel }, { o: 0.68, c: enamel }, { o: 0.84, c: mix(enamel, shaded, 0.45) }, { o: 1, c: shaded }], box.x + map.half * 0.12, 0, box.x + box.w - map.half * 0.12, 0, true) +
+      radial(id('tongue'), [{ o: 0, c: mix(skin.blush, skin.lip, 0.4), a: 0.95 }, { o: 0.55, c: mix(skin.blush, skin.lipDeep, 0.5), a: 0.75 }, { o: 1, c: skin.lipDeep, a: 0 }]) +
+      `</defs><g clip-path="${url(id('openClip'))}">` +
+      `<path d="${openD}" fill="${url(id('deep'))}"/>` +
+      (open > 0.9 ? `<ellipse cx="${n(geo.smile.cx)}" cy="${n(floor + 2)}" rx="${n(map.half * 0.46)}" ry="${n(map.gap * 0.42)}" fill="${url(id('tongue'))}"/>` : '') +
+      `<path d="${teethD}" fill="${url(id('teeth'))}"/>` +
+      `<path d="${gaps}" fill="${shaded}" fill-opacity="0.22"/>` +
+      softStroke(smooth(along(map.upperIn)), mix(mouthDark, skin.lipDeep, 0.4), 3 + map.gap * 0.34, 0.42, 7) +
+      `</g>`
+    );
+  };
+
+  // Satin lips. Every light and shadow follows the curve of the smile.
+  const { x, y, w, h } = box;
+  const area = `x="${n(x - 2)}" y="${n(y - 2)}" width="${n(w + 4)}" height="${n(h + 4)}"`;
+  const outer = smooth(along(map.upperOut)) + smooth(along(map.lowerOut));
+  const upper =
+    `<g clip-path="${url(id('upperClip'))}"><rect ${area} fill="${dark(0.05)}"/>` +
+    softStroke(smooth(along(map.upperIn)), dark(0.7), upperH * 0.72, 0.42, 8) +
+    softBand('upper', -0.7, -0.02, 0.6, 0.7, glow, 0.85) +
+    softBand('upper', 0.02, 0.7, 0.6, 0.7, glow, 0.75) +
+    softStroke(outer, dark(0.55), 4.5, 0.36, 5) +
+    `<rect ${area} fill="${url(id('sides'))}"/></g>`;
+  const lower =
+    `<g clip-path="${url(id('lowerClip'))}"><rect ${area} fill="${lipstick}"/>` +
+    softStroke(smooth(along(map.lowerIn)), dark(0.7), lowerH * 0.5, 0.46, 9) +
+    softStroke(outer, dark(0.6), lowerH * 0.42, 0.42, 8) +
+    softBand('lower', -0.78, 0.78, 0.5, 0.7, glow, 0.85, 9) +
+    `<rect ${area} fill="${url(id('sides'))}"/></g>`;
+  const rims =
+    `<path d="${ribbon(along((u) => ({ x: map.upperIn(u).x, y: map.upperIn(u).y - 0.8 })), along((u) => ({ x: map.upperIn(u).x, y: map.upperIn(u).y + (map.gap > 0 ? 0.3 : 1) })))}" fill="${darken(dark(0.75), 0.25 - 0.05 * nude)}"/>`;
+
+  const gloss =
+    softBand('lower', -0.6, 0.5, 0.4, 0.5, tint, 0.55, 5) +
+    `<path d="${band('lower', -0.56, -0.08, 0.4, 0.2)}" fill="${url(id('gloss'))}"/>` +
+    `<path d="${band('lower', 0.0, 0.1, 0.4, 0.18)}" fill="${url(id('gloss'))}"/>` +
+    `<path d="${band('lower', 0.3, 0.58, 0.4, 0.13)}" fill="${WHITE}" fill-opacity="0.6"/>` +
+    `<path d="${band('lower', -0.42, 0.42, 0.86, 0.07)}" fill="${tint}" fill-opacity="0.45"/>` +
+    `<path d="${band('upper', -0.36, -0.13, 0.66, 0.17)}" fill="${WHITE}" fill-opacity="0.72"/>` +
+    `<path d="${band('upper', 0.15, 0.32, 0.66, 0.14)}" fill="${WHITE}" fill-opacity="0.5"/>`;
+
+  return `<defs>${defs}</defs>${underLip}${corners}<path d="${wholeD}" fill="${dark(0.7)}"/>${inside()}${upper}${lower}${rims}${gloss}`;
+}
+
 export const lipLayers: LayerDef[] = [
   { id: 'lipsBare', z: 70, bounds: lipsBounds, build: buildBare },
   { id: 'lipsColor', z: 72, bounds: lipsBounds, build: buildColor },
   { id: 'lipsShine', z: 74, bounds: lipsBounds, build: buildShine },
-  { id: 'lipsSmile', z: 75, bounds: lipsBounds, build: (ctx) => buildColor(ctx) + buildShine(ctx) },
+  { id: 'lipsSmile', z: 75, bounds: smileBounds, build: buildSmile },
 ];

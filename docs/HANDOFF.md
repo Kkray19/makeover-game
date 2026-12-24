@@ -11,13 +11,13 @@ Read in this order: `CLAUDE.md`, `docs/BRIEF.md`, `docs/PROGRESS.md`, this file,
 - iOS Safari and a real iPhone are untested.
 
 ## What to do next
-1. Read Krish's answer: which art option, whether to update the public test link, and whether to start milestone 2. Do none of these without it.
+1. Read Krish's answer: which art option, and whether to start milestone 2. Do neither without it. What milestone 2 still needs is listed in `docs/PROGRESS.md` under "Next".
 2. The round 3 briefs are kept in `docs/handoff/art-round-3-workflow.txt`. They are a good template if Krish wants more code-drawn art: one owner per file set, then blind critics.
 
 ## The public test link
 https://kkray19.github.io/makeover-game/ is live. Krish chose to make the repo public for it (December 23, 2026). It serves the `gh-pages` branch, which holds only the built game, so no GitHub Actions workflow of ours is involved.
 
-It does **not** update by itself. It currently shows the round 1 art. To publish a newer build, ask Krish first, then:
+It does **not** update by itself. It shows the final milestone 1 art, built from `3a356f5` (published December 24, 2026). That yes covered this one update. To publish a newer build, ask Krish first, then:
 1. `npm run check`, then `npx vite build --sourcemap false`.
 2. Clone the `gh-pages` branch into a separate scratch folder, replace its files with the contents of `dist/`, and keep the empty `.nojekyll` file.
 3. Commit and push `gh-pages` normally (no force-push). The site refreshes in a minute or two.

@@ -1,0 +1,226 @@
+export const meta = {
+  name: 'art-round-2',
+  description: 'Six artists fix the round-1 critique (expression, face variety, hair), then a blind three-critic panel re-scores',
+  phases: [
+    { title: 'Draw', detail: '6 artists, one owner per file set' },
+    { title: 'Critique', detail: '3 blind critics' },
+  ],
+}
+
+const REPO = args.repo // absolute path of the repo checkout, passed as Workflow args {repo, out}
+const OUT = args.out // absolute path of a scratch folder for preview PNGs
+
+const ARTIST_SCHEMA = {
+  type: 'object',
+  properties: {
+    files: { type: 'array', items: { type: 'string' } },
+    summary: { type: 'string' },
+    selfRating: { type: 'number' },
+    fixed: { type: 'array', items: { type: 'string' } },
+    notFixed: { type: 'array', items: { type: 'string' } },
+    sharedChangeRequests: { type: 'array', items: { type: 'string' } },
+  },
+  required: ['files', 'summary', 'selfRating', 'fixed', 'notFixed', 'sharedChangeRequests'],
+}
+
+const CRITIC_SCHEMA = {
+  type: 'object',
+  properties: {
+    scores: {
+      type: 'object',
+      properties: {
+        appeal: { type: 'number' },
+        polish: { type: 'number' },
+        consistency: { type: 'number' },
+        equalCare: { type: 'number' },
+        adultRead: { type: 'number' },
+        humor: { type: 'number' },
+        phoneReadability: { type: 'number' },
+        expression: { type: 'number' },
+      },
+      required: ['appeal', 'polish', 'consistency', 'equalCare', 'adultRead', 'humor', 'phoneReadability', 'expression'],
+    },
+    shippable: { type: 'boolean' },
+    bestThing: { type: 'string' },
+    defects: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          severity: { type: 'string', enum: ['blocker', 'major', 'minor'] },
+          area: { type: 'string' },
+          problem: { type: 'string' },
+          fix: { type: 'string' },
+        },
+        required: ['severity', 'area', 'problem', 'fix'],
+      },
+    },
+    verdict: { type: 'string' },
+  },
+  required: ['scores', 'shippable', 'bestThing', 'defects', 'verdict'],
+}
+
+const SHARED_CHANGES = `WHAT CHANGED IN THE SHARED FILES SINCE ROUND 1 (already done by the engineer; read geometry.ts and types.ts again):
+- The mouth outline now has a soft closed smile baked in: the corners sit 14 px above the centre of the parting line (SMILE_LIFT), the lower lip is rounder. Both looks share it, so bare and lipstick lips still have the identical outline.
+- The iris sits higher and slightly smaller (centre -0.10h, r 0.42h) so a relaxed upper lid can cover its top.
+- New Features: eyeSpacing (gap between eyes and brows) and browArch (brow peak height). Faces are more varied now: faceWidth 0.94 to 1.08, jawSoftness 0.3 to 0.9, noseWidth 0.86 to 1.18, lipFullness 0.9 to 1.22, browThickness 0.85 to 1.15. Poppy is round and soft, Tessa angular with bold flat brows, Hana wide and soft with a level monolid eye, Imani broad nose and full lips.
+- The jaw outline no longer dents and the ear lobe now tucks inward under the cheek (geo.face and geo.ears), so any bridging shapes in skin.ts that patched those can be simplified.
+- Pimple at (0.3, y 752) moved down, two cheek pimples moved down a little.
+- scripts/render-art.ts crops no longer crash (it now crops pixels after a full render).`
+
+const ARTISTS = [
+  {
+    key: 'face',
+    files: ['src/art/layers/skin.ts', 'src/art/layers/nose.ts', 'src/art/layers/faceMakeup.ts', 'src/art/layers/body.ts'],
+    ids: 'skin|nose|contour|blush|highlight|body',
+    brief: `You own the face surface and the body. Priorities, most important first:
+1. SMILE SUPPORT (the blocker of round 1 was a flat, stern face). The mouth now has lifted corners. Make the whole face agree: a faint warm soft crease or dimple tick just outside each mouth corner (geo.mouth corners are the ends of geo.mouth.line), cheek apples that look gently lifted (a soft highlight on the top of the apple, shading under it), nothing that pulls the face down. Keep it subtle and adult. In faceMakeup.ts the blush is the finished-look cheek colour: reshape it into smaller apples sweeping up toward the temples, about 30 percent less area and a third less opacity on the lightest tones (it read as sunburn on Poppy and Hana and as an opaque brick patch on Imani: on deep skin use a brighter berry or coral at moderate opacity and feather it).
+2. NOSES must differ per girl, driven by f.noseWidth and the skin tone (read geo.nose; add whatever local parameters you derive from geo.nose.wingHalf): vary the bridge width, the tip shape (rounder and softer for wider noses, finer for narrow) and the nostril curve and flare. At phone size Poppy (0.88), Tessa (1.0), Hana (0.86), Anika (1.02) and Imani (1.18) must not look like the same nose. Also fix the lopsided shadow: today a dark smear runs down only one side of the bridge. Shorten and lighten it, let it fade out below the inner eye corner, and add a much fainter plane on the other side.
+3. highlight layer: on brown and deep skin use a warm gold or copper glow with a small bright core, never beige or chalk. contour layer: on Imani a dark wedge ends in a hard straight diagonal line on each cheek beside the hair: feather it or extend it past the face outline so no straight edge ever lands on bare skin. Check the shadow under the hairline too if your layers draw any.
+4. skin.ts: simplify the jaw and ear bridging now that geo.face and geo.ears are smooth (keep the result clean: no seam where the ear meets the cheek, no notch at the jaw). Make sure the neck colour near its bottom matches what body.ts draws.
+5. body.ts: the neck meets the robe in a visible seam; the inside of the robe collar shows as two flat grey-mauve patches with a hard edge on each side of the neck. Paint the inner collar as opaque shaded towelling with the same bumpy edge as the outer collar and a dark soft contact shadow against the neck, and make the neck-to-chest blend seamless. Do NOT add per-girl outfits (outfits are a later milestone).
+Check every change on very-fair (Poppy), asian (Hana), black (Imani) and the others.`,
+  },
+  {
+    key: 'eyes',
+    files: ['src/art/layers/eyes.ts', 'src/art/layers/eyeMakeup.ts', 'src/art/layers/eyebags.ts', 'src/art/layers/brows.ts'],
+    ids: 'eyes|eyeshadow|eyeliner|lashes|eyebags|browsMessy|browsClean',
+    brief: `You own the eyes and brows. The round-1 art directors' number one blocker: in both looks the eyes are wide, round and fixed in a stare (sclera visible all around the iris, nothing covering it), which makes the finished face look blank and slightly alarmed. Fix this first.
+1. RELAXED, HAPPY EYES: let the upper lid drop over the top 15 to 20 percent of the iris (geometry now puts the iris higher and slightly smaller: iris r 0.42h centred at -0.10h; you may fine-tune the drawn iris size inside eyes.ts), with a soft lid shadow on the iris top; raise the lower lid so it touches or slightly covers the bottom of the iris (a soft lower-lid line and a light lower-lash hint), so there is a warm, slightly smiling eye shape that agrees with the new smile on the mouth. Keep two catchlights. The eyes layer is shared by both looks, so it must read tired-but-charming when the eyebags are on and happy when the makeup is on.
+2. VARIETY driven by features (geometry already varies eyeSize, eyeTilt, lidFold, eyeSpacing): Hana (lidFold 0.35, tilt 1) must have her own monolid or light-fold lid shape, level and not slanted, with a proper lash line and lash fan angled for that lid (never just Anika recoloured). Low lidFold = smooth lid, high = clear crease. Lash length and shadow shape follow the eye.
+3. browsClean: relaxed, friendly: inner ends slightly lower and softer, a gentle arch following geo.brows (browArch now varies: Tessa flat and bold, Poppy higher), tapered tail, a softer front (the first hairs looked comb-like). Minimum contrast: when the brow colour is close in lightness to the skin (strawberry hair on the deepest tone made the brows vanish), darken the brow toward the hair's shadow tone or toward skin.deep so the brows always read. browsMessy: keep the comic unibrow, it works; keep it clear of the centre forehead pimple glow.
+4. eyebags (messy look): on deep tones they read as bruising. Use a mid plum-brown (not purple-black), keep a light puff highlight on top of each bag, and keep them funny on the light tones too.
+Check Poppy (very fair, green), Hana, Anika, Imani (deep) at close-up AND at 390 px wide, in both looks.`,
+  },
+  {
+    key: 'mouth',
+    files: ['src/art/layers/lips.ts', 'src/art/layers/mustache.ts', 'src/art/layers/pimples.ts', 'src/art/tools.ts'],
+    ids: 'lipsBare|lipsColor|lipsShine|mustache|pimples',
+    brief: `You own the mouth, mustache, blemishes and tools.
+1. THE SMILE (round-1 blocker: a flat, slightly downturned mouth). geometry.ts now gives the mouth lifted corners (SMILE_LIFT 14 px) and a rounder lower lip. Redraw lipsColor, lipsShine and lipsBare so the finished mouth is a warm, closed, confident smile: the parting line curves up into the corners, the corners taper to soft points with a faint deep tone, the upper lip's cupid's bow stays crisp, the lower lip is full with its gloss following the new curve (check every place you assume a straight or downward-bowed line, including the gloss arc), small sparkles still work. lipsBare keeps the SAME outline (geo.mouth.whole) so the lipstick swap stays clean, but in the messy look the lips are dull and chapped: a flatter tone, a few fine cracks, a pale dry patch, and let the corners read slightly less cheerful (a touch more shadow at the corners) so the bad-day mouth contrasts with the finished smile without changing the outline.
+2. pimples: on the deepest tone (Imani) the pimples without a creamy head are brick brown on brown skin and vanish at 390 px wide. Give deep tones a brighter berry or coral bump, a lighter warm rim on the upper left, a larger glint, and a visible halo on every pimple; keep light tones as they are. Check the lightest, the asian, the brown and the deepest tone at 390 px wide.
+3. mustache: Poppy's is pale and thin and fades at phone size: darken it two steps below her hair colour. On Imani it merges with the lip: leave 6 to 8 px of clear skin between mustache and lip and add a few lighter-brown hairs for depth. The lip corners now rise, so check the mustache never touches the lip corners on any girl. Keep it the best gag in the game.
+4. tools.ts: do not redraw them; only fix anything that is clearly off. A look at them at 1x and 3x is enough.
+Check Poppy, Hana, Anika and Imani, close-up and at 390 px.`,
+  },
+  {
+    key: 'hair-straight',
+    files: ['src/art/layers/hair/straight.ts'],
+    ids: 'hairBackWild|hairBackStyled|hairFrontWild|hairFrontStyled',
+    brief: `You own STRAIGHT hair: src/art/layers/hair/straight.ts (test with --hair straight; Poppy and Hana use it). Round-1 critics' defects to fix, in priority order:
+1. Styled front looks helmet-like: a hard, flat part line (on Hana it is a flat brown wedge with a blunt end poking over the forehead, reading as a scratch), a jagged shine at the crown, and the ear is chopped off with a notch. Make it sleek and soft: a narrow part in scalp tone with soft shading on both sides and a few strands crossing it, its lower end blended into the forehead; a smooth continuous shine band that follows the head's curve; let the hair tuck behind the ear cleanly with the ear fully visible (geo.ears now tucks under the cheek) or covered naturally, never notched. Add a soft, believable hairline.
+2. Styled ends read as a row of similar pointed clumps in a close-up: give a soft trimmed hem with a few varied lengths.
+3. Wild back hair (hairBackWild) is a flat slab with no strands: give it a ragged, uneven silhouette with strand clumps and flyaways so it looks as alive as the front.
+4. Wild strands look like thick yarn up close and lose definition on the darkest hair: thinner strands with value variety, a lighter rim on the darkest hair colours.
+5. Give the styled and wild looks a clear relationship (same hair, same length, same part side) but clearly different silhouettes.
+The hair is the star of this genre: make Poppy (strawberry) and Hana (black silk) beautiful. Keep within ~80 KB per layer: replace detail rather than add on top.`,
+  },
+  {
+    key: 'hair-curly',
+    files: ['src/art/layers/hair/curly.ts'],
+    ids: 'hairBackWild|hairBackStyled|hairFrontWild|hairFrontStyled',
+    brief: `You own CURLY hair: src/art/layers/hair/curly.ts (test with --hair curly; Tessa and Anika use it). Round-1 critics' defects to fix, in priority order:
+1. Styled front: the crown is a stepped, flat-slab construction at the part; the ringlets read as twisted rope rather than curls; a flat grey-beige wedge shows between the forehead edge and the ringlets at both temples with a hard edge against the skin (fill the gap with dark back-hair colour or move two ringlets inward to overlap the face edge by 10 to 15 px, and make sure any cast shadow is clipped to the face and never reads as a grey band). Build true spiral ringlets and bouncy clumps with a clear lit side, a core shadow and a rim, a soft smooth crown that rolls over from the part, and curls that frame the face.
+2. Styled and wild look too similar in silhouette and texture. Make the styled hair clearly controlled and defined: distinct ringlet clumps, a tidy outline, a neat soft side part, a visible clean hairline; the wild look stays an exploded frizzy cloud with the knot and the dangling hair tie.
+3. The wild look is funny already: keep the knot, springs and hair tie; just make sure it still leaves every pimple, the unibrow and mustache zone clear.
+4. Match the shared recipe with the other hair types: tone-on-tone shading with soft edges (no heavy dark outline around every curl), 3 to 4 values, the same highlight softness. Keep the dark back hair visible between clumps for depth, but never flat dark shapes.
+5. Six px of Anika's left brow tail sits under a framing curl: keep brows clear. Slivers of ear between curls are fine.
+Keep within ~80 KB per layer: replace detail rather than add on top. Test on Tessa (tan white, chestnut) and Anika (brown, espresso).`,
+  },
+  {
+    key: 'hair-coily',
+    files: ['src/art/layers/hair/coily.ts'],
+    ids: 'hairBackWild|hairBackStyled|hairFrontWild|hairFrontStyled',
+    brief: `You own COILY hair: src/art/layers/hair/coily.ts (test with --hair coily --girl imani, and also on the other girls). Round-1 critics' defects to fix, in priority order:
+1. Styled: individual coils read as screws with a dark outline around every coil, and the hairline is a hard cap-like edge; there is too little light on the sides. Redraw as dense, springy coil clusters (puffs) with tone-on-tone shading: a lighter lit side and a soft shadowed core, 3 to 4 values, softened coil outlines (no black outline around each coil), light and sheen on the sides and crown, and a soft, believable hairline with a few fine baby-hair coils so the edge is not a hard cap. Hairline shadow: no stacked bands, no stopping dead on the cheeks: taper to nothing over its last 60 to 80 px. It must read as a beautiful, deliberate style, equal in craft and appeal to straight and curly. Shape the silhouette as a soft rounded crown with a crisp shaped edge.
+2. Wild: the big knot is invisible at phone size and the joke must come from accidents, never from texture: make the accidents big and readable at 390 px: a comb or pick stuck in the hair, a scarf or mint scrunchie hanging, a lopsided silhouette, a few loose long coils. Affectionate, never mocking hair texture. Keep every pimple, the unibrow zone and the mustache zone clear.
+3. In close-up on light hair colours, coils look like pasta spirals: vary coil size and tilt and add subtle value variation so it reads as hair, not spaghetti.
+4. Match the shared recipe with the other hair types (same tone count, same highlight softness).
+Keep within ~80 KB per layer: replace detail rather than add on top. The front layer takes 80 to 200 ms to build, so do not make it slower.`,
+  },
+]
+
+const COMMON = (a) => `You are an illustrator-engineer drawing vector art as code for "makeover-game", a touch-first mobile makeover game. Repo (the path contains spaces: always quote it): ${REPO}
+Branch milestone-1-art-test is checked out. Run every command from the repo root. Never run git commands that change state (no commit, checkout, stash, reset, restore, push). Five other artists are editing OTHER files in the same checkout right now.
+
+THIS IS ROUND 2. The files you own already hold finished round-1 art that is good (the critics praised the eyes, lips, messy comedy, adult read and rig alignment). Improve it: do NOT rewrite from scratch and do not lose what works; redo only the parts the brief calls out, and redraw a part fully if it is beyond saving. Round-1 critics' scores were 5 to 7 out of 10 and none called it shippable; the goal now is art an App Store makeover game could ship.
+
+READ FIRST: docs/ART_GUIDE.md (look, adult-reading rules, rig contract, preview commands: follow it exactly), docs/BRIEF.md, src/art/types.ts, src/art/geometry.ts, src/art/svg.ts, src/art/color.ts, src/art/rig.ts, src/art/validate.ts, and the file(s) you own.
+
+${SHARED_CHANGES}
+
+YOUR FILES (the only files you may edit): ${a.files.join(', ')}
+${a.brief}
+
+RULES
+- Every source file starts with a JSDoc header block that includes "@author Krish Kowli" (keep it). Brief comments for major sections only. TypeScript strict; no new dependencies.
+- Keep each file's exported names, layer ids and z values exactly as they are (rig.ts imports them; other layers import from eyes.ts and skin.ts and body.ts). Never edit shared files (geometry.ts, types.ts, rig.ts, svg.ts, color.ts, validate.ts, src/data/*, tests, docs, scripts). If a shared change would help, put it in sharedChangeRequests.
+- Colours: only ArtContext tokens and tints derived from them (mix/lighten/darken), plus neutrals. All ids via sid(ctx, layerName, name). Draw from ctx.geo, never hard-coded face positions.
+- Write your preview PNGs ONLY into ${OUT}/${a.key}/ (create it). Use "npm run art:render" as the guide shows (cropping now works with every flag; flags: --girl, --tone, --hair, --preset messy|finished, --layers, --crop x,y,w,h, --width, --sheet tones|hair|skin-tones|layers). In a shell, pass multi-word commands directly; do not store them in a variable. Open the PNGs with the Read tool and LOOK HARD.
+- Save as you go: put each finished improvement into the real file as soon as it renders and type-checks, so an interruption never loses more than one step. Never leave a file broken between steps.
+- Time box: at most 3 draw-render-critique-fix passes, then finish. Check close-up crops (--crop with --width 1400), the lightest tone (--tone very-fair) AND the deepest (--tone black, --girl imani), Hana, both looks, and phone size (--width 390).
+- If tsc, eslint or tests report errors in files you do not own, ignore them (another artist is mid-edit) and re-run later.
+- Before finishing run: npx vitest run src/art/layers.test.ts -t "${a.ids}" ; npx tsc --noEmit ; npx eslint ${a.files.join(' ')}   (fix anything in your files).
+- Your final answer is the JSON the schema asks for: files you changed, a short summary, an honest selfRating 1 to 10 (7 = ships in a polished mobile makeover game, 5 = decent indie prototype), fixed (the brief items you fixed), notFixed (items you did not fix and why), and any sharedChangeRequests.`
+
+const LAYER_TABLE = `Layer ids and the file that draws them: bg, body -> background.ts / body.ts; skin, nose, contour, blush, highlight -> skin.ts / nose.ts / faceMakeup.ts; eyes, eyeshadow, eyeliner, lashes, eyebags, browsMessy, browsClean -> eyes.ts / eyeMakeup.ts / eyebags.ts / brows.ts; lipsBare, lipsColor, lipsShine, mustache, pimples and the two tools -> lips.ts / mustache.ts / pimples.ts / tools.ts; hairBackWild, hairBackStyled, hairFrontWild, hairFrontStyled -> hair/straight.ts, hair/curly.ts, hair/coily.ts (one file per hair type).`
+
+const CRITIC_COMMON = (c) => `You are a ruthless, experienced art director for casual mobile games (makeover, dress-up, avatar games). You are judging the art of a game prototype you know nothing about. You do not know who drew it and you must not be generous. Do NOT edit any file.
+
+Repo (path has spaces, quote it): ${REPO}. Run commands from the repo root. Make your previews ONLY in ${OUT}/${c.key}/ (create it). Generate these with the Bash tool (pass each command directly, do not store it in a variable), then open EVERY PNG with the Read tool and look carefully:
+  npm run art:render -- --sheet tones --out ${OUT}/${c.key}/tones.png                 (five girls, messy row on top, finished row below)
+  npm run art:render -- --girl poppy --out ${OUT}/${c.key}/poppy.png --width 1400       (messy and finished side by side)
+  npm run art:render -- --girl imani --out ${OUT}/${c.key}/imani.png --width 1400
+  npm run art:render -- --girl hana --out ${OUT}/${c.key}/hana.png --width 1400
+  npm run art:render -- --girl tessa --out ${OUT}/${c.key}/tessa.png --width 1400
+  npm run art:render -- --girl anika --out ${OUT}/${c.key}/anika.png --width 1400
+  npm run art:render -- --sheet hair --girl hana --out ${OUT}/${c.key}/hair-hana.png      (the same head with straight, curly, coily hair; messy and finished)
+  npm run art:render -- --sheet hair --girl imani --out ${OUT}/${c.key}/hair-imani.png
+  npm run art:render -- --sheet skin-tones --preset finished --out ${OUT}/${c.key}/skin-tones.png
+  npm run art:render -- --girl anika --preset finished --crop 220,330,460,520 --width 1000 --out ${OUT}/${c.key}/anika-face.png
+  npm run art:render -- --girl hana --preset finished --crop 220,330,460,520 --width 1000 --out ${OUT}/${c.key}/hana-face.png
+  npm run art:render -- --girl tessa --preset messy --width 390 --out ${OUT}/${c.key}/tessa-phone-messy.png     (phone width)
+  npm run art:render -- --girl tessa --preset finished --width 390 --out ${OUT}/${c.key}/tessa-phone-finished.png
+  npm run art:render -- --sheet layers --preset messy --out ${OUT}/${c.key}/layers-messy.png
+Previews are slightly off from a real browser (resvg), but judge what you see.
+
+THE GAME: the player picks a girl having a very bad day, gives her a full makeover with finger tools, and sends her off to meet the love of her life. Five adult women in their twenties: very fair, tan white, Asian, brown, Black. The messy state is the same comic mess on all five (wild hair, unibrow, mustache, pimples, eye bags, chapped lips); the joke is the bad day, never her skin tone or features. Finished state = full makeover. Touch first, portrait, cute and funny, original art, for adults. Outfits and backgrounds beyond the spa robe are later milestones: do not penalise a plain robe.
+
+SCORING (1 to 10 each): 10 = best-in-class store art; 7 = ready to ship in a polished App Store makeover game; 5 = decent indie prototype; 3 = programmer art; 1 = broken. Set shippable=true ONLY if you would really ship this art now. Scores: appeal, polish, consistency (one coherent style across layers and girls), equalCare (the five girls and three hair types get equal craft and appeal), adultRead (adult women in their twenties, not childlike, not sexualised), humor, phoneReadability (390 px wide), and expression (do the finished faces look happy, warm and alive rather than blank or stern? are the five faces distinct people rather than one face recoloured?).
+List defects with a severity (blocker / major / minor), the "area" (a layer id from this table: ${LAYER_TABLE}), what is wrong and a concrete fix an illustrator could apply. Be specific (which girl, which look, where). Also name the single best thing. End with a 2 to 4 sentence verdict that says plainly whether this is good enough for a real game.
+
+YOUR LENS: ${c.lens}
+
+Return the JSON the schema asks for.`
+
+const CRITICS = [
+  {
+    key: 'critic-director',
+    lens: 'Overall art direction. Appeal, charm, polish and cohesion. Would a casual player be delighted or put off? Judge the finished looks against the best makeover and avatar games, the messy looks for comedy, and the hair above all (hair is the star of this genre). Pay special attention to the finished expression: is she smiling warmly, are the eyes relaxed and alive?',
+  },
+  {
+    key: 'critic-representation',
+    lens: 'Representation and equal care. Do the five girls get equal craft and equal appeal, and do they look like five different people (face shape, eyes, nose, lips, brows)? Are skin shading, blush, lip colour, pimples, eye bags and shine tuned so they read well on every tone (check the lightest and the deepest closely)? Do all three hair types feel equally designed, truthful to their texture and flattering? Does the comic mess land on the bad day rather than on anyone skin tone, features or hair texture? Do all five clearly read as adult women in their twenties?',
+  },
+  {
+    key: 'critic-technical',
+    lens: 'Technical readability and rig integrity at phone size. Look for misregistered layers (eyes vs lashes vs eyeshadow vs brows, lips vs lipstick vs gloss, mouth corners vs the mustache, hair covering pimples or eyes in the wild look), clipped art with hard rectangular edges at layer bounds, seams where layers meet (neck vs robe, hair vs forehead, ear vs hair, jaw, temples), banded gradients, elements too small or too low contrast at 390 px wide, and whether the lipstick before/after layers swap cleanly (same outline) and the pimples are satisfying targets. Open the layers-messy sheet to check each layer alone.',
+  },
+]
+
+phase('Draw')
+const drawn = await parallel(
+  ARTISTS.map((a) => () => agent(COMMON(a), { label: `draw:${a.key}`, phase: 'Draw', schema: ARTIST_SCHEMA })),
+)
+log(`artists done: ${drawn.filter(Boolean).length}/${ARTISTS.length}`)
+
+phase('Critique')
+const critiques = await parallel(
+  CRITICS.map((c) => () => agent(CRITIC_COMMON(c), { label: c.key, phase: 'Critique', schema: CRITIC_SCHEMA })),
+)
+log(`critics done: ${critiques.filter(Boolean).length}/${CRITICS.length}`)
+
+return {
+  artists: ARTISTS.map((a, i) => ({ key: a.key, files: a.files, result: drawn[i] ?? null })),
+  critics: CRITICS.map((c, i) => ({ key: c.key, result: critiques[i] ?? null })),
+}

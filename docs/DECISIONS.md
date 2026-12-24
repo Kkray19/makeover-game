@@ -2,8 +2,45 @@
 
 One line per default I picked, with the reason.
 
+## Setup
 - `docs/BRIEF.md` holds "The game", "Tech" and "Milestones" (not just up to Milestones). A session picking this up cold needs the milestone list.
 - `CLAUDE.md` is the "How to work" section verbatim, under a one-line project header. Commands and layout live in `README.md`, not `CLAUDE.md`.
 - The working name stays `makeover-game` for the repo and folder. Renaming a repo later is cheap.
 - npm for packages. It ships with Node and keeps the later Capacitor step simple.
-- Screenshots for pull requests are committed under `docs/screenshots/` and linked from the PR body. A private repo has no other place to host them.
+- TypeScript 6.0.3, not 7.x. `typescript-eslint` supports TypeScript below 6.1, and forcing a peer mismatch would make lint results untrustworthy.
+- ESLint enforces the `@author Krish Kowli` header on every source file, config and tests included, so it can't be forgotten.
+- Screenshots for pull requests are committed under `docs/screenshots/` and linked from the PR body.
+- The repo is public (Krish's choice) so GitHub Pages can host a free test link. Pages serves the built game from the `gh-pages` branch, published by hand, without a workflow file in the repo.
+- `.claude/launch.json` is committed so the desktop app's preview can start the dev server.
+
+## Art and rig
+- Every layer is SVG built in code from data (skin tone, features, hair type), then rasterized to a texture at the phone's real pixel size (capped at 2x). This keeps full SVG gradients and clips, stays crisp, and keeps texture memory low on iPhone.
+- The stage is 900 x 1200 (3:4) logical pixels. All positions come from `src/art/geometry.ts`, never from individual layers.
+- Skin tones are hand-tuned colour ramps, not computed by darkening one tone. Automatic darkening goes muddy on deep skin.
+- Pimple, pimple-head and eye-bag colours are set per skin tone so the mess reads equally on all five.
+- Pimples are drawn bigger than life (13 to 20 px on the stage). At real size they were 3 to 5 px on a phone, too small to read or pop.
+- `npm run art:render` uses `@resvg/resvg-js` (dev only) to preview art without a browser. The browser is still the final judge.
+- `src/art/layers.test.ts` renders every layer for all five girls and three hair types, and fails on invalid markup or art drawn outside a layer's bounds.
+- The resting mouth is almost level (`SMILE_LIFT` in `geometry.ts`), and the bare and painted lips share its outline and parting line, so the lipstick swap under the finger never shows a fringe or a step. The real smile lives in `lipsSmile`.
+- The lower lip tapers into the mouth corners and the jaw width follows the face width (round 2). A lower lip that dropped straight from the corners read as a bowl, not a smile, and wide faces looked like a triangle.
+- Eye makeup, and any later eye tool, draws from `lidsOf(eye)` in `layers/eyes.ts`: the relaxed lids sit lower than `geo.eyes.*.opening`.
+- Faces differ through data: face width, jaw shape and width, chin height and width, eye size, tilt, lid fold, eye spacing, brow arch and thickness, nose width and length, and lip fullness. No girl gets her own drawing code.
+- The finished look has its own happy eyes (`eyesHappy`) and smile (`lipsSmile`), because one face shared by both looks made the makeover fall flat (round 3). The player still paints lipstick on the resting mouth (`lipsColor`); when the step finishes, she breaks into her smile. Each girl smiles her own way (`smile` in `src/data/girls.ts`).
+- Bad-day props must be able to happen to anyone. Hair gets tangles and escaping hair ties, never a comb or a leaf that only one hair type has.
+- Each girl also has her own finished hairstyle as data (`hairStyle`: part side, length, fringe), so two girls with the same hair type never share a haircut.
+- `npm run art:render --crop` renders the whole stage and then cuts out the pixels. Cropping with a tighter SVG viewBox crashes resvg when a clipped layer falls outside the crop.
+- Texture memory is estimated at 18 to 23 MB for one girl on an iPhone (computed from layer sizes, not measured). Hair textures are sized for the bigger bad-day look, so passing the look to the hair bounds would save memory later.
+
+## The five girls (data in `src/data/girls.ts`)
+- Names and one-liners: Poppy (very fair), Tessa (tan white), Hana (Asian), Anika (brown), Imani (Black). Placeholder names, easy to change.
+- Hair types: Poppy and Hana straight, Tessa and Anika curly, Imani coily. Hair type is data, so the hair milestone can offer more options per girl.
+- The art test shows Anika. The art-test controls can swap skin tone and hair type to show the rig is data-driven.
+
+## Tools and steps
+- Coverage is measured on a small CPU grid over the target shapes only (the pimples, the lips), not the whole canvas. The 85% rule is then exact, fast on a phone and unit-tested without a browser.
+- At 85% a step finishes itself over 450 ms. A pimple pops once it is half covered.
+- On touch, the brush sits 62 px (stage) above the fingertip so the player can see what they're painting. With a mouse it sits at the cursor.
+- The steps run in order (pimples, then lipstick). Lipstick shades can be changed at any time, even after painting.
+- Lipstick shade names are original: Cherry Pop, Rosewater, Coral Sunday, Berry Bliss, Plum Velvet, Honey Nude.
+- Saves go to `localStorage` with a version number. Finished steps, the shade and the art-test choices are saved; a half-painted step is not, because steps take seconds.
+- `#gallery` in the app shows every look side by side, for judging the art on a real phone.

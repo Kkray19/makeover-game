@@ -63,10 +63,10 @@ function buildFace(hw: number, f: Features): Shape {
 /** A tapered neck: narrowest at mid-height, flaring into the shoulders. */
 function buildNeck(): Shape {
   const b = new PathBuilder();
-  b.moveTo(CX - 86, 680);
-  b.cubicTo(CX - 80, 780, CX - 80, 872, CX - 112, 960);
+  b.moveTo(CX - 80, 680);
+  b.cubicTo(CX - 72, 780, CX - 73, 868, CX - 112, 960);
   b.lineTo(CX + 112, 960);
-  b.cubicTo(CX + 80, 872, CX + 80, 780, CX + 86, 680);
+  b.cubicTo(CX + 73, 868, CX + 72, 780, CX + 80, 680);
   return b.close().build();
 }
 

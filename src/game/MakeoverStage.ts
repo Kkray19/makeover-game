@@ -187,7 +187,7 @@ export class MakeoverStage {
     if (!this.ctx) return;
     this.ctx = ctx;
     const token = this.rigToken;
-    for (const id of ['lipsColor', 'lipsShine'] as const) {
+    for (const id of ['lipsColor', 'lipsShine', 'lipsSmile'] as const) {
       const def = getLayerDef(id);
       const { svg, bounds } = layerSvg(ctx, def, this.texScale);
       const canvas = await rasterizeSvg(svg, bounds.w * this.texScale, bounds.h * this.texScale);
@@ -215,7 +215,7 @@ export class MakeoverStage {
       for (const id of completed) {
         const def = getStep(id);
         def.before.forEach((l) => visible.delete(l));
-        def.after.forEach((l) => visible.add(l));
+        def.done.forEach((l) => visible.add(l));
       }
     }
     for (const [id, sprite] of this.layers) {
@@ -482,11 +482,11 @@ export class MakeoverStage {
     const { def } = step;
     step.grid.fillAll();
     this.endStep();
-    def.before.forEach((id) => {
+    [...def.before, ...def.after].forEach((id) => {
       const s = this.layers.get(id);
       if (s) s.visible = false;
     });
-    def.after.forEach((id) => {
+    def.done.forEach((id) => {
       const s = this.layers.get(id);
       if (s) s.visible = true;
     });

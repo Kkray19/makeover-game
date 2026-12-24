@@ -9,7 +9,7 @@ import { CX, makeGeometry, STAGE } from './geometry';
 import { pointInPoly } from './shapes';
 
 describe.each(GIRLS)('geometry for $name', (girl) => {
-  const geo = makeGeometry(girl.features);
+  const geo = makeGeometry(girl.features, girl.smile);
 
   it('keeps every feature inside the face', () => {
     const inside = (x: number, y: number): boolean => pointInPoly(geo.face.poly, x, y);

@@ -43,6 +43,7 @@ export type LayerId =
   | 'mustache'
   | 'eyeshadow'
   | 'eyes'
+  | 'eyesHappy'
   | 'eyeliner'
   | 'lashes'
   | 'browsMessy'
@@ -50,6 +51,7 @@ export type LayerId =
   | 'lipsBare'
   | 'lipsColor'
   | 'lipsShine'
+  | 'lipsSmile'
   | 'hairFrontWild'
   | 'hairFrontStyled';
 
@@ -59,6 +61,12 @@ export interface Features {
   faceWidth: number;
   /** 0 = angular jaw, 1 = soft round jaw. */
   jawSoftness: number;
+  /** Multiplier on jaw width, 0.85 (narrow, heart-shaped) to 1.15 (full, round). */
+  jawWidth: number;
+  /** Chin height in stage px: negative = shorter face, positive = longer. -16 to 14. */
+  chinDrop: number;
+  /** 0 = small pointed chin, 1 = broad rounded chin. */
+  chinWidth: number;
   /** Multiplier on eye size, 0.94 to 1.08. */
   eyeSize: number;
   /** Degrees the outer eye corner sits above the inner corner (0 to 8). Keep it under 4 for a level, almond-free eye. */
@@ -67,6 +75,8 @@ export interface Features {
   lidFold: number;
   /** Multiplier on nose width, 0.85 to 1.2. */
   noseWidth: number;
+  /** Nose tip height in stage px: negative = shorter and upturned, positive = longer. -8 to 8. */
+  noseLength: number;
   /** Multiplier on lip height, 0.88 to 1.25. */
   lipFullness: number;
   /** Multiplier on brow thickness, 0.85 to 1.2. */
@@ -75,6 +85,28 @@ export interface Features {
   eyeSpacing: number;
   /** How high the brow peaks: 0.6 = flat and bold, 1 = default, 1.4 = high and surprised. */
   browArch: number;
+}
+
+/** How she smiles once the makeover is done. The bad-day mouth never uses this. */
+export interface Smile {
+  /** 0 = closed, 1 = a big open smile with teeth. */
+  open: number;
+  /** Multiplier on the resting mouth width, 1.1 to 1.4. */
+  width: number;
+  /** How far the corners rise above the centre of the smile, in stage px. */
+  lift: number;
+  /** 0 = even, 1 = a lopsided smirk (the viewer's right corner rises more). */
+  tilt: number;
+}
+
+/** Her finished hairstyle, as data. Every hair type must honour all of it. */
+export interface HairStyle {
+  /** Which side the part sits on, from the viewer's side. */
+  part: 'left' | 'right';
+  /** Multiplier on length: 0.8 = chin to shoulder, 1 = default, 1.15 = long. */
+  length: number;
+  /** Curtain fringe or shorter face-framing pieces in front. */
+  fringe: boolean;
 }
 
 /** Hand-tuned skin ramp for one tone. Shadows run warm and saturated, not just darker. */
@@ -136,7 +168,9 @@ export interface Girl {
   toneId: string;
   features: Features;
   hairType: HairType;
+  hairStyle: HairStyle;
   hairColorId: string;
+  smile: Smile;
   eye: EyePalette;
 }
 
@@ -217,6 +251,8 @@ export interface Geometry {
     /** Open path along the parting line between the lips. */
     line: Shape;
   };
+  /** The finished look's smile, drawn around `cx`, `cy` (the middle of the parting line). `top` is the highest the upper lip may reach. */
+  smile: Smile & { cx: number; cy: number; w: number; upperH: number; lowerH: number; top: number };
   /** Fuzzy mustache area above the upper lip. */
   mustache: Rect;
   /** Under-eye bag areas (centre and half-size). */
@@ -235,7 +271,7 @@ export interface ArtContext {
   uid: string;
   geo: Geometry;
   skin: SkinPalette;
-  hair: HairPalette & { type: HairType };
+  hair: HairPalette & { type: HairType; style: HairStyle };
   eye: EyePalette;
   robe: RobePalette;
   /** Default lipstick colour for the finished look. */

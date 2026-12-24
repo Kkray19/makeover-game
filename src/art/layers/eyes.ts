@@ -493,4 +493,10 @@ export const eyeLayers: LayerDef[] = [
     bounds: () => EYES_AREA,
     build: (ctx) => eye(ctx, ctx.geo.eyes.left) + eye(ctx, ctx.geo.eyes.right),
   },
+  {
+    id: 'eyesHappy',
+    z: 56,
+    bounds: () => EYES_AREA,
+    build: (ctx) => eye(ctx, ctx.geo.eyes.left) + eye(ctx, ctx.geo.eyes.right),
+  },
 ];

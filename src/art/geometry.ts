@@ -8,7 +8,7 @@
  * @author Krish Kowli
  */
 import { PathBuilder, mirrorPoint, rotateAbout, xRangeAt } from './shapes';
-import type { Brow, Eye, Features, Geometry, Pimple, Point, Shape } from './types';
+import type { Brow, Eye, Features, Geometry, Pimple, Point, Shape, Smile } from './types';
 
 export const STAGE = { w: 900, h: 1200 } as const;
 export const CX = STAGE.w / 2;
@@ -19,39 +19,60 @@ const EYE_Y = 520;
 const EYE_SEP = 108;
 /** How far the mouth corners sit above the centre of the parting line, in stage px. */
 const SMILE_LIFT = 14;
+const EAR_SCALE = 0.8;
 
-/** Face outline: crown, temple, jaw, chin, mirrored. */
+/**
+ * Face outline: crown, cheekbone, jaw, chin, mirrored. The jaw and chin are hers alone (`jawWidth`,
+ * `chinDrop`, `chinWidth`), and the curve from cheekbone to chin is convex for every combination:
+ * the tangent at the jaw always lies between the slopes on either side of it.
+ */
 function buildFace(hw: number, f: Features): Shape {
   const s = f.jawSoftness;
-  const jawHW = (148 + (1 - s) * 18) * f.faceWidth;
-  const jawY = 690 - (1 - s) * 8;
-  const chinHW = 26 + s * 14;
-  const b = new PathBuilder();
-  b.moveTo(CX, TOP);
-  b.cubicTo(CX + hw * 0.62, TOP, CX + hw, TOP + 92, CX + hw, 452);
-  // The handle into the jaw corner points along the handle out of it, so there is no dent.
-  const outY = 754 + s * 6 - jawY;
-  const outLen = Math.hypot(30, outY);
-  b.cubicTo(CX + hw, 560, CX + jawHW + (30 / outLen) * 76, jawY - (outY / outLen) * 76, CX + jawHW, jawY);
-  b.cubicTo(CX + jawHW - 30, 754 + s * 6, CX + chinHW + 30, CHIN, CX, CHIN);
-  b.cubicTo(CX - chinHW - 30, CHIN, CX - jawHW + 30, 754 + s * 6, CX - jawHW, jawY);
-  b.cubicTo(CX - jawHW - (30 / outLen) * 76, jawY - (outY / outLen) * 76, CX - hw, 560, CX - hw, 452);
-  b.cubicTo(CX - hw, TOP + 92, CX - hw * 0.62, TOP, CX, TOP);
-  return b.close().build();
+  const chinY = CHIN + f.chinDrop;
+  const cheekY = 462;
+  const jaw = { x: hw * 0.72 * f.jawWidth, y: chinY - 92 - (1 - s) * 4 };
+  const chinHW = 34 + f.chinWidth * 40;
+  // Unit tangent at the jaw: halfway between the cheek slope and the chin slope, pointing down and in.
+  const unit = (x: number, y: number): Point => ({ x: x / Math.hypot(x, y), y: y / Math.hypot(x, y) });
+  const inA = unit(jaw.x - hw, jaw.y - cheekY);
+  const outA = unit(chinHW * 0.5 - jaw.x, chinY - jaw.y);
+  const t = unit(inA.x + outA.x, inA.y + outA.y);
+  const reachIn = 62 + s * 26;
+  const reachOut = 26 + s * 18;
+  const side = (m: 1 | -1): { up: Point; into: Point; at: Point; out: Point; chin: Point } => ({
+    up: { x: CX + m * hw, y: cheekY + 92 },
+    into: { x: CX + m * (jaw.x - t.x * reachIn), y: jaw.y - t.y * reachIn },
+    at: { x: CX + m * jaw.x, y: jaw.y },
+    out: { x: CX + m * (jaw.x + t.x * reachOut), y: jaw.y + t.y * reachOut },
+    chin: { x: CX + m * chinHW, y: chinY },
+  });
+  const r = side(1);
+  const l = side(-1);
+  return new PathBuilder()
+    .moveTo(CX, TOP)
+    .cubicTo(CX + hw * 0.62, TOP, CX + hw, TOP + 92, CX + hw, cheekY)
+    .cubicTo(r.up.x, r.up.y, r.into.x, r.into.y, r.at.x, r.at.y)
+    .cubicTo(r.out.x, r.out.y, r.chin.x, r.chin.y, CX, chinY)
+    .cubicTo(l.chin.x, l.chin.y, l.out.x, l.out.y, l.at.x, l.at.y)
+    .cubicTo(l.into.x, l.into.y, l.up.x, l.up.y, CX - hw, cheekY)
+    .cubicTo(CX - hw, TOP + 92, CX - hw * 0.62, TOP, CX, TOP)
+    .close()
+    .build();
 }
 
+/** A tapered neck: narrowest at mid-height, flaring into the shoulders. */
 function buildNeck(): Shape {
   const b = new PathBuilder();
-  b.moveTo(CX - 90, 690);
-  b.cubicTo(CX - 92, 790, CX - 98, 880, CX - 112, 960);
+  b.moveTo(CX - 86, 680);
+  b.cubicTo(CX - 80, 780, CX - 80, 872, CX - 112, 960);
   b.lineTo(CX + 112, 960);
-  b.cubicTo(CX + 98, 880, CX + 92, 790, CX + 90, 690);
+  b.cubicTo(CX + 80, 872, CX + 80, 780, CX + 86, 680);
   return b.close().build();
 }
 
 function buildEar(x: number, y: number, mirror: boolean): Shape {
   const tf = (p: Point): Point => {
-    const q = { x: x + p.x, y: y + p.y };
+    const q = { x: x + p.x * EAR_SCALE, y: y + p.y * EAR_SCALE };
     return mirror ? mirrorPoint(CX)(q) : q;
   };
   const b = new PathBuilder(tf);
@@ -112,7 +133,7 @@ function buildBrow(side: 'left' | 'right', f: Features): Brow {
   const tf = (p: Point): Point => (side === 'left' ? m(p) : p);
   // Brow x offsets follow the eye spacing; the arch raises or flattens the peak.
   const sx = f.eyeSpacing;
-  const lift = (f.browArch - 1) * 10;
+  const lift = (f.browArch - 1) * 22;
   const ix = CX + 34 * sx;
   const px = CX + 120 * sx;
   const tx = CX + 196 * sx;
@@ -131,21 +152,21 @@ function buildBrow(side: 'left' | 'right', f: Features): Brow {
 
 /** Comic pimple spots as face-relative positions: x is a fraction of the face half-width at y. */
 const PIMPLE_SPOTS: ReadonlyArray<readonly [fx: number, y: number, r: number]> = [
-  [-0.42, 376, 15],
-  [0.3, 362, 14],
-  [0.0, 408, 12],
-  [-0.8, 606, 17],
-  [-0.6, 656, 14],
-  [0.78, 610, 16],
-  [0.58, 660, 13],
-  [0.16, 598, 11],
-  [-0.2, 744, 13],
-  [0.3, 752, 15],
-  [-0.64, 714, 12],
-  [0.62, 710, 13],
+  [-0.46, 372, 15],
+  [0.34, 364, 19],
+  [-0.03, 407, 13],
+  [-0.8, 604, 20],
+  [-0.62, 660, 14],
+  [0.8, 616, 15],
+  [0.64, 664, 16],
+  [0.16, 598, 13],
+  [-0.24, 746, 14],
+  [0.27, 750, 17],
+  [-0.68, 706, 13],
+  [0.72, 706, 14],
 ];
 
-export function makeGeometry(f: Features): Geometry {
+export function makeGeometry(f: Features, smile: Smile): Geometry {
   const hw = 228 * f.faceWidth;
   const face = buildFace(hw, f);
   const faceHalfWidthAt = (y: number): number => {
@@ -223,12 +244,13 @@ export function makeGeometry(f: Features): Geometry {
       cx: CX,
       bridgeTop: 480,
       bridgeBottom: 575,
-      tipY: 612,
+      tipY: 612 + f.noseLength,
       wingHalf: 34 * f.noseWidth,
-      nostrilY: 616,
+      nostrilY: 616 + f.noseLength,
       nostrilGap,
     },
     mouth: { cx: CX, cy: my, w: mw, upperH: uh, lowerH: lh, whole, upper, lower, line },
+    smile: { ...smile, cx: CX, cy: my + 2, w: mw * smile.width, upperH: uh, lowerH: lh, top: my - uh - 2 },
     mustache: { x: CX - 66, y: mustacheTop, w: 132, h: my - uh - mustacheTop - 4 },
     eyebags: {
       left: { x: eyes.left.cx - e.w * 0.62, y: EYE_Y + e.h * 0.28, w: e.w * 1.24, h: 46 },

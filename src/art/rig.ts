@@ -44,9 +44,9 @@ export function makeContext(girl: Girl, opts: RigOptions = {}): ArtContext {
   const lipstick = getLipstick(opts.lipstickId ?? tone.makeup.lipstickId);
   return {
     uid: opts.uid ?? 'g',
-    geo: makeGeometry(girl.features),
+    geo: makeGeometry(girl.features, girl.smile),
     skin: tone.palette,
-    hair: { ...hairColor.palette, type: opts.hairType ?? girl.hairType },
+    hair: { ...hairColor.palette, type: opts.hairType ?? girl.hairType, style: girl.hairStyle },
     eye: girl.eye,
     robe: { ...ROBE },
     lipstick: lipstick.color,
@@ -103,12 +103,11 @@ export const PRESET_LAYERS: Record<RigPreset, readonly LayerId[]> = {
     'blush',
     'highlight',
     'eyeshadow',
-    'eyes',
+    'eyesHappy',
     'eyeliner',
     'lashes',
     'browsClean',
-    'lipsColor',
-    'lipsShine',
+    'lipsSmile',
     'hairFrontStyled',
   ],
 };

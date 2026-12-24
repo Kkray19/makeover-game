@@ -416,4 +416,5 @@ export const lipLayers: LayerDef[] = [
   { id: 'lipsBare', z: 70, bounds: lipsBounds, build: buildBare },
   { id: 'lipsColor', z: 72, bounds: lipsBounds, build: buildColor },
   { id: 'lipsShine', z: 74, bounds: lipsBounds, build: buildShine },
+  { id: 'lipsSmile', z: 75, bounds: lipsBounds, build: (ctx) => buildColor(ctx) + buildShine(ctx) },
 ];

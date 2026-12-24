@@ -18,7 +18,7 @@ const CHIN = 784;
 const EYE_Y = 520;
 const EYE_SEP = 108;
 /** How far the mouth corners sit above the centre of the parting line, in stage px. */
-const SMILE_LIFT = 9;
+const SMILE_LIFT = 14;
 
 /** Face outline: crown, temple, jaw, chin, mirrored. */
 function buildFace(hw: number, f: Features): Shape {
@@ -29,10 +29,13 @@ function buildFace(hw: number, f: Features): Shape {
   const b = new PathBuilder();
   b.moveTo(CX, TOP);
   b.cubicTo(CX + hw * 0.62, TOP, CX + hw, TOP + 92, CX + hw, 452);
-  b.cubicTo(CX + hw, 566, CX + jawHW + 40, 660, CX + jawHW, jawY);
+  // The handle into the jaw corner points along the handle out of it, so there is no dent.
+  const outY = 754 + s * 6 - jawY;
+  const outLen = Math.hypot(30, outY);
+  b.cubicTo(CX + hw, 566, CX + jawHW + (30 / outLen) * 59, jawY - (outY / outLen) * 59, CX + jawHW, jawY);
   b.cubicTo(CX + jawHW - 30, 754 + s * 6, CX + chinHW + 30, CHIN, CX, CHIN);
   b.cubicTo(CX - chinHW - 30, CHIN, CX - jawHW + 30, 754 + s * 6, CX - jawHW, jawY);
-  b.cubicTo(CX - jawHW - 40, 660, CX - hw, 566, CX - hw, 452);
+  b.cubicTo(CX - jawHW - (30 / outLen) * 59, jawY - (outY / outLen) * 59, CX - hw, 566, CX - hw, 452);
   b.cubicTo(CX - hw, TOP + 92, CX - hw * 0.62, TOP, CX, TOP);
   return b.close().build();
 }
@@ -54,7 +57,7 @@ function buildEar(x: number, y: number, mirror: boolean): Shape {
   const b = new PathBuilder(tf);
   b.moveTo(-6, -46);
   b.cubicTo(26, -62, 50, -20, 42, 14);
-  b.cubicTo(36, 46, 14, 62, -6, 44);
+  b.cubicTo(36, 46, 8, 64, -26, 40);
   return b.close().build();
 }
 
@@ -86,7 +89,7 @@ function buildEye(side: 'left' | 'right', f: Features): Eye {
     .moveTo(-0.44 * w, -0.3 * h)
     .cubicTo(-0.2 * w, -0.98 * h * k, 0.22 * w, -1.04 * h * k, 0.54 * w, -0.3 * h)
     .build();
-  const iris = tf({ x: 0.02 * w, y: -0.06 * h });
+  const iris = tf({ x: 0.02 * w, y: -0.1 * h });
   return {
     side,
     cx: ecx,
@@ -98,7 +101,7 @@ function buildEye(side: 'left' | 'right', f: Features): Eye {
     opening,
     lashLine,
     crease,
-    iris: { cx: iris.x, cy: iris.y, r: 0.44 * h },
+    iris: { cx: iris.x, cy: iris.y, r: 0.42 * h },
     inner: tf({ x: -0.5 * w, y: 0.08 * h }),
     outer: tf({ x: 0.5 * w, y: -0.02 * h }),
   };
@@ -137,7 +140,7 @@ const PIMPLE_SPOTS: ReadonlyArray<readonly [fx: number, y: number, r: number]> =
   [0.58, 660, 13],
   [0.16, 598, 11],
   [-0.2, 744, 13],
-  [0.3, 736, 15],
+  [0.3, 752, 15],
   [-0.64, 714, 12],
   [0.62, 710, 13],
 ];
@@ -176,8 +179,8 @@ export function makeGeometry(f: Features): Geometry {
   const lower = new PathBuilder()
     .moveTo(L, cy)
     .cubicTo(CX - mw * 0.28, lineSag, CX + mw * 0.28, lineSag, R, cy)
-    .cubicTo(R - mw * 0.1, my + lh * 0.85, CX + mw * 0.28, my + lh * 1.05, CX, my + lh)
-    .cubicTo(CX - mw * 0.28, my + lh * 1.05, L + mw * 0.1, my + lh * 0.85, L, cy)
+    .cubicTo(R - mw * 0.1, my + lh * 0.85, CX + mw * 0.28, my + lh * 1.0, CX, my + lh * 1.04)
+    .cubicTo(CX - mw * 0.28, my + lh * 1.0, L + mw * 0.1, my + lh * 0.85, L, cy)
     .close()
     .build();
   const whole = new PathBuilder()
@@ -186,8 +189,8 @@ export function makeGeometry(f: Features): Geometry {
     .quadTo(CX - mw * 0.04, my - uh * 1.02, CX, my - uh * 0.72)
     .quadTo(CX + mw * 0.04, my - uh * 1.02, CX + mw * 0.1, my - uh)
     .cubicTo(CX + mw * 0.3, my - uh * 0.95, R - mw * 0.12, cy - uh * 0.15, R, cy)
-    .cubicTo(R - mw * 0.1, my + lh * 0.85, CX + mw * 0.28, my + lh * 1.05, CX, my + lh)
-    .cubicTo(CX - mw * 0.28, my + lh * 1.05, L + mw * 0.1, my + lh * 0.85, L, cy)
+    .cubicTo(R - mw * 0.1, my + lh * 0.85, CX + mw * 0.28, my + lh * 1.0, CX, my + lh * 1.04)
+    .cubicTo(CX - mw * 0.28, my + lh * 1.0, L + mw * 0.1, my + lh * 0.85, L, cy)
     .close()
     .build();
   const line = new PathBuilder().moveTo(L, cy).cubicTo(CX - mw * 0.28, lineSag, CX + mw * 0.28, lineSag, R, cy).build();

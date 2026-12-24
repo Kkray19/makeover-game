@@ -15,10 +15,10 @@
  * @author Krish Kowli
  */
 import { writeFileSync } from 'node:fs';
+import { crc32, deflateSync } from 'node:zlib';
 import { Resvg } from '@resvg/resvg-js';
-import { composeInner, composeSvg, LAYER_DEFS, makeContext, PRESET_LAYERS } from '../src/art/rig';
+import { composeInner, LAYER_DEFS, makeContext, PRESET_LAYERS } from '../src/art/rig';
 import { STAGE } from '../src/art/geometry';
-import { svgDocument } from '../src/art/svg';
 import type { HairType, LayerId, Rect, RigPreset } from '../src/art/types';
 import { GIRLS, getGirl } from '../src/data/girls';
 import { SKIN_TONES } from '../src/data/skinTones';
@@ -62,14 +62,78 @@ function sheet(cells: { inner: string; label?: string }[], cols: number, cellW: 
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${cellW * cols} ${cellH * rows}" width="${cellW * cols}" height="${cellH * rows}">${parts.join('')}</svg>`;
 }
 
-function render(svg: string, fitWidth: number): void {
-  const png = new Resvg(svg, { fitTo: { mode: 'width', value: fitWidth }, font: { loadSystemFonts: false } }).render().asPng();
+/** Encode an RGBA buffer as a PNG (no dependencies: resvg-js cannot crop, so we crop pixels ourselves). */
+function encodePng(rgba: Uint8Array, w: number, h: number): Buffer {
+  const chunk = (type: string, data: Buffer): Buffer => {
+    const body = Buffer.concat([Buffer.from(type, 'ascii'), data]);
+    const len = Buffer.alloc(4);
+    len.writeUInt32BE(data.length);
+    const crc = Buffer.alloc(4);
+    crc.writeUInt32BE(crc32(body));
+    return Buffer.concat([len, body, crc]);
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(w, 0);
+  ihdr.writeUInt32BE(h, 4);
+  ihdr.set([8, 6, 0, 0, 0], 8);
+  const raw = Buffer.alloc((w * 4 + 1) * h);
+  for (let y = 0; y < h; y++) {
+    raw[y * (w * 4 + 1)] = 0;
+    raw.set(rgba.subarray(y * w * 4, (y + 1) * w * 4), y * (w * 4 + 1) + 1);
+  }
+  const sig = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+  return Buffer.concat([sig, chunk('IHDR', ihdr), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+}
+
+const MAX_PIXELS = 60_000_000;
+
+/**
+ * Render a grid of cells. A crop is applied to the pixels of a full-stage render rather than through
+ * a tighter viewBox: resvg panics when a clipped or filtered group lies entirely outside the canvas.
+ */
+function renderSheet(cells: { inner: string }[], cols: number, cellW: number, fitWidth: number): void {
+  if (!crop) {
+    const svg = sheet(cells, cols, cellW, full);
+    const png = new Resvg(svg, { fitTo: { mode: 'width', value: fitWidth }, font: { loadSystemFonts: false } }).render().asPng();
+    writeFileSync(out, png);
+    console.log(`wrote ${out} (${png.length} bytes)`);
+    return;
+  }
+  const rows = Math.ceil(cells.length / cols);
+  const outCellW = Math.max(1, Math.round((fitWidth / cols)));
+  let k = outCellW / crop.w;
+  const fullW = STAGE.w * k * cols;
+  const fullH = STAGE.h * k * rows;
+  if (fullW * fullH > MAX_PIXELS) {
+    k *= Math.sqrt(MAX_PIXELS / (fullW * fullH));
+    console.log(`crop too large for the pixel budget, scaled down to ${(k * crop.w).toFixed(0)} px per cell`);
+  }
+  const cellFullW = STAGE.w * k;
+  const img = new Resvg(sheet(cells, cols, cellFullW, full), {
+    fitTo: { mode: 'width', value: Math.round(cellFullW * cols) },
+    font: { loadSystemFonts: false },
+  }).render();
+  const cw = Math.max(1, Math.round(crop.w * k));
+  const ch = Math.max(1, Math.round(crop.h * k));
+  const cellFullH = STAGE.h * k;
+  const outW = cw * cols;
+  const outH = ch * rows;
+  const buf = new Uint8Array(outW * outH * 4);
+  cells.forEach((_, i) => {
+    const sx = Math.round((i % cols) * cellFullW + crop.x * k);
+    const sy = Math.round(Math.floor(i / cols) * cellFullH + crop.y * k);
+    for (let y = 0; y < ch; y++) {
+      const srcRow = Math.min(img.height - 1, sy + y);
+      const src = (srcRow * img.width + Math.min(img.width - cw, sx)) * 4;
+      buf.set(img.pixels.subarray(src, src + cw * 4), (y + Math.floor(i / cols) * ch) * outW * 4 + (i % cols) * cw * 4);
+    }
+  });
+  const png = encodePng(buf, outW, outH);
   writeFileSync(out, png);
-  console.log(`wrote ${out} (${png.length} bytes)`);
+  console.log(`wrote ${out} (${png.length} bytes, ${outW}x${outH})`);
 }
 
 const full: Rect = { x: 0, y: 0, w: STAGE.w, h: STAGE.h };
-const view = crop ?? full;
 const sheetName = args.sheet;
 const ids = (p: RigPreset): readonly LayerId[] => (args.layers ? (args.layers.split(',') as LayerId[]) : PRESET_LAYERS[p]);
 
@@ -78,18 +142,18 @@ if (sheetName === 'tones') {
   const cells = presets.flatMap((p) =>
     GIRLS.map((g, i) => ({ inner: composeInner(makeContext(g, { uid: `${p}${i}`, hairType }), ids(p)) })),
   );
-  render(sheet(cells, GIRLS.length, 360, view), width || 360 * GIRLS.length);
+  renderSheet(cells, GIRLS.length, 360, width || 360 * GIRLS.length);
 } else if (sheetName === 'hair') {
   const presets: RigPreset[] = preset ? [preset] : ['messy', 'finished'];
   const types: HairType[] = ['straight', 'curly', 'coily'];
   const cells = presets.flatMap((p) =>
     types.map((t) => ({ inner: composeInner(makeContext(girl, { uid: `${p}${t}`, hairType: t, toneId: args.tone }), ids(p)) })),
   );
-  render(sheet(cells, types.length, 480, view), width || 480 * 3);
+  renderSheet(cells, types.length, 480, width || 480 * 3);
 } else if (sheetName === 'skin-tones') {
   const p = preset ?? 'finished';
   const cells = SKIN_TONES.map((t, i) => ({ inner: composeInner(makeContext(girl, { uid: `t${i}`, toneId: t.id, hairType }), ids(p)) }));
-  render(sheet(cells, SKIN_TONES.length, 360, view), width || 360 * SKIN_TONES.length);
+  renderSheet(cells, SKIN_TONES.length, 360, width || 360 * SKIN_TONES.length);
 } else if (sheetName === 'layers') {
   const p = preset ?? 'messy';
   const ctx = makeContext(girl, { uid: 'L', hairType, toneId: args.tone });
@@ -97,18 +161,13 @@ if (sheetName === 'tones') {
     .map((id) => LAYER_DEFS.find((l) => l.id === id))
     .filter((l): l is NonNullable<typeof l> => l !== undefined)
     .map((l) => ({ inner: `<g id="L-only-${l.id}">${l.build(ctx)}</g>` }));
-  render(sheet(cells, 4, 300, view), width || 1200);
+  renderSheet(cells, 4, 300, width || 1200);
 } else {
   // Single image: one preset, or both looks side by side when no preset is given.
   const presets: RigPreset[] = preset ? [preset] : ['messy', 'finished'];
   const cells = presets.map((p, i) => ({
     inner: composeInner(makeContext(girl, { uid: `s${i}`, hairType, toneId: args.tone, lipstickId: args.lipstick }), ids(p)),
   }));
-  if (cells.length === 1) {
-    const ctx = makeContext(girl, { uid: 's0', hairType, toneId: args.tone, lipstickId: args.lipstick });
-    render(composeSvg(ctx, ids(presets[0] ?? 'messy'), { view, width: width || view.w, background: bg }), width || view.w);
-  } else {
-    render(sheet(cells, 2, 600, view), width || 1200);
-  }
+  if (cells.length === 1) renderSheet(cells, 1, width || (crop ?? full).w, width || (crop ?? full).w);
+  else renderSheet(cells, 2, 600, width || 1200);
 }
-void svgDocument;

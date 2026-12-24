@@ -21,6 +21,8 @@ import { makeBrushCanvas, rasterizeSvg } from './rasterize';
 /** Cap the renderer resolution: beyond 2x a phone gains nothing but heat. */
 const MAX_RESOLUTION = 2;
 const FINISH_MS = 450;
+/** How long a finished step takes to melt into its reward (the painted lips breaking into a smile). */
+const REWARD_MS = 420;
 /** Lift the brush above a fingertip so the player can see what they're painting (stage px). */
 const TOUCH_LIFT: Point = { x: -8, y: -62 };
 const TOOLS: Record<StepDef['tool'], ToolArt> = { 'pimple-remover': pimpleTool, lipstick: lipstickTool };
@@ -48,6 +50,14 @@ interface ActiveStep {
   popped: Set<number>;
 }
 
+/** A finished step's painted layers giving way to its reward layers. */
+interface Reward {
+  step: StepId;
+  show: readonly LayerId[];
+  hide: readonly LayerId[];
+  age: number;
+}
+
 interface Burst {
   node: Graphics;
   age: number;
@@ -71,6 +81,7 @@ export class MakeoverStage {
   private latest: ArtContext | null = null;
   private plan: StagePlan = { look: 'play', completed: [], active: null };
   private step: ActiveStep | null = null;
+  private reward: Reward | null = null;
   private pressing = false;
   private last: Point | null = null;
   private tip: Point = { x: 700, y: 1030 };
@@ -221,7 +232,10 @@ export class MakeoverStage {
     for (const [id, sprite] of this.layers) {
       sprite.mask = null;
       sprite.visible = visible.has(id);
+      sprite.alpha = 1;
     }
+    if (this.reward && (look !== 'play' || !completed.includes(this.reward.step))) this.reward = null;
+    this.drawReward();
     const wanted = look === 'play' && active && !completed.includes(active) ? active : null;
     if (wanted && this.step?.def.id === wanted) this.bindMasks();
     else {
@@ -457,6 +471,11 @@ export class MakeoverStage {
       if (step.runner.tick(dt) === 'done') this.finishStep(step);
     }
 
+    if (this.reward) {
+      this.reward.age += dt;
+      this.drawReward();
+    }
+
     for (let i = this.bursts.length - 1; i >= 0; i--) {
       const b = this.bursts[i];
       if (!b) continue;
@@ -490,11 +509,34 @@ export class MakeoverStage {
       const s = this.layers.get(id);
       if (s) s.visible = true;
     });
+    this.reward = { step: def.id, show: def.done, hide: def.after, age: 0 };
+    this.drawReward();
     this.pressing = false;
     this.last = null;
     this.tip = { x: 700, y: 1030 };
     this.cb.onCoverage?.(def.id, 1);
     this.cb.onStepDone?.(def.id);
+  }
+
+  /** The reward fades in over the painted layers, then the painted layers fade out beneath it. */
+  private drawReward(): void {
+    const reward = this.reward;
+    if (!reward) return;
+    const t = Math.min(1, reward.age / REWARD_MS);
+    const set = (id: LayerId, alpha: number): void => {
+      const s = this.layers.get(id);
+      if (!s) return;
+      s.alpha = alpha;
+      s.visible = alpha > 0;
+    };
+    reward.show.forEach((id) => set(id, Math.min(1, t * 2)));
+    reward.hide.forEach((id) => set(id, Math.min(1, 2 - t * 2)));
+    if (t < 1) return;
+    reward.hide.forEach((id) => {
+      const s = this.layers.get(id);
+      if (s) s.alpha = 1;
+    });
+    this.reward = null;
   }
 
   destroy(): void {

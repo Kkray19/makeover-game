@@ -24,7 +24,7 @@ export interface StepDef {
   before: readonly LayerId[];
   /** Layers revealed where painted. */
   after: readonly LayerId[];
-  /** Layers shown once the step is finished: the little reward. Usually the same as `after`. */
+  /** Layers that take over from `after` once the step is finished: the little reward. */
   done: readonly LayerId[];
   /** Target shapes for this face; each shape is one region (one pimple). */
   targets: (geo: Geometry) => TargetShape[];

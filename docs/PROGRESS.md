@@ -15,11 +15,11 @@ Read `docs/BRIEF.md` first. Update this file before every push.
   - Round 1 art is in and committed; blind critics scored it 5 to 7 out of 10, none shippable (`docs/ART_CRITIQUE_ROUND1.md`).
   - Shared fixes already in: smile in the lip outline, calmer iris, eye-spacing and brow-arch features, more varied faces, smooth jaw and ear, crop-safe preview.
   - **Art round 2 is done and pushed** (December 24, 2026): all six artists, plus shared face geometry fixes (a real smile, a softer jaw, more distinct noses). The three blind critics have scored it. All three said "not shippable" (see `docs/ART_CRITIQUE_ROUND2.md`). `npm run build` passes, and Anika, Hana and Imani each play through in real Chrome at iPhone size: pimples, lipstick, reload, reset.
-  - **Art round 3 (the last one) has started** (December 24, 2026). The shared base is in: each girl has her own jaw, chin, nose length, brow, smile and hairstyle as data (`src/data/girls.ts`), and the finished look has its own `eyesHappy` and `lipsSmile` layers. Those two layers are copies of the old art until the artists redraw them. Next: six artists (one owner per file), three blind critics, play-through, screenshots, verdict.
-  - Fixed `npm run art:render --crop`: it copied the whole image once per output row and could take up to 30 GB of memory per run, which is the likely cause of the two Mac crashes. Same output, 2 s instead of 14 s.
+  - **Art round 3 (the last one) has started** (December 24, 2026). The shared base is in: each girl has her own jaw, chin, nose length, brow, smile and hairstyle as data (`src/data/girls.ts`), and the finished look has its own `eyesHappy` and `lipsSmile` layers. Those two layers are copies of the old art until the artists redraw them. When the lipstick step ends, the painted lips melt into her smile. Next: six artists (one owner per file, briefs in `docs/handoff/art-round-3-workflow.txt`), three blind critics, play-through, screenshots, verdict.
+  - Fixed `npm run art:render --crop`: it copied the whole image once per output row and could take up to 30 GB of memory per run, which is the likely cause of the two Mac crashes. A scratch script with the same mistake was caught taking 17 GB on the Windows PC. Same output, 2 s instead of 14 s.
 
 ## Next
-- Follow `docs/HANDOFF.md`: run art round 2, re-test both tools, final screenshots, art verdict. Then show Krish milestone 1, give the verdict, and wait for the go-ahead before milestone 2 (one tiny full loop).
+- Follow `docs/HANDOFF.md`: finish art round 3, re-test both tools, final screenshots, art verdict. Then show Krish milestone 1, give the verdict, and wait for the go-ahead before milestone 2 (one tiny full loop).
 
 ## Open questions
 - None. (The public test link is live: https://kkray19.github.io/makeover-game/. It shows round 1 art and is updated by hand, see `docs/HANDOFF.md`.)

@@ -18,7 +18,7 @@ const CHIN = 784;
 const EYE_Y = 520;
 const EYE_SEP = 108;
 /** How far the mouth corners sit above the centre of the parting line, in stage px. */
-const SMILE_LIFT = 14;
+const SMILE_LIFT = 5;
 const EAR_SCALE = 0.8;
 
 /**

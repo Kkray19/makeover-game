@@ -21,7 +21,7 @@ One line per default I picked, with the reason.
 - Pimples are drawn bigger than life (13 to 20 px on the stage). At real size they were 3 to 5 px on a phone, too small to read or pop.
 - `npm run art:render` uses `@resvg/resvg-js` (dev only) to preview art without a browser. The browser is still the final judge.
 - `src/art/layers.test.ts` renders every layer for all five girls and three hair types, and fails on invalid markup or art drawn outside a layer's bounds.
-- The closed smile is part of the lip outline (`SMILE_LIFT` in `geometry.ts`), shared by the bad-day and finished mouths. One outline means the lipstick swap under the finger never shows a fringe; the bad-day mouth looks glum through chapped texture and corner shadow instead.
+- The resting mouth is almost level (`SMILE_LIFT` in `geometry.ts`), and the bare and painted lips share its outline and parting line, so the lipstick swap under the finger never shows a fringe or a step. The real smile lives in `lipsSmile`.
 - The lower lip tapers into the mouth corners and the jaw width follows the face width (round 2). A lower lip that dropped straight from the corners read as a bowl, not a smile, and wide faces looked like a triangle.
 - Eye makeup, and any later eye tool, draws from `lidsOf(eye)` in `layers/eyes.ts`: the relaxed lids sit lower than `geo.eyes.*.opening`.
 - Faces differ through data: face width, jaw shape and width, chin height and width, eye size, tilt, lid fold, eye spacing, brow arch and thickness, nose width and length, and lip fullness. No girl gets her own drawing code.

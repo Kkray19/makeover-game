@@ -17,6 +17,8 @@ const TOP = 215;
 const CHIN = 784;
 const EYE_Y = 520;
 const EYE_SEP = 108;
+/** How far the mouth corners sit above the centre of the parting line, in stage px. */
+const SMILE_LIFT = 9;
 
 /** Face outline: crown, temple, jaw, chin, mirrored. */
 function buildFace(hw: number, f: Features): Shape {
@@ -59,7 +61,8 @@ function buildEar(x: number, y: number, mirror: boolean): Shape {
 function buildEye(side: 'left' | 'right', f: Features): Eye {
   const w = 100 * f.eyeSize;
   const h = 84 * f.eyeSize;
-  const ecx = CX + (side === 'right' ? EYE_SEP : -EYE_SEP);
+  const sep = EYE_SEP * f.eyeSpacing;
+  const ecx = CX + (side === 'right' ? sep : -sep);
   const mirror = side === 'left';
   const rot = rotateAbout({ x: 0, y: 0 }, -f.eyeTilt);
   // Local eye space has the outer corner at +x; the left eye is the mirror image.
@@ -104,13 +107,21 @@ function buildEye(side: 'left' | 'right', f: Features): Eye {
 function buildBrow(side: 'left' | 'right', f: Features): Brow {
   const m = mirrorPoint(CX);
   const tf = (p: Point): Point => (side === 'left' ? m(p) : p);
-  const inner = tf({ x: CX + 34, y: 452 });
-  const peak = tf({ x: CX + 120, y: 420 });
-  const tail = tf({ x: CX + 196, y: 456 });
+  // Brow x offsets follow the eye spacing; the arch raises or flattens the peak.
+  const sx = f.eyeSpacing;
+  const lift = (f.browArch - 1) * 10;
+  const ix = CX + 34 * sx;
+  const px = CX + 120 * sx;
+  const tx = CX + 196 * sx;
+  const py = 420 - lift;
+  const ty = 456 + lift * 0.4;
+  const inner = tf({ x: ix, y: 452 });
+  const peak = tf({ x: px, y: py });
+  const tail = tf({ x: tx, y: ty });
   const line = new PathBuilder(tf)
-    .moveTo(CX + 34, 452)
-    .quadTo(CX + 74, 424, CX + 120, 420)
-    .quadTo(CX + 166, 418, CX + 196, 456)
+    .moveTo(ix, 452)
+    .quadTo(CX + 74 * sx, py + 4, px, py)
+    .quadTo(CX + 166 * sx, py - 2, tx, ty)
     .build();
   return { side, inner, peak, tail, line, thickness: 18 * f.browThickness };
 }
@@ -120,11 +131,11 @@ const PIMPLE_SPOTS: ReadonlyArray<readonly [fx: number, y: number, r: number]> =
   [-0.42, 376, 15],
   [0.3, 362, 14],
   [0.0, 408, 12],
-  [-0.8, 592, 17],
+  [-0.8, 606, 17],
   [-0.6, 656, 14],
-  [0.78, 598, 16],
+  [0.78, 610, 16],
   [0.58, 660, 13],
-  [0.16, 594, 11],
+  [0.16, 598, 11],
   [-0.2, 744, 13],
   [0.3, 736, 15],
   [-0.64, 714, 12],
@@ -149,34 +160,37 @@ export function makeGeometry(f: Features): Geometry {
   const lh = 30 * f.lipFullness;
   const L = CX - mw / 2;
   const R = CX + mw / 2;
-  const lineSag = my + uh * 0.18;
+  // A soft closed smile, baked into the outline so bare and lipstick lips stay identical.
+  const lift = SMILE_LIFT;
+  const cy = my - lift;
+  const lineSag = my + uh * 0.18 + lift * 0.45;
   const upper = new PathBuilder()
-    .moveTo(L, my)
-    .cubicTo(L + mw * 0.12, my - uh * 0.15, CX - mw * 0.3, my - uh * 0.95, CX - mw * 0.1, my - uh)
+    .moveTo(L, cy)
+    .cubicTo(L + mw * 0.12, cy - uh * 0.15, CX - mw * 0.3, my - uh * 0.95, CX - mw * 0.1, my - uh)
     .quadTo(CX - mw * 0.04, my - uh * 1.02, CX, my - uh * 0.72)
     .quadTo(CX + mw * 0.04, my - uh * 1.02, CX + mw * 0.1, my - uh)
-    .cubicTo(CX + mw * 0.3, my - uh * 0.95, R - mw * 0.12, my - uh * 0.15, R, my)
-    .cubicTo(CX + mw * 0.28, lineSag, CX - mw * 0.28, lineSag, L, my)
+    .cubicTo(CX + mw * 0.3, my - uh * 0.95, R - mw * 0.12, cy - uh * 0.15, R, cy)
+    .cubicTo(CX + mw * 0.28, lineSag, CX - mw * 0.28, lineSag, L, cy)
     .close()
     .build();
   const lower = new PathBuilder()
-    .moveTo(L, my)
-    .cubicTo(CX - mw * 0.28, lineSag, CX + mw * 0.28, lineSag, R, my)
+    .moveTo(L, cy)
+    .cubicTo(CX - mw * 0.28, lineSag, CX + mw * 0.28, lineSag, R, cy)
     .cubicTo(R - mw * 0.1, my + lh * 0.85, CX + mw * 0.28, my + lh * 1.05, CX, my + lh)
-    .cubicTo(CX - mw * 0.28, my + lh * 1.05, L + mw * 0.1, my + lh * 0.85, L, my)
+    .cubicTo(CX - mw * 0.28, my + lh * 1.05, L + mw * 0.1, my + lh * 0.85, L, cy)
     .close()
     .build();
   const whole = new PathBuilder()
-    .moveTo(L, my)
-    .cubicTo(L + mw * 0.12, my - uh * 0.15, CX - mw * 0.3, my - uh * 0.95, CX - mw * 0.1, my - uh)
+    .moveTo(L, cy)
+    .cubicTo(L + mw * 0.12, cy - uh * 0.15, CX - mw * 0.3, my - uh * 0.95, CX - mw * 0.1, my - uh)
     .quadTo(CX - mw * 0.04, my - uh * 1.02, CX, my - uh * 0.72)
     .quadTo(CX + mw * 0.04, my - uh * 1.02, CX + mw * 0.1, my - uh)
-    .cubicTo(CX + mw * 0.3, my - uh * 0.95, R - mw * 0.12, my - uh * 0.15, R, my)
+    .cubicTo(CX + mw * 0.3, my - uh * 0.95, R - mw * 0.12, cy - uh * 0.15, R, cy)
     .cubicTo(R - mw * 0.1, my + lh * 0.85, CX + mw * 0.28, my + lh * 1.05, CX, my + lh)
-    .cubicTo(CX - mw * 0.28, my + lh * 1.05, L + mw * 0.1, my + lh * 0.85, L, my)
+    .cubicTo(CX - mw * 0.28, my + lh * 1.05, L + mw * 0.1, my + lh * 0.85, L, cy)
     .close()
     .build();
-  const line = new PathBuilder().moveTo(L, my).cubicTo(CX - mw * 0.28, lineSag, CX + mw * 0.28, lineSag, R, my).build();
+  const line = new PathBuilder().moveTo(L, cy).cubicTo(CX - mw * 0.28, lineSag, CX + mw * 0.28, lineSag, R, cy).build();
 
   const pimples: Pimple[] = PIMPLE_SPOTS.map(([fx, y, r]) => ({
     x: CX + fx * faceHalfWidthAt(y) * 0.86,

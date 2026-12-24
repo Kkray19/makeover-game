@@ -55,22 +55,26 @@ export type LayerId =
 
 /** Face proportions. All are gentle multipliers so every girl reads as a cute adult, no caricature. */
 export interface Features {
-  /** Multiplier on cheek width, 0.94 to 1.06. */
+  /** Multiplier on cheek width, 0.92 to 1.10. */
   faceWidth: number;
   /** 0 = angular jaw, 1 = soft round jaw. */
   jawSoftness: number;
-  /** Multiplier on eye size, 0.94 to 1.06. */
+  /** Multiplier on eye size, 0.94 to 1.08. */
   eyeSize: number;
-  /** Degrees the outer eye corner sits above the inner corner (0 to 8). */
+  /** Degrees the outer eye corner sits above the inner corner (0 to 8). Keep it under 4 for a level, almond-free eye. */
   eyeTilt: number;
   /** 0 = smooth lid with a faint crease, 1 = clearly defined crease. */
   lidFold: number;
-  /** Multiplier on nose width, 0.9 to 1.15. */
+  /** Multiplier on nose width, 0.85 to 1.2. */
   noseWidth: number;
-  /** Multiplier on lip height, 0.9 to 1.2. */
+  /** Multiplier on lip height, 0.88 to 1.25. */
   lipFullness: number;
-  /** Multiplier on brow thickness, 0.9 to 1.15. */
+  /** Multiplier on brow thickness, 0.85 to 1.2. */
   browThickness: number;
+  /** Multiplier on the gap between the eyes (and brows), 0.94 to 1.08. */
+  eyeSpacing: number;
+  /** How high the brow peaks: 0.6 = flat and bold, 1 = default, 1.4 = high and surprised. */
+  browArch: number;
 }
 
 /** Hand-tuned skin ramp for one tone. Shadows run warm and saturated, not just darker. */

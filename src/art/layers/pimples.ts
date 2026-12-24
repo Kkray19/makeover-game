@@ -32,10 +32,18 @@ function buildPimples(ctx: ArtContext): string {
   // 0 on light skin, 1 on the deepest: slides the halo darker and warmer and the head lighter.
   const depth = Math.max(0, Math.min(1, (0.6 - luminance(skin.base)) / 0.48));
 
-  const halo = mix(skin.pimple, darken(mix(skin.pimple, skin.deep, 0.4), 0.22), depth);
-  const under = mix(darken(skin.pimple, 0.14), skin.deep, 0.25 + 0.45 * depth);
+  // On deep skin a true-to-tone bump is brown on brown, so the flush is pushed brighter and more
+  // saturated (berry, with a coral twin) and the halo flushes red around it.
+  const berry = lighten(darken(mix(skin.pimple, skin.lip, 0.55), -0.62), -0.12);
+  const coral = mix(lighten(darken(skin.blush, -0.24), -0.1), berry, 0.42);
+  const angry = mix(skin.pimple, coral, 0.95 * depth);
+  const pink = mix(mix(mix(skin.pimple, skin.blush, 0.45), skin.light, 0.08), berry, depth);
+  const halo = mix(skin.pimple, mix(berry, skin.pimple, 0.45), depth);
+  const under = mix(darken(skin.pimple, 0.14), skin.deep, 0.25 + 0.4 * depth);
   const head = lighten(skin.pimpleHead, 0.35 * depth);
+  const rim = lighten(mix(skin.highlight, coral, 0.2), 0.22);
   const white = '#FFFFFF';
+  const glint = 1 + 0.4 * depth;
 
   // Two bump tones, so the crop does not look stamped: one angry, one a little pinker. The body
   // melts into the skin all round; a separate offset light gives it the dome.
@@ -52,11 +60,8 @@ function buildPimples(ctx: ArtContext): string {
       { o: 0.4, c: mix(body, skin.highlight, 0.42 + 0.1 * depth), a: 0.62 },
       { o: 1, c: mix(body, skin.highlight, 0.3), a: 0 },
     ]);
-  const angry = mix(skin.pimple, skin.blush, 0.45 * depth);
-  const pink = mix(mix(skin.pimple, skin.blush, 0.45 + 0.35 * depth), skin.light, 0.08);
-
   const defs =
-    radial(id('halo'), [{ o: 0, c: halo, a: 0.66 }, { o: 0.45, c: halo, a: 0.56 }, { o: 0.72, c: halo, a: 0.22 }, { o: 1, c: halo, a: 0 }]) +
+    radial(id('halo'), [{ o: 0, c: halo, a: 0.66 }, { o: 0.45, c: halo, a: 0.56 + 0.12 * depth }, { o: 0.72, c: halo, a: 0.22 + 0.15 * depth }, { o: 1, c: halo, a: 0 }]) +
     radial(id('swell'), [{ o: 0, c: skin.highlight, a: 0.85 }, { o: 0.55, c: skin.highlight, a: 0.4 }, { o: 1, c: skin.highlight, a: 0 }]) +
     radial(id('cast'), [{ o: 0, c: under, a: 0.95 }, { o: 0.62, c: under, a: 0.62 }, { o: 1, c: under, a: 0 }]) +
     bump('bumpA', angry) +
@@ -77,8 +82,16 @@ function buildPimples(ctx: ArtContext): string {
       `<path d="${bumpPath(p, i)}" fill="${url(id(tone))}"/>`,
       `<circle cx="${n(x - r * 0.24)}" cy="${n(y - r * 0.28)}" r="${n(r * 0.66)}" fill="${url(id(`${tone}Lit`))}"/>`,
     ];
+    if (depth > 0.2) {
+      // A warm lit rim around the upper-left shoulder lifts the bump off deeper skin.
+      const arc = (k: number, a: number): string => `${n(x + Math.cos((a * Math.PI) / 180) * r * k)} ${n(y + Math.sin((a * Math.PI) / 180) * r * k)}`;
+      const [out, inn] = [n(r * 0.92), n(r * 1.08)];
+      parts.push(
+        `<path d="M${arc(0.92, 162)}A${out} ${out} 0 0 1 ${arc(0.92, 296)}A${inn} ${inn} 0 0 0 ${arc(0.92, 162)}Z" fill="${rim}" fill-opacity="${n(0.6 * depth)}"/>`,
+      );
+    }
     const spec = (sx: number, sy: number, rx: number, ry: number): string =>
-      `<ellipse cx="${n(sx)}" cy="${n(sy)}" rx="${n(rx)}" ry="${n(ry)}" transform="rotate(${-38 + lean} ${n(sx)} ${n(sy)})" fill="${url(id('spec'))}"/>`;
+      `<ellipse cx="${n(sx)}" cy="${n(sy)}" rx="${n(rx * glint)}" ry="${n(ry * glint)}" transform="rotate(${-38 + lean} ${n(sx)} ${n(sy)})" fill="${url(id('spec'))}"/>`;
     if (hasHead) {
       // Creamy head: a small soft dome that melts into the bump, with its own glint.
       const hr = r * (0.5 + (i % 3) * 0.05);

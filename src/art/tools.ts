@@ -86,9 +86,9 @@ function turned(profile: ReadonlyArray<readonly [number, number]>, round = 0): s
 /** Soft drop shadow: the silhouette's centre line, stacked in translucent strokes. */
 const dropShadow = (tip: Point, from: number, to: number, width: number): string =>
   `<g transform="translate(${n(tip.x + 9)} ${n(tip.y + 9)}) rotate(${LEAN})">` +
-  Array.from({ length: 8 }, (_, i) => {
-    const w = width + 12 - i * 3;
-    return `<path d="M0 ${from}V${to}" fill="none" stroke="${INK}" stroke-opacity="0.035" stroke-width="${w}" stroke-linecap="round"/>`;
+  Array.from({ length: 18 }, (_, i) => {
+    const w = width + 13 - i * 1.4;
+    return `<path d="M0 ${from}V${to}" fill="none" stroke="${INK}" stroke-opacity="0.016" stroke-width="${n(w)}" stroke-linecap="round"/>`;
   }).join('') +
   `</g>`;
 
@@ -169,9 +169,9 @@ export const lipstickTool: ToolArt = {
       // Inner cup, ribbed collar, case with a gold foot ring.
       `<path d="${turned([[17.5, -54], [17.5, -88]], 2)}" fill="${url(id('cup'))}"/>` +
       `<path d="M-17.5 -58.5H17.5" stroke="${GOLD_DARK}" stroke-opacity="0.35" stroke-width="1.2"/>` +
+      `<path d="${turned([[21.5, -86], [21.5, -206]], 9)}" fill="${url(id('case'))}"/>` +
       `<path d="${turned([[23, -80], [23, -100]], 3)}" fill="${url(id('gold'))}"/>` +
       `<path d="M-23 -86.5H23M-23 -93.5H23" stroke="${GOLD_DARK}" stroke-opacity="0.4" stroke-width="1.3"/>` +
-      `<path d="${turned([[21.5, -99], [21.5, -206]], 9)}" fill="${url(id('case'))}"/>` +
       `<rect x="-21.5" y="-107" width="43" height="8" fill="${url(id('lip'))}"/>` +
       `<path d="M-21.5 -188H21.5V-194H-21.5Z" fill="${url(id('gold'))}"/>` +
       `<path d="M-11.6 -112V-181" fill="none" stroke="#FFFFFF" stroke-opacity="0.62" stroke-width="3.6" stroke-linecap="round"/>` +

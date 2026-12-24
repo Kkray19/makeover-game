@@ -1,14 +1,18 @@
 /**
  * The comic mustache for the messy look: a fuzzy little handlebar made of individual hairs that
- * follow the lip outward and flick up at the tips. Same design on every girl, coloured from her
- * own hair and skin.
+ * follow the lip outward and flick up at the tips. Same design and size on every girl, set a clear
+ * strip above her lip and coloured from her own hair and skin.
  *
  * @author Krish Kowli
  */
-import { darken, luminance, mix } from '../color';
+import { darken, lighten, luminance, mix } from '../color';
 import { padRect } from '../shapes';
 import { n } from '../svg';
-import type { ArtContext, LayerDef, Point, Rect } from '../types';
+import type { ArtContext, Geometry, LayerDef, Point, Rect } from '../types';
+
+/** Clear strip above the lip (the soft clamp adds about 2 px, so 7 to 8 px show) and the design height. */
+const GAP = 5.5;
+const HEIGHT = 30;
 
 /** Small seeded random source, so the fuzz is identical on every build. */
 function seeded(seed: number): () => number {
@@ -60,6 +64,35 @@ function bezier([a, b, c, d]: Cubic, t: number, k: 'x' | 'y'): number {
   return q * q * q * a[k] + 3 * q * q * t * b[k] + 3 * q * t * t * c[k] + t * t * t * d[k];
 }
 
+/** Top edge of the lips at `x`; past the corners it carries on at corner height. */
+function lipTopAt({ mouth }: Geometry, x: number): number {
+  const poly = mouth.whole.poly;
+  const reach = Math.min(Math.abs(x - mouth.cx), mouth.w / 2 - 0.5);
+  let top = mouth.cy;
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i];
+    const b = poly[(i + 1) % poly.length];
+    if (!a || !b || a.x === b.x) continue;
+    const k = (mouth.cx + reach - a.x) / (b.x - a.x);
+    if (k >= 0 && k <= 1) top = Math.min(top, a.y + (b.y - a.y) * k);
+  }
+  return top;
+}
+
+/** The zone the design is laid out in: same height on every girl, hung from her own lip line. */
+function hairZone(geo: Geometry): Rect {
+  const { x, w } = geo.mustache;
+  return { x, y: lipTopAt(geo, geo.cx + w * 0.2) - GAP - HEIGHT * 1.13, w, h: HEIGHT };
+}
+
+/** Eases a point upward as it nears the clear strip, so the fringe follows the lip like a trimmed edge. */
+function keepClear(geo: Geometry, p: Point, slack: number): Point {
+  const limit = lipTopAt(geo, p.x) - GAP - slack;
+  const soft = 7;
+  const over = p.y - (limit - soft);
+  return over <= 0 ? p : { x: p.x, y: limit - soft * Math.exp(-over / soft) };
+}
+
 function halfShape(zone: Rect, dir: 1 | -1): { at: (t: number, v: number) => Point } {
   const cx = zone.x + zone.w / 2;
   const spine = (t: number): Point => {
@@ -88,8 +121,12 @@ function halfShape(zone: Rect, dir: 1 | -1): { at: (t: number, v: number) => Poi
 
 type Tone = 'back' | 'mid' | 'front' | 'lit';
 
-function growHairs(zone: Rect, dir: 1 | -1, rand: () => number, out: Record<Tone, string[]>): void {
-  const { at } = halfShape(zone, dir);
+function growHairs(geo: Geometry, dir: 1 | -1, rand: () => number, out: Record<Tone, string[]>): void {
+  const { at } = halfShape(hairZone(geo), dir);
+  const hair = (root: Point, mid: Point, tip: Point, w: number): string => {
+    const slack = rand() * 4;
+    return hairPath(keepClear(geo, root, slack), keepClear(geo, mid, slack), keepClear(geo, tip, slack), w);
+  };
   const grow = (tone: Tone, count: number, reach: number, width: number, spread: number, wild: number): void => {
     for (let i = 0; i < count; i++) {
       const t = ((i + rand()) / count) * 0.92;
@@ -99,35 +136,39 @@ function growHairs(zone: Rect, dir: 1 | -1, rand: () => number, out: Record<Tone
       const root = at(t, v * 0.94);
       const mid = at(t + dt * 0.5, v + flare * 0.3);
       const tip = at(t + dt, v * 0.92 + flare);
-      out[tone].push(hairPath(root, mid, tip, width * (0.75 + rand() * 0.5) * (1 - t * 0.3)));
+      out[tone].push(hair(root, mid, tip, width * (0.75 + rand() * 0.5) * (1 - t * 0.3)));
     }
   };
   grow('back', 95, 0.2, 1.55, 1, 0.9);
   grow('mid', 115, 0.19, 1.25, 0.97, 0.65);
   grow('front', 80, 0.17, 0.95, 0.9, 0.7);
-  grow('lit', 18, 0.16, 0.7, 0.6, 0.3);
+  grow('lit', 34, 0.17, 0.85, 0.74, 0.3);
   // Loose fuzz that refuses to lie flat, longest along the bottom edge.
-  for (let i = 0; i < 30; i++) {
-    const below = rand() < 0.55;
+  for (let i = 0; i < 46; i++) {
+    const below = rand() < 0.5;
     const side = below ? 1 : -1;
     const t = 0.05 + rand() * 0.6;
     const lift = (below ? 0.35 : 0.25) + rand() * 0.35;
-    out.front.push(hairPath(at(t, side * 0.75), at(t + 0.035, side * 1.08), at(t + 0.06 + rand() * 0.05, side * (1 + lift)), 0.6));
+    out.front.push(hair(at(t, side * 0.75), at(t + 0.035, side * 1.08), at(t + 0.06 + rand() * 0.05, side * (1 + lift)), 0.6));
   }
 }
 
-/** Her hair line colour, deepened only when it would otherwise vanish against her skin. */
+/**
+ * Mustache ink: her hair's line colour taken down until it is firmly darker than her skin. Dark hair
+ * is already there; fair hair drops two steps so the gag still lands at phone size.
+ */
 function hairInk(line: string, skinBase: string): string {
-  const most = luminance(skinBase) * 0.38;
+  const most = luminance(skinBase) * 0.09;
   const have = luminance(line);
-  return have <= most ? line : darken(line, 1 - (most / have) ** 0.45);
+  const cap = 0.42 + 0.24 * Math.max(0, 1 - luminance(skinBase) / 0.4);
+  return have <= most ? line : darken(line, Math.min(cap, 1 - (most / have) ** 0.45));
 }
 
 function buildMustache({ geo, hair, skin }: ArtContext): string {
-  const zone = geo.mustache;
+  const zone = hairZone(geo);
   const out: Record<Tone, string[]> = { back: [], mid: [], front: [], lit: [] };
-  growHairs(zone, 1, seeded(11), out);
-  growHairs(zone, -1, seeded(29), out);
+  growHairs(geo, 1, seeded(11), out);
+  growHairs(geo, -1, seeded(29), out);
 
   // A faint shadow on the skin, built from stacked translucent strokes along each half.
   const shadow = ([1, -1] as const)
@@ -144,23 +185,38 @@ function buildMustache({ geo, hair, skin }: ArtContext): string {
     .join('');
 
   const ink = hairInk(hair.line, skin.base);
+  // The deeper the skin, the more the lit hairs have to do: they lift the shape off her lip and cheek.
+  const deep = Math.max(0, Math.min(1, (0.6 - luminance(skin.base)) / 0.48));
   const tones: Record<Tone, readonly [string, number]> = {
-    back: [mix(ink, skin.base, 0.36), 0.78],
-    mid: [mix(ink, skin.base, 0.18), 0.88],
-    front: [mix(darken(ink, 0.12), skin.base, 0.04), 0.92],
-    lit: [mix(hair.light, skin.base, 0.15), 0.8],
+    back: [mix(ink, skin.base, 0.24), 0.85],
+    mid: [mix(ink, skin.base, 0.1), 0.9],
+    front: [darken(ink, 0.12), 0.94],
+    lit: [mix(mix(hair.light, ink, 0.3 * (1 - deep)), lighten(skin.base, 0.12), 0.55 * deep), 0.8 + 0.1 * deep],
   };
+
+  // A soft underlay in her hair colour keeps the silhouette solid when the hairs are a pixel wide.
+  const underlay = ([1, -1] as const)
+    .map((dir) => {
+      const { at } = halfShape(zone, dir);
+      const edge = (v: number): string[] =>
+        Array.from({ length: 15 }, (_, i) => {
+          const p = keepClear(geo, at(0.03 + (i / 14) * 0.9, v), 2.5);
+          return `${n(p.x)} ${n(p.y)}`;
+        });
+      return `<path d="M${[...edge(-0.62), ...edge(0.62).reverse()].join('L')}Z" fill="${mix(ink, skin.base, 0.2)}" fill-opacity="0.55"/>`;
+    })
+    .join('');
   const hairs = (Object.keys(tones) as Tone[])
     .map((k) => `<path d="${out[k].join('')}" fill="${tones[k][0]}" fill-opacity="${tones[k][1]}"/>`)
     .join('');
-  return shadow + hairs;
+  return shadow + underlay + hairs;
 }
 
 export const mustacheLayers: LayerDef[] = [
   {
     id: 'mustache',
     z: 47,
-    bounds: ({ geo }) => padRect(geo.mustache, 16),
+    bounds: ({ geo }) => padRect(hairZone(geo), 18),
     build: buildMustache,
   },
 ];

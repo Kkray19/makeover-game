@@ -15,6 +15,7 @@ import { STAGE } from '../geometry';
 import { PathBuilder, polyBounds, xRangeAt } from '../shapes';
 import { linear, n, radial, sid, url } from '../svg';
 import type { ArtContext, LayerDef, Point, Rect } from '../types';
+import { feather, puff } from './skin';
 
 type Rng = () => number;
 type Side = 'left' | 'right';
@@ -202,8 +203,8 @@ function tones({ robe, skin }: ArtContext): Tones {
   };
 }
 
-/** Pile over `area` (clip it): each tuft is a shaded stroke with a lit one on its upper-left shoulder. */
-function terry(ctx: ArtContext, t: Tones, area: Rect): string {
+/** Pile over `area` (clip it): each tuft is a shaded stroke with a lit one on its upper-left shoulder. `strength` fades the pile in shade. */
+function terry(ctx: ArtContext, t: Tones, area: Rect, strength = 1): string {
   const id = sid(ctx, 'body', 'pile');
   let tiles = '';
   for (let row = 0, y = area.y; y < area.y + area.h; row++, y += TILE) {
@@ -212,7 +213,7 @@ function terry(ctx: ArtContext, t: Tones, area: Rect): string {
   }
   const coat = (color: string, w: number, a: number, dx: number, dy: number): string =>
     `<g fill="none" stroke="${color}" stroke-width="${w}" stroke-opacity="${a}" stroke-linecap="round" transform="translate(${dx} ${dy})">${tiles}</g>`;
-  return coat(t.deep, 3.2, 0.3, 0.9, 1.9) + coat(mix(t.base, t.lit, 0.5), 2.8, 0.7, 0, 0);
+  return coat(t.deep, 3.2, n(0.3 * strength), 0.9, 1.9) + coat(mix(t.base, t.lit, 0.5), 2.8, n(0.7 * strength), 0, 0);
 }
 
 /** Neck base, collarbones and the hollow between them. */
@@ -226,6 +227,7 @@ function chest(ctx: ArtContext, pat: Pattern): string {
     return r ? (r[1] - r[0]) / 2 : 0;
   };
   const chestTone = mix(skin.base, skin.light, 0.22);
+  // The same side tone `skin.ts` gives the neck, so the flare picks up exactly where it stops.
   const edgeTone = mix(skin.base, skin.shade, 0.95);
   const bone = mix(skin.shade, skin.deep, 0.3);
   const ridge = mix(skin.light, skin.highlight, 0.45);
@@ -260,33 +262,24 @@ function chest(ctx: ArtContext, pat: Pattern): string {
     ]) +
     `<clipPath id="${id('neck')}"><path d="${geo.neck.d}"/></clipPath>` +
     `<clipPath id="${id('skin')}"><path d="${geo.neck.d}"/><path d="${flare(-1)}${flare(1)}"/><path d="M${at(-150, -22)}L${at(150, -22)}L${at(110, 130)}L${at(-110, 130)}Z"/></clipPath>` +
-    [-1, 1]
-      .map((dir) =>
-        [
-          { name: 'bone', c: bone },
-          { name: 'ridge', c: ridge },
-        ]
-          .map(({ name, c }) =>
-            // Collarbone strokes fade in from the hollow of the throat.
-            linear(id(`${name}-in${dir}`), [{ o: 0, c, a: 0 }, { o: 0.4, c, a: 0.45 }, { o: 1, c }], cx + dir * 16, 0, cx + dir * 84, 0, true),
-          )
-          .join(''),
-      )
-      .join('');
+    feather(id('f-bone'), bone) +
+    feather(id('f-ridge'), ridge);
 
-  // One collarbone: a rounded inner end, a lit shaft climbing toward the shoulder, a thin shadow
-  // under it and a shallow hollow above its outer half.
+  // One collarbone: a lit shaft climbing toward the shoulder, a soft shadow under it and a shallow
+  // hollow above its outer half.
   const clavicle = (dir: 1 | -1): string => {
     const k = dir < 0 ? 1 : 0.8;
-    const name = (part: string): string => id(`${part}-${dir < 0 ? 'left' : 'right'}`);
+    const dab = (tone: string, dx: number, dy: number, rx: number, ry: number, a: number, deg: number): string =>
+      puff(id(tone), cx + dir * dx, base + dy, rx, ry, a, dir * deg);
     return (
-      softLine(name('under'), `M${at(dir * 20, 7)}C${at(dir * 54, 10)} ${at(dir * 82, -2)} ${at(dir * 132, -29)}`, url(id(`bone-in${dir}`)), 9, 0.52 / k, 3, 7) +
-      softLine(name('hollow'), `M${at(dir * 66, -27)}L${at(dir * 118, -51)}`, bone, 10, 0.24, 4.5, 7) +
-      softLine(name('bone'), `M${at(dir * 18, -4)}C${at(dir * 46, 1)} ${at(dir * 76, -14)} ${at(dir * 126, -41)}`, url(id(`ridge-in${dir}`)), 7, 0.66 * k, 2.4, 7)
+      dab('f-bone', 80, 4, 78, 16, 0.32 / k, -17) +
+      dab('f-bone', 98, -44, 42, 15, 0.2, -24) +
+      dab('f-ridge', 78, -13, 72, 10, 0.5 * k, -19) +
+      dab('f-ridge', 36, 0, 26, 9, 0.3 * k, -4)
     );
   };
   const collarCast = (s: Side, w: number, a: number): string =>
-    softLine(id(`cast-${s}`), toPath(pat.inner[s].filter((p) => p.y > base - 30 && p.y < base + 96)), bone, w, a, 6);
+    softLine(id(`cast-${s}`), toPath(pat.inner[s].filter((p) => p.y > base - 30 && p.y < base + 96)), bone, w, a, 6, 14);
 
   return (
     `<defs>${defs}</defs>` +
@@ -303,26 +296,54 @@ function chest(ctx: ArtContext, pat: Pattern): string {
       clavicle(-1) +
       clavicle(1) +
       `<ellipse cx="${n(cx + 1)}" cy="${n(base - 12)}" rx="18" ry="32" fill="${url(id('dip'))}" fill-opacity="0.26"/>` +
-      collarCast('left', 22, 0.8) +
+      collarCast('left', 22, 0.75) +
       collarCast('right', 16, 0.6),
     )
   );
 }
 
-/** The inside of the collar behind the neck, seen in the gap on each side. */
-function collarBack(ctx: ArtContext, pat: Pattern, rng: Rng): string {
+/** How far above the neck base the collar stands behind the neck. */
+const BACK_RISE = 106;
+
+/**
+ * The inside of the collar where it wraps behind the neck: the same towelling and bumpy edge as the
+ * front, falling into shade, with a soft dark contact line where it meets the skin.
+ */
+function collarBack(ctx: ArtContext, pat: Pattern, side: Side, rng: Rng): string {
+  const { geo, skin } = ctx;
   const { cx, base } = pat;
-  const id = sid(ctx, 'body', 'back');
+  const id = (name: string): string => sid(ctx, 'body', `${name}-${side}`);
   const t = tones(ctx);
-  const r = xRangeAt(ctx.geo.neck.poly, base - 84);
-  const h = r ? (r[1] - r[0]) / 2 : 90;
-  const one = (dir: 1 | -1): string => {
-    const at = (dx: number, dy: number): Point => ({ x: cx + dir * dx, y: base + dy });
-    const lip = [at(h - 1.5, -82), at(h + 14, -88), at(140, -90)];
-    return `${toPath(lip.slice(0, 1))}${fluffy(lip, 8, dir * 2, rng)}${toPath([at(150, -16), at(h + 8, -16)]).replace('M', 'L')}Z`;
+  const dir = side === 'left' ? -1 : 1;
+  const at = (dx: number, dy: number): Point => ({ x: cx + dir * dx, y: base + dy });
+  const neckAt = (dy: number): number => {
+    const r = xRangeAt(geo.neck.poly, base + dy);
+    return (r ? (r[1] - r[0]) / 2 : 98) - 0.8;
   };
+  const lip = [at(neckAt(-BACK_RISE), -BACK_RISE), at(116, -BACK_RISE + 3), at(136, -96), at(158, -84)];
+  const wall = [at(neckAt(-40), -40), at(neckAt(-76), -76), ...lip.slice(0, 1)];
+  const area = [...lip, at(158, -8), at(neckAt(-40), -8)];
+  const edge = `${toPath([at(neckAt(-40), -8), ...wall])}${fluffy(lip, 8, dir * 2.2, rng)}${toPath([at(158, -8)]).replace('M', 'L')}Z`;
+  const contact = mix(darken(t.deep, 0.42), skin.deep, 0.45);
+  // Follows the neck down, then out along the slope of the shoulder.
+  const neckLine = `${toPath([...lip.slice(0, 1), at(neckAt(-76), -76)])}C${[at(neckAt(-76) + 5, -50), at(neckAt(-76) + 22, -32), at(150, -22)].map((p) => `${f1(p.x)} ${f1(p.y)}`).join(' ')}`;
+
   return (
-    `<defs>${linear(id, [{ o: 0, c: t.pit }, { o: 1, c: darken(t.pit, 0.18) }])}</defs>` + `<path d="${one(-1)}${one(1)}" fill="${url(id)}"/>`
+    `<defs>` +
+    linear(id('back'), [
+      { o: 0, c: mix(t.half, t.shade, 0.4) },
+      { o: 0.35, c: mix(t.shade, t.deep, 0.45) },
+      { o: 1, c: darken(t.deep, 0.16) },
+    ], 0, base - BACK_RISE, 0, base - 36, true) +
+    `<clipPath id="${id('back-clip')}"><path d="${edge}"/></clipPath></defs>` +
+    `<path d="${edge}" fill="${url(id('back'))}"/>` +
+    clipped(
+      id('back-clip'),
+      terry(ctx, t, polyBounds(area), 0.45) +
+      softLine(id('back-lip'), toPath(shifted(lip, -dir * 5)), t.base, 7, 0.75, 2.4, 7) +
+      softLine(id('back-fold'), toPath(pat.inner[side].filter((p) => p.y < base)), t.pit, 12, 0.55, 5) +
+      softLine(id('contact'), neckLine, contact, 9, 0.8, 5, 12),
+    )
   );
 }
 
@@ -464,7 +485,7 @@ function bodyBounds(pat: Pattern): Rect {
   const b = polyBounds([...pat.shoulder.left, ...pat.shoulder.right, ...pat.outer.left, ...pat.outer.right]);
   const pad = 8;
   const x = Math.max(0, Math.floor(b.x - pad));
-  const y = Math.floor(b.y - pad);
+  const y = Math.floor(Math.min(b.y, pat.base - BACK_RISE) - pad);
   return { x, y, w: Math.min(STAGE.w, Math.ceil(b.x + b.w + pad)) - x, h: STAGE.h - y };
 }
 
@@ -474,7 +495,8 @@ function body(ctx: ArtContext): string {
   const rng = seeded(41);
   return (
     `<defs><path id="${sid(ctx, 'body', 'pile')}" d="${tufts(seeded(7))}"/></defs>` +
-    collarBack(ctx, pat, rng) +
+    collarBack(ctx, pat, 'left', rng) +
+    collarBack(ctx, pat, 'right', rng) +
     chest(ctx, pat) +
     panel(ctx, pat, 'right', rng) +
     heart(ctx, pat) +

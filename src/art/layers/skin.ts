@@ -11,7 +11,7 @@
 import { mix } from '../color';
 import { padRect, polyBounds } from '../shapes';
 import { linear, mirrored, n, radial, sid, url, type Stop } from '../svg';
-import type { ArtContext, Geometry, LayerDef, Point } from '../types';
+import type { ArtContext, Geometry, LayerDef } from '../types';
 
 /** Stops for a bell-shaped falloff: no visible core, no visible edge. */
 const BELL: readonly number[] = [0, 0.15, 0.3, 0.45, 0.6, 0.75, 0.88, 1];
@@ -32,46 +32,16 @@ const oval = (id: string, cx: number, cy: number, rx: number, ry: number, stops:
     `<radialGradient gradientTransform="translate(${n(cx)} ${n(cy)}) scale(${n(rx)} ${n(ry)})" `,
   );
 
-/** The face outline with the jaw corners eased into one continuous curve. */
-export function faceOutline(geo: Geometry): string {
-  const right = geo.face.poly.filter((p) => p.x > geo.cx + 1).sort((a, b) => a.y - b.y);
-  const near = (y: number): number => right.reduce((best, p, i) => (Math.abs(p.y - y) < Math.abs((right[best]?.y ?? 0) - y) ? i : best), 0);
-  const tangent = (i: number): Point => {
-    const a = right[i - 1] ?? { x: 0, y: 0 };
-    const b = right[i + 1] ?? { x: 0, y: 0 };
-    const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-    return { x: (b.x - a.x) / len, y: (b.y - a.y) / len };
-  };
-  const i0 = near(geo.cheeks.right.y + 30);
-  const i1 = near(geo.mouth.cy + 50);
-  const a = right[i0];
-  const b = right[i1];
-  if (!a || !b) return geo.face.d;
-  const reach = Math.hypot(b.x - a.x, b.y - a.y) * 0.36;
-  const ta = tangent(i0);
-  const tb = tangent(i1);
-  const c1 = { x: a.x + ta.x * reach, y: a.y + ta.y * reach };
-  const c2 = { x: b.x - tb.x * reach, y: b.y - tb.y * reach };
-  const m = (p: Point): string => `${n(2 * geo.cx - p.x)} ${n(p.y)}`;
-  const s = (p: Point): string => `${n(p.x)} ${n(p.y)}`;
-  const inner = { x: geo.cx + 40, y: (a.y + b.y) / 2 };
-  return (
-    `${geo.face.d} M${s(a)} C${s(c1)} ${s(c2)} ${s(b)} L${s(inner)} Z` +
-    ` M${m(b)} C${m(c2)} ${m(c1)} ${m(a)} L${m(inner)} Z`
-  );
-}
+/** The outline everything on the face is clipped to. */
+export const faceOutline = (geo: Geometry): string => geo.face.d;
 
-/** Both ears: lit helix, folded inner ridge, shaded bowl, lobe joined to the jaw. */
+/** Both ears: lit helix, folded inner ridge, shaded bowl. The face is drawn over their inner edge. */
 function ears(ctx: ArtContext): string {
   const { geo, skin } = ctx;
   const id = (name: string): string => sid(ctx, 'skin', name);
   const ear = geo.ears.right;
   const b = polyBounds(ear.poly);
   const at = (u: number, v: number): string => `${n(b.x + u * b.w)} ${n(b.y + v * b.h)}`;
-  // The shared ear stops short of the cheek at the lobe, so carry its curve on up to the jaw.
-  const lobe = ear.poly[ear.poly.length - 1] ?? { x: b.x, y: b.y + b.h };
-  const join = (dx: number, dy: number): string => `${n(lobe.x + dx)} ${n(lobe.y + dy)}`;
-  const root = `M${join(1, 0.8)} C${join(-6, -5.4)} ${join(-13, -11)} ${join(-24, -15)} L${join(-24, -50)} L${join(1, -50)} Z`;
 
   const defs =
     linear(
@@ -115,7 +85,6 @@ function ears(ctx: ArtContext): string {
   const helix = `M${at(0.26, 0.1)} C${at(0.62, -0.02)} ${at(1.02, 0.24)} ${at(0.93, 0.54)} C${at(0.9, 0.68)} ${at(0.8, 0.8)} ${at(0.68, 0.87)} C${at(0.78, 0.72)} ${at(0.84, 0.62)} ${at(0.82, 0.48)} C${at(0.82, 0.24)} ${at(0.58, 0.08)} ${at(0.26, 0.1)} Z`;
 
   const one =
-    `<path d="${root}" fill="${mix(skin.shade, skin.deep, 0.3)}"/>` +
     `<path d="${ear.d}" fill="${url(id('ear'))}"/>` +
     `<path d="${bowl}" fill="${url(id('bowl'))}"/>` +
     `<path d="${ridge}" fill="${url(id('ridge'))}"/>` +
@@ -145,10 +114,10 @@ function neck(ctx: ArtContext): string {
     radial(id('cast'), [
       { o: 0, c: mix(skin.shade, skin.deep, 0.72) },
       { o: 0.5, c: mix(skin.shade, skin.deep, 0.72) },
-      { o: 0.72, c: shadow },
-      { o: 0.8, c: shadow, a: 0.9 },
-      { o: 0.87, c: mix(skin.shade, skin.deep, 0.45), a: 0.55 },
-      { o: 0.94, c: mix(skin.shade, skin.deep, 0.35), a: 0.18 },
+      { o: 0.66, c: shadow, a: 0.96 },
+      { o: 0.75, c: shadow, a: 0.78 },
+      { o: 0.83, c: mix(skin.shade, skin.deep, 0.45), a: 0.48 },
+      { o: 0.92, c: mix(skin.shade, skin.deep, 0.35), a: 0.16 },
       { o: 1, c: skin.shade, a: 0 },
     ]) +
     `<clipPath id="${id('neck-clip')}"><path d="${geo.neck.d}"/></clipPath>`;
@@ -159,7 +128,7 @@ function neck(ctx: ArtContext): string {
     `<g clip-path="${url(id('neck-clip'))}">` +
     tendon(1) +
     tendon(-1) +
-    `<ellipse cx="${n(geo.cx + 6)}" cy="${n(chinY - 66)}" rx="196" ry="146" fill="${url(id('cast'))}"/>` +
+    `<ellipse cx="${n(geo.cx + 6)}" cy="${n(chinY - 66)}" rx="204" ry="152" fill="${url(id('cast'))}"/>` +
     `</g>`
   );
 }
@@ -181,6 +150,7 @@ function face(ctx: ArtContext): string {
   const outline = faceOutline(geo);
 
   const rim = mix(skin.shade, skin.deep, 0.12);
+  const crease = mix(skin.shade, skin.deep, 0.75);
   const defs =
     radial(
       id('form'),
@@ -214,12 +184,18 @@ function face(ctx: ArtContext): string {
       puff(id('f-shade'), cx + d * eyeDx, (browY + eyeY) / 2 + 18, 92, 52, 0.44, d * 5) +
       puff(id('f-shade'), cx + d * (eyeDx - 58), eyeY - 30, 36, 50, 0.32, d * -12),
   );
-  // Under the cheekbone: from the ear, narrowing toward the mouth corner.
-  const hollows = both((d) => puff(id('f-shade'), cx + d * (hw(cheekY + 24) - 30), cheekY + 24, 104, 30, 0.6, d * -46));
+  // Under the cheekbone: from the ear, fading out well short of the mouth so nothing drags down.
+  const hollows = both((d) => puff(id('f-shade'), cx + d * (hw(cheekY + 24) - 24), cheekY + 20, 96, 28, 0.54, d * -46));
   const cheekbones = both((d) => puff(id('f-light'), cx + d * (hw(cheekY - 32) - 80), cheekY - 38, 96, 48, d < 0 ? 0.58 : 0.46, d * -28));
-  const flush =
-    both((d) => puff(id('f-blush'), cx + d * (cheeks.right.x - cx - 4), cheekY + 4, 92, 60, 0.24, d * -24)) +
-    puff(id('f-blush'), cx, nose.tipY - 4, nose.wingHalf * 1.2, 26, 0.18);
+  // The apples, lifted by the smile: lit on top, flushed in the middle, turning under softly.
+  const apple = cheeks.right.x - cx;
+  const apples = both(
+    (d) =>
+      puff(id('f-shade'), cx + d * (apple - 20), cheekY + 36, 62, 22, 0.24, d * -28) +
+      puff(id('f-blush'), cx + d * (apple + 2), cheekY - 2, 78, 48, 0.2, d * -28) +
+      puff(id('f-light'), cx + d * (apple - 12), cheekY - 16, 46, 24, d < 0 ? 0.62 : 0.5, d * -20),
+  );
+  const flush = puff(id('f-blush'), cx, nose.tipY - 4, nose.wingHalf * 1.2, 26, 0.16);
   const lipTop = mouth.cy - mouth.upperH;
   const lipBottom = mouth.cy + mouth.lowerH;
   const mouthArea =
@@ -227,15 +203,31 @@ function face(ctx: ArtContext): string {
     puff(id('f-shade'), cx, lipBottom + 9, 44, 13, 0.55) +
     puff(id('f-light'), cx - 6, (lipBottom + chinY) / 2 + 4, 58, 28, 0.42);
 
+  // Smile ticks: a soft dimple just outside each mouth corner, with the cheek rolling over it.
+  const corner = mouth.line.poly[mouth.line.poly.length - 1] ?? { x: cx + mouth.w / 2, y: mouth.cy };
+  const dimples = both((d) => {
+    const at = (dx: number, dy: number): string => `${n(cx + d * (corner.x - cx + dx))} ${n(corner.y + dy)}`;
+    const tick = (bulge: number, w: number, a: number): string =>
+      `<path d="M${at(6, -13)}Q${at(bulge + w, -3)} ${at(4, 11)}Q${at(bulge - w, -2)} ${at(6, -13)}Z" fill="${crease}" fill-opacity="${a}"/>`;
+    return (
+      puff(id('f-shade'), cx + d * (corner.x - cx + 7), corner.y, 18, 20, 0.5, d * -14) +
+      puff(id('f-light'), cx + d * (corner.x - cx + 32), corner.y - 20, 34, 30, 0.22, d * -14) +
+      tick(14, 4.2, 0.16) +
+      tick(14, 2.2, 0.34)
+    );
+  });
+
   return (
     `<defs>${defs}</defs><path d="${outline}" fill="${url(id('form'))}"/>` +
     `<g clip-path="${url(id('face-clip'))}">` +
     jawRim +
     hollows +
     sockets +
-    flush +
     cheekbones +
+    apples +
+    flush +
     mouthArea +
+    dimples +
     `</g>`
   );
 }

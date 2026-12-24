@@ -7,7 +7,7 @@
 import { darken, lighten, luminance, mix } from '../color';
 import { n, sid, url } from '../svg';
 import type { ArtContext, Eye, LayerDef, Point, Rect } from '../types';
-import { between, clamp01, eyeFrame, lowerLid, ribbon, sampleLine, shift, smoothstep, softFocus, type Sample } from './eyes';
+import { between, clamp01, eyeFrame, lidsOf, ribbon, sampleLine, shift, smoothstep, softFocus, type Sample } from './eyes';
 
 const BAGS_AREA: Rect = { x: 250, y: 432, w: 400, h: 176 };
 
@@ -22,7 +22,8 @@ function bag(ctx: ArtContext, e: Eye, area: Rect): BagArt {
   const { skin } = ctx;
   const at = eyeFrame(e);
   const fair = luminance(skin.base);
-  const lid = sampleLine(lowerLid(e), 14, e.side);
+  const lids = lidsOf(e);
+  const lid = sampleLine(lids.lower, 14, e.side);
   const floor = area.y + area.h - e.cy;
 
   // A slack, full crescent hanging from the two eye corners. `sag` is its lowest point in eye space.
@@ -36,37 +37,40 @@ function bag(ctx: ArtContext, e: Eye, area: Rect): BagArt {
     }
     return sampleLine(pts, 16, e.side);
   };
-  const deep = hang(floor * 0.8, -0.53, 0.55, e.h * 0.16);
-  const mid = hang(floor * 0.62, -0.5, 0.5, e.h * 0.16);
+  // The bag hangs under the eye without wrapping its corners: wrapped shadow reads as a bruise.
+  const deep = hang(floor * 0.8, -0.47, 0.49, e.h * 0.19);
+  const mid = hang(floor * 0.6, -0.43, 0.44, e.h * 0.19);
   const over = lid.map((s) => shift(s, 3));
 
-  const ink = skin.eyebag;
-  const puff = lighten(skin.light, 0.15);
-  const strength = 0.6;
-  const fold = darken(ink, 0.04 + 0.1 * (1 - smoothstep(0.6, 0.78, fair)));
-  // Heavy upper lid, hollow under the eye, a dark fold, and light catching the puffy part and below it.
-  const crease = sampleLine(e.crease.poly, 14, e.side);
-  const lash = sampleLine(e.lashLine.poly, 14, e.side);
+  // A warm plum-brown a step darker than the skin. Deep tones borrow more of the skin's own flush.
+  const depth = 1 - smoothstep(0.15, 0.6, fair);
+  const ink = mix(skin.eyebag, mix(skin.blush, skin.shade, 0.25 * depth), 0.14 + 0.3 * depth);
+  const puff = mix(lighten(skin.light, 0.16), skin.highlight, 0.5 * depth);
+  const fold = darken(ink, 0.08 + 0.1 * depth);
+  // Heavy upper lid, a soft wash, a fold at the bottom of the bag, and light on the puffy top and below.
+  const crease = sampleLine(lids.fold, 14, e.side);
+  const lash = sampleLine(lids.upper, 14, e.side);
+  const pillow = hang(floor * 0.52, -0.4, 0.42, e.h * 0.2);
   const soft =
-    `<path d="${between(lash.map((s) => s.p), crease.map((s) => shift(s, 1)))}" fill="${mix(ink, skin.blush, 0.4)}" fill-opacity="${n(strength * 0.42)}"/>` +
-    `<path d="${between(over, deep.map((s) => s.p))}" fill="${ink}" fill-opacity="${n(strength)}"/>` +
-    `<path d="${ribbon(deep, (t) => 9 * bell(t, 0.5) * (1.2 - 0.45 * t), (t) => 2 * bell(t))}" fill="${fold}" fill-opacity="0.88"/>` +
-    `<path d="${ribbon(lid.filter((s) => s.t < 0.36), () => 0, (t) => 11 * bell(t / 0.36, 0.6))}" fill="${ink}" fill-opacity="0.55"/>` +
-    `<path d="${ribbon(mid, (t) => 5.5 * bell(t, 1.2), (t) => 1.5 * bell(t))}" fill="${puff}" fill-opacity="0.62"/>` +
-    `<path d="${ribbon(deep, (t) => -5 * bell(t), (t) => 10 * bell(t))}" fill="${puff}" fill-opacity="0.4"/>`;
+    `<path d="${between(lash.map((s) => s.p), crease.map((s) => shift(s, 1)))}" fill="${mix(ink, skin.blush, 0.4)}" fill-opacity="${n(0.27 - 0.1 * lids.smooth)}"/>` +
+    `<path d="${between(over, deep.map((s) => s.p))}" fill="${ink}" fill-opacity="0.54"/>` +
+    `<path d="${ribbon(deep, (t) => 10 * bell(t, 0.7), (t) => 2 * bell(t))}" fill="${fold}" fill-opacity="0.8"/>` +
+    `<path d="${ribbon(lid.filter((s) => s.t < 0.34), () => 0, (t) => 8 * bell(t / 0.34, 0.6))}" fill="${ink}" fill-opacity="0.4"/>` +
+    `<path d="${ribbon(pillow, (t) => 8 * bell(t, 1.1), (t) => 3.5 * bell(t))}" fill="${puff}" fill-opacity="${n(0.74 - 0.04 * depth)}"/>` +
+    `<path d="${ribbon(deep, (t) => -4.5 * bell(t), (t) => 10.5 * bell(t))}" fill="${puff}" fill-opacity="${n(0.46 - 0.12 * depth)}"/>`;
 
-  // Crisp details: a sore pink rim and three little crumples.
+  // Crisp details: a sore pink rim, the fold itself and two little crumples.
   const pink = mix(skin.blush, skin.pimple, 0.45);
-  const rim = ribbon(lid, () => 1.5, (t) => 4.8 * bell(t, 0.5));
+  const rim = ribbon(lid, () => 1.5, (t) => 4.2 * bell(t, 0.5));
   const crumple = (line: readonly Sample[], from: number, to: number, w: number): string => {
     const part = line.filter((s) => s.t >= from && s.t <= to);
     const k = (t: number): number => w * bell((t - from) / (to - from), 0.9);
     return ribbon(part, k, k);
   };
-  const lines = crumple(deep, 0.16, 0.7, 1.15) + crumple(mid, 0.12, 0.44, 0.95) + crumple(mid, 0.62, 0.84, 0.8);
+  const lines = crumple(deep, 0.1, 0.84, 1.25) + crumple(mid, 0.1, 0.44, 0.95) + crumple(mid, 0.6, 0.88, 0.85);
   const crisp =
-    `<path d="${rim}" fill="${pink}" fill-opacity="0.52"/>` +
-    `<path d="${lines}" fill="${mix(darken(ink, 0.32), skin.deep, 0.25)}" fill-opacity="0.8"/>`;
+    `<path d="${rim}" fill="${pink}" fill-opacity="0.48"/>` +
+    `<path d="${lines}" fill="${mix(darken(ink, 0.3), skin.deep, 0.3)}" fill-opacity="0.78"/>`;
   return { soft, crisp };
 }
 

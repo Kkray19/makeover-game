@@ -13,8 +13,10 @@ import {
   clamp01,
   eyeFrame,
   hairPath,
+  lashCurl,
   lashLean,
   lidLine,
+  lidsOf,
   lowerLid,
   outward,
   ribbon,
@@ -54,11 +56,13 @@ function shadow(ctx: ArtContext, e: Eye): Paint {
   const crease = vivid(mix(darken(makeup.shadow, 0.12), makeup.liner, 0.34), 0.3);
   const shimmer = lighten(mix(makeup.shadow, skin.highlight, 0.78 - 0.16 * fair), 0.24 + 0.16 * fair);
 
-  const lash = sampleLine(e.lashLine.poly, 14, e.side);
-  const creaseLine = sampleLine(e.crease.poly, 14, e.side);
-  const lower = sampleLine(lowerLid(e), 14, e.side);
-  // Hooded or smooth lids carry the colour higher above the crease so it still shows.
-  const above = 8 + 7 * (1 - e.lid);
+  const lids = lidsOf(e);
+  const { smooth } = lids;
+  const lash = sampleLine(lids.upper, 14, e.side);
+  const creaseLine = sampleLine(lids.fold, 14, e.side);
+  const lower = sampleLine(lids.lower, 14, e.side);
+  // A smooth lid wears one soft wash from the lashes up; a creased one a contoured fold.
+  const above = 13 + 7 * smooth;
   const sweep = (k: number): Point[] =>
     creaseLine.map((s) => shift(s, (above + 5 * s.t) * bell(s.t, 0.5) * k, 9 * smoothstep(0.75, 1, s.t) * k));
   const base = lash.map((s) => shift(s, -2));
@@ -71,21 +75,21 @@ function shadow(ctx: ArtContext, e: Eye): Paint {
     `<path d="${ribbon(lower, () => 2, (t) => 6.5 * smoothstep(0.35, 0.85, t))}" fill="${crease}" fill-opacity="0.45"/>`;
 
   // Shimmer: a soft glow in the middle of the lid with a fine dusting of glitter.
-  const mid = 0.52 + 0.1 * e.lid;
+  const mid = 0.52 + 0.03 * smooth;
   const g = at(-0.02 * e.w, -mid * e.h);
-  const reach = e.h * (0.1 + 0.1 * e.lid);
+  const reach = e.h * (0.15 - 0.03 * smooth);
   const rnd = seeded(e.side === 'left' ? 5 : 9);
   const glitter = Array.from({ length: 14 }, () => {
     const a = rnd(0, Math.PI * 2);
     const k = Math.sqrt(rnd());
-    const p = at(-0.02 * e.w + Math.cos(a) * k * e.w * 0.24, -(mid + 0.02) * e.h + Math.sin(a) * k * reach * 0.75);
+    const p = at(-0.02 * e.w + Math.cos(a) * k * e.w * 0.24, -(mid + 0.02) * e.h + Math.sin(a) * k * reach * 0.7);
     return `<circle cx="${n(p.x)}" cy="${n(p.y)}" r="${n(rnd(0.35, 0.8))}"/>`;
   }).join('');
   const inner = at(-e.w * 0.525, e.h * 0.045);
   const crisp =
     `<defs>${radial(id('shimmer'), [
       { o: 0, c: shimmer, a: 0.88 },
-      { o: 0.4, c: shimmer, a: 0.5 },
+      { o: 0.45, c: shimmer, a: 0.62 },
       { o: 1, c: shimmer, a: 0 },
     ])}</defs>` +
     `<ellipse cx="${n(g.x)}" cy="${n(g.y)}" rx="${n(e.w * 0.3)}" ry="${n(reach)}" fill="${url(id('shimmer'))}"/>` +
@@ -112,7 +116,7 @@ const inkTone = (ctx: ArtContext): string => darken(ctx.makeup.liner, 0.34);
 
 function liner(ctx: ArtContext, e: Eye): string {
   const ink = inkTone(ctx);
-  const wing = lidLine(e, { inner: 0.8, outer: 5.6, wing: 25, lift: 34, join: 0.8, dip: 4.6 });
+  const wing = lidLine(e, { inner: 0.8, outer: 5.2, wing: 24, lift: 34 - 11 * lidsOf(e).smooth, join: 0.8, dip: 3.8 });
   const lower = sampleLine(lowerLid(e), 18, e.side);
   const smudge = ribbon(lower, () => 0.4, (t) => 0.1 + 1.7 * smoothstep(0.4, 0.85, t) * (1 - 0.7 * smoothstep(0.92, 1, t)));
   return `<path d="${smudge}" fill="${ink}" fill-opacity="0.7"/><path d="${wing}" fill="${ink}"/>`;
@@ -121,13 +125,15 @@ function liner(ctx: ArtContext, e: Eye): string {
 function lashes(ctx: ArtContext, e: Eye): string {
   const s = e.side === 'right' ? 1 : -1;
   const rnd = seeded(41);
-  const line = sampleLine(e.lashLine.poly, 100, e.side);
-  const lowLine = sampleLine(lowerLid(e), 100, e.side);
+  const lids = lidsOf(e);
+  const { smooth } = lids;
+  const line = sampleLine(lids.upper, 100, e.side);
+  const lowLine = sampleLine(lids.lower, 100, e.side);
   // A fan: short and fine at the inner corner, long and swept towards the outer corner.
   const fan = (t: number, size: number, width: number): string => {
     const root = shift(line[Math.round(t * 100)] as Sample, 0.8 + 1.6 * t);
-    const len = (11 + 19 * smoothstep(0.2, 0.86, t)) * size;
-    return hairPath(root, outward(e, lashLean(t) + rnd(-2, 2)), len, width * (0.5 + 0.62 * t), 0.17 * s);
+    const len = (11 + (19 - 2 * smooth) * smoothstep(0.2, 0.86, t)) * size;
+    return hairPath(root, outward(e, lashLean(t, smooth) + rnd(-2, 2)), len, width * (0.5 + 0.62 * t), lashCurl(e, smooth) * 1.12);
   };
   const count = 9;
   let upper = '';

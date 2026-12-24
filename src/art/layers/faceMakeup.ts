@@ -27,54 +27,63 @@ const onFace = (ctx: ArtContext, layer: string, defs: string, marks: string): st
 function contour(ctx: ArtContext): string {
   const { geo, skin } = ctx;
   const { cx, nose, faceHalfWidthAt: hw } = geo;
-  const hollowY = geo.cheeks.right.y + 16;
+  const hollowY = geo.cheeks.right.y + 14;
   const jawY = geo.mouth.cy + 18;
   const templeY = geo.brows.right.peak.y + 4;
   const id = sid(ctx, 'contour', 'tone');
-  const fair = fairness(ctx);
-  const k = 0.72 - fair * 0.04;
+  const k = 0.5 + fairness(ctx) * 0.1;
+  // Every dab is centred on or past the face outline, so it is strongest where hair or air begins
+  // and has melted away before it reaches open cheek.
   const marks =
-    both((d) => puff(id, cx + d * (hw(hollowY) - 22), hollowY, 122, 38, k * 0.78, d * -47)) +
-    both((d) => puff(id, cx + d * (hw(jawY) + 6), jawY, 88, 30, k * 0.7, d * -50)) +
-    both((d) => puff(id, cx + d * (hw(templeY) + 4), templeY, 50, 100, k * 0.75, d * 3)) +
-    both((d) => puff(id, cx + d * nose.wingHalf * 0.66, nose.tipY - 26, 10, 30, k * 0.42, d * -8));
+    both((d) => puff(id, cx + d * (hw(hollowY) + 2), hollowY, 118, 40, k * 0.85, d * -48)) +
+    both((d) => puff(id, cx + d * (hw(jawY) + 16), jawY, 104, 36, k * 0.8, d * -50)) +
+    both((d) => puff(id, cx + d * (hw(templeY) + 16), templeY, 62, 120, k * 0.85, d * 3)) +
+    both((d) => puff(id, cx + d * nose.wingHalf * 0.72, nose.tipY - 24, 9, 24, k * (d > 0 ? 0.36 : 0.26), d * -8));
   return onFace(ctx, 'contour', feather(id, mix(skin.shade, skin.deep, 0.5)), marks);
 }
 
-/** Blush: brightest on the apples, swept up toward the temples. */
+/** Blush: small apples, swept up toward the temples. Sheer on fair skin, brighter on deep skin. */
 function blush(ctx: ArtContext): string {
-  const { geo, makeup } = ctx;
+  const { geo, makeup, skin } = ctx;
   const { cx, cheeks } = geo;
   const id = sid(ctx, 'blush', 'tone');
-  const k = 0.45 - fairness(ctx) * 0.1;
+  const deep = 1 - fairness(ctx);
+  // Pushing the pigment away from the skin colour keeps it a clear coral or berry, never brick.
+  const pigment = mix(makeup.blush, skin.base, -0.2 * deep);
+  const k = 0.24 + deep * 0.07;
   const x = cheeks.right.x - cx;
   const marks =
-    both((d) => puff(id, cx + d * (x + 44), cheeks.right.y - 26, cheeks.rx * 1.45, cheeks.ry * 1.15, k * 0.62, d * -38)) +
-    both((d) => puff(id, cx + d * (x - 2), cheeks.right.y - 5, cheeks.rx * 1.35, cheeks.ry * 1.4, k, d * -20));
-  return onFace(ctx, 'blush', feather(id, makeup.blush), marks);
+    both((d) => puff(id, cx + d * (x + 46), cheeks.right.y - 42, cheeks.rx * 1.35, cheeks.ry * 0.8, k * 0.7, d * -42)) +
+    both((d) => puff(id, cx + d * (x + 4), cheeks.right.y - 12, cheeks.rx * 1.12, cheeks.ry * (1.08 + 0.22 * deep), k, d * -28));
+  return onFace(ctx, 'blush', feather(id, pigment), marks);
 }
 
-/** Highlighter: cheekbone tops, brow bone, nose bridge, cupid's bow and chin. */
+/** Highlighter: cheekbone tops, brow bone, nose bridge, cupid's bow and chin. Pearl on fair skin, gold to copper on deep skin. */
 function highlight(ctx: ArtContext): string {
   const { geo, skin } = ctx;
   const { cx, nose, mouth, brows, faceHalfWidthAt: hw } = geo;
-  const boneY = geo.cheeks.right.y - 42;
+  const boneY = geo.cheeks.right.y - 46;
   const eyeY = geo.eyes.right.cy;
   const id = sid(ctx, 'highlight', 'glow');
   const core = sid(ctx, 'highlight', 'core');
   const fair = fairness(ctx);
+  const deep = 1 - fair;
+  // Brighter by stepping away from the shadow tone, richer by stepping away from white and red: gold, not chalk.
+  const bright = mix(skin.highlight, skin.deep, -0.45 * deep * deep);
+  const metal = mix(mix(bright, '#ffffff', -0.15 * deep), skin.blush, -0.15 * deep);
+  const spark = lighten(metal, 0.22 + fair * 0.5);
   const lipTop = mouth.cy - mouth.upperH;
   const lipBottom = mouth.cy + mouth.lowerH;
   const marks =
-    both((d) => puff(id, cx + d * (hw(boneY) - 58), boneY, 92, 40, 0.52, d * -30)) +
-    both((d) => puff(id, cx + d * (hw(eyeY + 10) - 26), eyeY + 14, 24, 58, 0.34, d * 14)) +
-    both((d) => puff(core, cx + d * (hw(boneY) - 50), boneY - 8, 58, 19, 0.38, d * -36)) +
-    both((d) => puff(id, cx + d * (Math.abs(brows.right.tail.x - cx) - 34), brows.right.tail.y + 13, 46, 18, 0.42, d * 16)) +
-    puff(id, cx - 3, (nose.bridgeTop + nose.bridgeBottom) / 2 + 6, 10, 58, 0.55) +
-    puff(core, cx - 5, nose.tipY - 15, 12, 9, 0.7, -12) +
-    puff(id, cx, lipTop + 1, 26, 11, 0.85) +
-    puff(id, cx - 4, lipBottom + 27, 48, 21, 0.24 + fair * 0.08);
-  return onFace(ctx, 'highlight', feather(id, skin.highlight) + feather(core, lighten(skin.highlight, 0.15 + fair * 0.6)), marks);
+    both((d) => puff(id, cx + d * (hw(boneY) - 58), boneY, 88, 34, 0.34 + fair * 0.12, d * -31)) +
+    both((d) => puff(id, cx + d * (hw(eyeY + 10) - 26), eyeY + 14, 24, 54, 0.26, d * 14)) +
+    both((d) => puff(core, cx + d * (hw(boneY) - 56), boneY - 4, 48, 14, 0.4, d * -35)) +
+    both((d) => puff(id, cx + d * (Math.abs(brows.right.tail.x - cx) - 34), brows.right.tail.y + 13, 46, 18, 0.2 + fair * 0.12, d * 16)) +
+    puff(id, cx - 3, (nose.bridgeTop + nose.bridgeBottom) / 2 + 12, 7 + nose.wingHalf * 0.16, 46, 0.3) +
+    puff(core, cx - 5, nose.tipY - 15, 10, 7, 0.7, -12) +
+    puff(id, cx, lipTop - 1, 22, 8, 0.4 + fair * 0.2) +
+    puff(id, cx - 4, lipBottom + 27, 46, 19, 0.2 + fair * 0.08);
+  return onFace(ctx, 'highlight', feather(id, metal) + feather(core, spark), marks);
 }
 
 /** The face's full width between two heights: each layer only covers the band it paints. */

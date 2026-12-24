@@ -1,5 +1,6 @@
 /**
- * Eyes: sclera, layered iris, catchlights, lash line and lid crease. Also home to the small
+ * Eyes in two moods, tired (messy look) and happy (finished look): sclera, layered iris,
+ * catchlights, lash line, lid crease and the cushion a smile pushes up. Also home to the small
  * airbrush and tapered-stroke toolkit that the eye makeup, eye bags and brows share.
  *
  * @author Krish Kowli
@@ -164,41 +165,68 @@ export function eyeFrame(e: Eye): (x: number, y: number) => Point {
   });
 }
 
-/** The lids as drawn: calmer than the geometry's wide-open eye, and shaped by the girl's own features. */
+/** Bad-day eyes are heavy-lidded and uneven; finished eyes smile. */
+export type Mood = 'tired' | 'happy';
+
+/** The lids as drawn, shaped by the girl's own features and by her mood. */
 export interface Lids {
-  /** Outline of the relaxed eye opening. */
+  mood: Mood;
+  /** Outline of the eye opening. */
   d: string;
   /** Upper lash line, lower lid and lid fold, each from the inner to the outer corner. */
   upper: Point[];
   lower: Point[];
   fold: Point[];
-  /** Outer corner in eye-local px. */
+  /** Inner and outer corners in eye-local px. */
+  inner: Point;
   corner: Point;
+  /** Highest point of the opening in eye-local px. */
+  top: number;
   /** 0 = creased lid, 1 = smooth lid with no crease above it. */
   smooth: number;
+  /** The iris as drawn, in stage px. */
+  iris: { cx: number; cy: number; r: number };
 }
 
-/** Lid curve handles as fractions of the eye's width and height: inner, two upper, outer, two lower. */
+/** Smiling lid handles as fractions of the eye's width and height: inner, two upper, outer, two lower. */
 type LidShape = readonly (readonly [number, number])[];
-const ROUND: LidShape = [[-0.5, 0.09], [-0.33, -0.55], [0.21, -0.56], [0.5, 0], [0.28, 0.27], [-0.25, 0.345]];
-const ALMOND: LidShape = [[-0.51, 0.1], [-0.33, -0.48], [0.13, -0.6], [0.52, -0.05], [0.26, 0.235], [-0.25, 0.36]];
-const SMOOTH: LidShape = [[-0.51, 0.07], [-0.24, -0.42], [0.25, -0.6], [0.51, 0.03], [0.3, 0.285], [-0.23, 0.3]];
+const ROUND: LidShape = [[-0.5, 0.13], [-0.46, -0.6], [0.36, -0.76], [0.51, 0.11], [0.24, -0.02], [-0.22, 0]];
+const ALMOND: LidShape = [[-0.54, 0.12], [-0.43, -0.42], [0.2, -0.82], [0.56, 0], [0.28, 0.01], [-0.24, 0.02]];
+const LONG: LidShape = [[-0.56, 0.1], [-0.45, -0.49], [0.34, -0.66], [0.59, 0.1], [0.3, 0], [-0.26, 0.01]];
+const SMOOTH: LidShape = [[-0.575, 0.1], [-0.45, -0.49], [0.32, -0.72], [0.54, 0.07], [0.28, 0], [-0.26, 0.01]];
+
+/** Her own opening: a blend of round, almond, long and smooth-lidded, picked by the feature data alone. */
+function openingOf(e: Eye): { handles: Point[]; smooth: number } {
+  const smooth = 1 - smoothstep(0.38, 0.74, e.lid);
+  const long = (1 - smooth) * (1 - smoothstep(96, 104, e.w));
+  const almond = (1 - smooth - long) * smoothstep(1, 5, e.tilt);
+  const round = 1 - smooth - long - almond;
+  const handles = ROUND.map((_, i) => {
+    const sum = (axis: 0 | 1): number =>
+      (ROUND[i]?.[axis] ?? 0) * round + (ALMOND[i]?.[axis] ?? 0) * almond + (LONG[i]?.[axis] ?? 0) * long + (SMOOTH[i]?.[axis] ?? 0) * smooth;
+    return { x: sum(0) * e.w, y: sum(1) * e.h };
+  });
+  return { handles, smooth };
+}
 
 /**
- * Relaxes the eye: the upper lid rests over the top of the iris and the lower lid is pushed up a
- * little, as it is in a smile. Low `lid` gives a smooth lid, more `tilt` a longer almond.
+ * The lids for a mood. Happy: the lower lid is pushed up in a gentle arc over the bottom of the
+ * iris, as a real smile does. Tired: the upper lid sinks (one side more than the other), the outer
+ * corner sags and the lower lid hangs flat.
  */
-export function lidsOf(e: Eye): Lids {
-  const smooth = 1 - smoothstep(0.38, 0.74, e.lid);
-  const almond = smoothstep(1, 4, e.tilt) * (1 - smooth);
+export function lidsOf(e: Eye, mood: Mood = 'tired'): Lids {
+  const { handles, smooth } = openingOf(e);
+  let [inner, u1, u2, corner, l1, l2] = handles as [Point, Point, Point, Point, Point, Point];
+  if (mood === 'tired') {
+    const heavy = e.side === 'right' ? 0.33 : 0.52;
+    inner = { x: inner.x, y: inner.y + 0.02 * e.h };
+    corner = { x: corner.x * 0.985, y: corner.y + 0.07 * e.h };
+    u1 = { x: u1.x, y: u1.y * (heavy + 0.08) };
+    u2 = { x: u2.x, y: u2.y * (heavy - 0.05) };
+    l1 = { x: l1.x, y: 0.27 * e.h };
+    l2 = { x: l2.x, y: 0.29 * e.h };
+  }
   const at = eyeFrame(e);
-  const h = ROUND.map(([rx, ry], i) => {
-    const [ax, ay] = ALMOND[i] ?? [rx, ry];
-    const [sx, sy] = SMOOTH[i] ?? [rx, ry];
-    const rest = 1 - almond - smooth;
-    return { x: (rx * rest + ax * almond + sx * smooth) * e.w, y: (ry * rest + ay * almond + sy * smooth) * e.h };
-  });
-  const [inner, u1, u2, corner, l1, l2] = h as [Point, Point, Point, Point, Point, Point];
   const outline = new PathBuilder((p) => at(p.x, p.y))
     .moveTo(inner.x, inner.y)
     .cubicTo(u1.x, u1.y, u2.x, u2.y, corner.x, corner.y)
@@ -207,22 +235,41 @@ export function lidsOf(e: Eye): Lids {
     .build();
   const half = (outline.poly.length - 1) / 2;
   const upper = outline.poly.slice(0, half + 1);
+  const top = 0.125 * (inner.y + corner.y) + 0.375 * (u1.y + u2.y);
 
-  // The fold drops with the lid. On a smooth lid it is only a slim line hugging the lashes.
+  // The fold keeps its place when the lid sinks, so a heavy lid shows more skin. On a smooth lid it
+  // is only a slim line hugging the lashes.
   const lash = sampleLine(upper, 18, e.side);
   const crease = sampleLine(e.crease.poly, 18, e.side);
+  const reach = mood === 'happy' ? 0.52 : 0.6;
+  const hug = mood === 'happy' ? 8 : 12;
   const fold = lash.map((s, i) => {
     const c = (crease[i] as Sample).p;
-    const k = 0.62 * (0.55 + 0.45 * Math.sin(Math.PI * s.t) ** 0.6);
-    const near = shift(s, 1 + 7 * Math.sin(Math.PI * s.t ** 1.3) ** 0.8);
+    const k = reach * (0.55 + 0.45 * Math.sin(Math.PI * s.t) ** 0.6);
+    const near = shift(s, 1 + hug * Math.sin(Math.PI * s.t ** 1.3) ** 0.8);
     const deep = { x: s.p.x + (c.x - s.p.x) * k, y: s.p.y + (c.y - s.p.y) * k };
     return { x: deep.x + (near.x - deep.x) * smooth, y: deep.y + (near.y - deep.y) * smooth };
   });
-  return { d: outline.d, upper, lower: outline.poly.slice(half).reverse(), fold, corner, smooth };
+
+  // A smiling lid covers the top fifth of the iris. A tired eye looks straight ahead from under its lid.
+  const r = e.iris.r * 0.97;
+  const eyeball = at(-0.012 * e.w, mood === 'happy' ? top + r * 0.62 : -0.035 * e.h);
+  return {
+    mood,
+    d: outline.d,
+    upper,
+    lower: outline.poly.slice(half).reverse(),
+    fold,
+    inner,
+    corner,
+    top,
+    smooth,
+    iris: { cx: eyeball.x, cy: eyeball.y, r },
+  };
 }
 
 /** The lower lid from inner to outer corner. */
-export const lowerLid = (e: Eye): Point[] => lidsOf(e).lower;
+export const lowerLid = (e: Eye, mood: Mood = 'tired'): Point[] => lidsOf(e, mood).lower;
 
 export interface LidLineStyle {
   /** Thickness at the inner corner and at the thickest point near the outer corner. */
@@ -238,9 +285,9 @@ export interface LidLineStyle {
 }
 
 /** Upper lid line ending in a pointed flick: used thin for bare lashes and bold for eyeliner. */
-export function lidLine(e: Eye, st: LidLineStyle): string {
+export function lidLine(e: Eye, st: LidLineStyle, mood: Mood = 'tired'): string {
   const at = eyeFrame(e);
-  const lids = lidsOf(e);
+  const lids = lidsOf(e, mood);
   const line = sampleLine(lids.upper, 22, e.side);
   const lift = (st.lift * Math.PI) / 180;
   const { x: ox, y: oy } = lids.corner;
@@ -253,7 +300,7 @@ export function lidLine(e: Eye, st: LidLineStyle): string {
   const from = upper[upper.length - 1] as Point;
   const reach = Math.hypot(tip.x - from.x, tip.y - from.y) * 0.52;
   const ctrl = { x: from.x + last.dir.x * reach, y: from.y + last.dir.y * reach };
-  const belly = at(ox + st.wing * 0.42, oy - st.wing * 0.12);
+  const belly = at(ox + Math.cos(lift) * st.wing * 0.5, oy - Math.sin(lift) * st.wing * 0.34);
   return (
     `M${pt(lower[0] as Point)}${curveThrough(lower)}Q${pt(belly)} ${pt(tip)}` +
     `Q${pt(ctrl)} ${pt(from)}${curveThrough([...upper].reverse())}Z`
@@ -280,8 +327,14 @@ export function lashTone(ctx: ArtContext): string {
 // The eye
 // ---------------------------------------------------------------------------------------------
 
-const L = 'eyes';
 const arch = (t: number): number => Math.sin(Math.PI * clamp01(t)) ** 0.7;
+
+/** Warms a green iris towards olive and gold; browns are already warm and pass through. */
+function warmed(hex: string, k: number): string {
+  const [r, g, b] = hexToRgb(hex);
+  const green = Math.max(0, g - r);
+  return rgbToHex([r + green * k, g, b - green * k * 0.35]);
+}
 
 /** Iris fibres as two batched paths: fine rays from the pupil and shorter ones from the rim. */
 function fibres(cx: number, cy: number, r: number): { lit: string; dark: string } {
@@ -290,88 +343,114 @@ function fibres(cx: number, cy: number, r: number): { lit: string; dark: string 
     hairPath({ x: cx + Math.cos(a) * r * from, y: cy + Math.sin(a) * r * from }, a + dir, r * len, r * w, rnd(-0.07, 0.07));
   let lit = '';
   let dark = '';
-  for (let i = 0; i < 54; i++) {
-    const a = ((i + rnd(-0.35, 0.35)) / 54) * Math.PI * 2;
-    lit += spoke(a, rnd(0.44, 0.5), 0, rnd(0.2, 0.44), rnd(0.03, 0.055));
+  for (let i = 0; i < 42; i++) {
+    const a = ((i + rnd(-0.35, 0.35)) / 42) * Math.PI * 2;
+    lit += spoke(a, rnd(0.4, 0.46), 0, rnd(0.2, 0.44), rnd(0.036, 0.065));
     if (i % 2 === 0) dark += spoke(a + 0.06, rnd(0.93, 0.98), Math.PI, rnd(0.18, 0.4), rnd(0.05, 0.09));
   }
   return { lit, dark };
 }
 
-/** The iris as drawn: a touch smaller than the geometry's and centred between the relaxed lids. */
-const irisOf = (e: Eye): { cx: number; cy: number; r: number } => ({
-  cx: e.iris.cx,
-  cy: e.iris.cy + e.h * 0.014,
-  r: e.iris.r * 0.97,
-});
+/** A crescent hugging the lower iris, `from` and `to` as fractions of the radius, tapering at both ends. */
+function crescent(cx: number, cy: number, r: number, from: number, to: number, spread: number): string {
+  const outer: Point[] = [];
+  const inner: Point[] = [];
+  for (let i = 0; i <= 12; i++) {
+    const t = i / 12;
+    const a = Math.PI * (0.5 + spread * (0.5 - t));
+    const mid = (from + to) / 2;
+    const w = ((to - from) / 2) * Math.sin(Math.PI * t) ** 1.3;
+    outer.push({ x: cx + Math.cos(a) * r * (mid + w), y: cy + Math.sin(a) * r * (mid + w) });
+    inner.push({ x: cx + Math.cos(a) * r * (mid - w), y: cy + Math.sin(a) * r * (mid - w) });
+  }
+  return between(outer, inner);
+}
 
-function iris(ctx: ArtContext, e: Eye, id: (name: string) => string): string {
-  const { iris: base, irisDeep } = ctx.eye;
-  const { cx, cy, r } = irisOf(e);
+/** Layered iris. A happy one is lit from below by a warm crescent; a tired one is duller and darker. */
+function iris(ctx: ArtContext, lids: Lids, id: (name: string) => string): string {
+  const { cx, cy, r } = lids.iris;
+  const happy = lids.mood === 'happy';
+  const base = warmed(ctx.eye.iris, 0.42);
+  const deep = warmed(ctx.eye.irisDeep, 0.35);
   // Dark, muted eyes get a stronger colour push, so every iris has the same amount of life.
   const push = 0.5 * (1 - smoothstep(0.02, 0.28, luminance(base))) * (1 - smoothstep(0.5, 0.8, chroma(ctx.eye.irisLight)));
-  const light = vivid(ctx.eye.irisLight, push);
-  const glow = lighten(light, 0.2);
-  const ring = darken(irisDeep, 0.4);
-  const pupil = mix(darken(irisDeep, 0.72), '#0E070C', 0.5);
+  // Pale irises borrow from their own mid tone, or they wash out next to the whites.
+  const pale = vivid(warmed(ctx.eye.irisLight, 0.5), push + 0.12);
+  const bright = mix(pale, base, 0.42 * smoothstep(0.3, 0.55, luminance(pale)));
+  const light = happy ? bright : mix(bright, deep, 0.36);
+  const body = vivid(base, push * 0.6 + (happy ? 0.12 : 0));
+  const glow = lighten(light, happy ? 0.22 : 0.08);
+  const sun = lighten(vivid(mix(bright, ctx.skin.highlight, 0.34), 0.35), 0.16);
+  const ring = darken(deep, 0.5);
+  const pupil = mix(darken(deep, 0.68), '#140A0C', 0.55 - 0.3 * smoothstep(0.03, 0.2, luminance(base)));
   const f = fibres(cx, cy, r);
   const disc = (name: string, k: number, dy = 0): string =>
     `<circle cx="${n(cx)}" cy="${n(cy + dy * r)}" r="${n(r * k)}" fill="${url(id(name))}"/>`;
   return (
     '<defs>' +
     linear(id('iris'), [
-      { o: 0.04, c: darken(irisDeep, 0.1) },
-      { o: 0.36, c: mix(irisDeep, vivid(base, push * 0.6), 0.6) },
-      { o: 0.62, c: mix(vivid(base, push * 0.6), light, 0.25) },
-      { o: 0.96, c: light },
+      { o: 0.08, c: darken(deep, 0.18) },
+      { o: 0.4, c: mix(deep, body, 0.6) },
+      { o: 0.62, c: mix(body, light, 0.3) },
+      { o: 0.88, c: light },
     ]) +
     radial(id('collar'), [
-      { o: 0.55, c: light, a: 0.5 },
-      { o: 0.8, c: light, a: 0.24 },
+      { o: 0.5, c: light, a: 0.55 },
+      { o: 0.78, c: light, a: 0.24 },
       { o: 1, c: light, a: 0 },
     ]) +
     radial(id('glow'), [
-      { o: 0, c: glow, a: 0.95 },
-      { o: 0.4, c: light, a: 0.7 },
+      { o: 0, c: glow, a: happy ? 1 : 0.6 },
+      { o: 0.45, c: light, a: happy ? 0.75 : 0.4 },
       { o: 1, c: light, a: 0 },
     ]) +
     radial(id('ring'), [
-      { o: 0.76, c: ring, a: 0 },
-      { o: 0.88, c: ring, a: 0.34 },
-      { o: 0.96, c: ring, a: 0.86 },
-      { o: 1, c: ring, a: 0.95 },
+      { o: 0.6, c: ring, a: 0 },
+      { o: 0.8, c: ring, a: 0.4 },
+      { o: 0.9, c: ring, a: 0.86 },
+      { o: 1, c: ring, a: 0.97 },
     ]) +
     radial(id('pupil'), [
       { o: 0, c: pupil },
-      { o: 0.78, c: pupil },
-      { o: 0.87, c: ring, a: 0.6 },
-      { o: 1, c: irisDeep, a: 0 },
+      { o: 0.72, c: pupil },
+      { o: 0.84, c: ring, a: 0.72 },
+      { o: 1, c: deep, a: 0 },
     ]) +
+    (happy
+      ? radial(id('sun'), [
+          { o: 0, c: sun, a: 0.95 },
+          { o: 0.45, c: sun, a: 0.66 },
+          { o: 1, c: sun, a: 0 },
+        ]) +
+        radial(id('crescent'), [
+          { o: 0, c: lighten(sun, 0.25), a: 0.9 },
+          { o: 0.5, c: sun, a: 0.7 },
+          { o: 1, c: sun, a: 0 },
+        ], cx, cy + r * 0.55, r * 0.7, undefined, undefined, true)
+      : '') +
     '</defs>' +
     disc('iris', 1) +
-    disc('collar', 0.74) +
-    disc('glow', 0.6, 0.52) +
+    disc('collar', 0.72) +
+    disc('glow', 0.66, happy ? 0.36 : 0.5) +
     `<path d="${f.dark}" fill="${ring}" fill-opacity="0.3"/>` +
-    `<path d="${f.lit}" fill="${glow}" fill-opacity="0.36"/>` +
     disc('ring', 1) +
-    disc('pupil', 0.5)
+    (happy ? disc('sun', 0.55, 0.4) + `<path d="${crescent(cx, cy, r, 0.47, 0.8, 0.94)}" fill="${url(id('crescent'))}"/>` : '') +
+    `<path d="${f.lit}" fill="${glow}" fill-opacity="${happy ? 0.42 : 0.24}"/>` +
+    disc('pupil', happy ? 0.45 : 0.5)
   );
 }
 
-/** One large and one small catchlight, in the same place on both eyes (the light is on the left). */
-function catchlights(e: Eye, id: (name: string) => string): string {
-  const { cx, cy, r } = irisOf(e);
-  const bx = cx - r * 0.3;
-  const by = cy - r * 0.26;
-  return (
-    `<defs>${linear(id('spark'), [
-      { o: 0, c: '#FFFFFF' },
-      { o: 0.55, c: '#FFFFFF', a: 0.98 },
-      { o: 1, c: '#FFFFFF', a: 0.78 },
-    ])}</defs>` +
-    `<ellipse cx="${n(bx)}" cy="${n(by)}" rx="${n(r * 0.215)}" ry="${n(r * 0.275)}" fill="${url(id('spark'))}" transform="rotate(32 ${n(bx)} ${n(by)})"/>` +
-    `<circle cx="${n(cx + r * 0.36)}" cy="${n(cy + r * 0.3)}" r="${n(r * 0.1)}" fill="#FFFFFF" fill-opacity="0.85"/>`
-  );
+/** Catchlights, in the same place on both eyes (the light is on the left). Tired eyes keep one small one. */
+function catchlights(lids: Lids, id: (name: string) => string): string {
+  const { cx, cy, r } = lids.iris;
+  const spark = (kx: number, ky: number, rx: number, ry: number, turn: number, a: number): string =>
+    `<ellipse cx="${n(cx + r * kx)}" cy="${n(cy + r * ky)}" rx="${n(r * rx)}" ry="${n(r * ry)}" fill="${url(id('spark'))}" fill-opacity="${a}" transform="rotate(${turn} ${n(cx + r * kx)} ${n(cy + r * ky)})"/>`;
+  const defs = `<defs>${linear(id('spark'), [
+    { o: 0, c: '#FFFFFF' },
+    { o: 0.6, c: '#FFFFFF' },
+    { o: 1, c: '#FFFFFF', a: 0.84 },
+  ])}</defs>`;
+  return defs + (lids.mood === 'happy' ? spark(-0.32, -0.15, 0.215, 0.265, 32, 1) + spark(0.36, 0.24, 0.115, 0.115, 0, 0.95) : spark(-0.3, 0.06, 0.13, 0.17, 32, 0.8));
 }
 
 /** Stage angle for a direction given in degrees above the horizontal, leaning towards the outer corner. */
@@ -389,11 +468,16 @@ export const lashLean = (t: number, smooth = 0): number => 104 - 12 * smooth - (
 /** Lash curl: smooth lids get a rounder, later curl. */
 export const lashCurl = (e: Eye, smooth: number): number => (0.15 + 0.07 * smooth) * (e.side === 'right' ? 1 : -1);
 
-/** A few short natural lashes. They sit exactly under the made-up ones, so mascara hides them. */
+/** A few short natural lashes. Happy ones sit exactly under the made-up ones; tired ones droop. */
 function bareLashes(e: Eye, lids: Lids): string {
   const line = sampleLine(lids.upper, 80, e.side);
+  const happy = lids.mood === 'happy';
   return [0.55, 0.6375, 0.725, 0.8125, 0.9]
-    .map((t, i) => hairPath(shift(line[Math.round(t * 80)] as Sample, 1.6), outward(e, lashLean(t, lids.smooth)), 7.5 + i, 1.8, lashCurl(e, lids.smooth)))
+    .map((t, i) => {
+      const root = shift(line[Math.round(t * 80)] as Sample, happy ? 1.6 : 0.4);
+      const lean = happy ? lashLean(t, lids.smooth) : 14 - 34 * (t - 0.55);
+      return hairPath(root, outward(e, lean), (happy ? 7.5 : 8) + i, 1.8, (happy ? 1 : -0.7) * lashCurl(e, lids.smooth));
+    })
     .join('');
 }
 
@@ -404,63 +488,96 @@ function bareLowerLashes(e: Eye, line: readonly Sample[]): string {
   return [0.52, 0.596, 0.672, 0.748, 0.824].map((t, i) => hairPath(shift(at(t), 0.2), outward(e, -76 + i * 8), 3.6 + 0.35 * i, 1.1, -0.12 * s)).join('');
 }
 
-function eye(ctx: ArtContext, e: Eye): string {
-  const id = (name: string): string => sid(ctx, L, `${name}-${e.side}`);
-  const at = eyeFrame(e);
-  const lids = lidsOf(e);
-  const { smooth } = lids;
+/** The skin around the eye: lid platform, fold, and the cushion and crease a smile pushes up. */
+function lidSkin(ctx: ArtContext, e: Eye, lids: Lids, id: (name: string) => string): string {
   const { skin } = ctx;
+  const { smooth } = lids;
+  const happy = lids.mood === 'happy';
   const lash = lashTone(ctx);
+  const def = smoothstep(0.3, 1, e.lid);
   const foldLine = sampleLine(lids.fold, 18, e.side);
   const upper = sampleLine(lids.upper, 12, e.side);
-  const lower = sampleLine(lids.lower, 25, e.side);
-  // Airbrushed bands stack many copies, so they use a lighter sampling of the same lines.
   const softFold = sampleLine(lids.fold, 9, e.side);
   const softLower = sampleLine(lids.lower, 9, e.side);
+  const lineTone = mix(mix(skin.deep, skin.lipDeep, 0.35), lash, 0.16);
 
-  // Lid: soft socket shade, the fold line (heavier towards the outer corner), a lid sheen.
-  const def = smoothstep(0.3, 1, e.lid);
   const weight = (t: number): number => arch(t) * smoothstep(0.02, 0.7, t) * (1.25 - 1 * smoothstep(0.7, 0.98, t));
-  const half = (t: number): number => (0.75 + 0.55 * def) * weight(t);
+  const half = (t: number): number => (0.75 + 0.55 * def + (happy ? 0 : 0.5)) * weight(t);
   const mid = (line: readonly Sample[]): Point => (line[Math.round(line.length * 0.5)] as Sample).p;
   const rise = Math.hypot(mid(foldLine).x - mid(upper).x, mid(foldLine).y - mid(upper).y);
-  const glow = shift(upper[6] as Sample, smooth ? rise + 9 * smooth : rise * 0.52);
-  const lid =
-    softRibbon(softFold, (t) => (10 + 9 * smooth) * arch(t), (t) => (7 - 3 * smooth) * arch(t), skin.shade, 0.24 + 0.24 * def, 8) +
-    `<path d="${ribbon(foldLine, half, half)}" fill="${mix(mix(skin.deep, skin.lipDeep, 0.35), lash, 0.16)}" fill-opacity="${n(0.44 + 0.28 * def)}"/>` +
+  const glow = shift(upper[6] as Sample, smooth ? rise * 0.5 + 9 * smooth : rise * 0.52);
+  let art = softRibbon(softFold, (t) => (10 + 9 * smooth) * arch(t), (t) => (7 - 3 * smooth) * arch(t), skin.shade, 0.24 + 0.24 * def, 8);
+  if (!happy) {
+    // The heavy lid itself: shaded down to the lashes, with a sleepy second crease above the fold.
+    const drape = foldLine.filter((s) => s.t > 0.16 && s.t < 0.86).map((s): Sample => ({ ...s, t: (s.t - 0.16) / 0.7, p: shift(s, 6.5 + 1.5 * s.t) }));
+    art +=
+      `<path d="${between(upper.map((s) => shift(s, -1)), foldLine.map((s) => s.p))}" fill="${url(id('drape'))}"/>` +
+      `<path d="${ribbon(drape, (t) => 0.8 * arch(t), (t) => 0.8 * arch(t))}" fill="${lineTone}" fill-opacity="0.42"/>`;
+  }
+  art +=
+    `<path d="${ribbon(foldLine, half, half)}" fill="${lineTone}" fill-opacity="${n(0.44 + 0.28 * def)}"/>` +
     `<ellipse cx="${n(glow.x)}" cy="${n(glow.y)}" rx="${n(e.w * 0.25)}" ry="${n(4.5 + 3 * def)}" fill="${url(id('sheen'))}"/>`;
 
-  // Lower lid: the light little cushion that comes with a smile, and a soft fold under it.
-  const cushion = softLower.map((s): Sample => ({ ...s, p: shift(s, -9 * arch(s.t)) }));
-  const lowerSoft =
-    softRibbon(cushion, (t) => 5 * arch(t), (t) => 6 * arch(t), skin.shade, 0.42, 5) +
-    softRibbon(softLower, () => 0, (t) => 8 * arch(t), mix(skin.light, skin.highlight, 0.4), 0.42, 5);
+  const puff = mix(skin.light, skin.highlight, 0.55);
+  if (!happy) return art + softRibbon(softLower, () => 0, (t) => 7 * arch(t), puff, 0.3, 5);
+
+  // A smile lifts the cheek: a bright little cushion under the lashes, then a soft crease below it.
+  const drop = (t: number): number => 4 + 13.5 * arch(t);
+  const crease = softLower.map((s): Sample => ({ ...s, p: shift(s, -drop(s.t), 2 * s.t) }));
+  const fine = sampleLine(lids.lower, 18, e.side)
+    .filter((s) => s.t >= 0.16 && s.t <= 0.96)
+    .map((s): Sample => ({ ...s, t: (s.t - 0.16) / 0.8, p: shift(s, -drop(s.t), 2 * s.t) }));
+  return (
+    art +
+    softRibbon(crease, (t) => 4 * arch(t), (t) => 8 * arch(t), mix(skin.shade, skin.blush, 0.2), 0.55, 6) +
+    softRibbon(softLower, () => 0, (t) => 9.5 * arch(t), puff, 0.62, 5) +
+    `<path d="${ribbon(fine, (t) => 0.8 * arch(t), (t) => 0.8 * arch(t))}" fill="${mix(skin.deep, skin.blush, 0.35)}" fill-opacity="0.36"/>`
+  );
+}
+
+function eye(ctx: ArtContext, e: Eye, mood: Mood): string {
+  const id = (name: string): string => sid(ctx, mood === 'happy' ? 'eyesHappy' : 'eyes', `${name}-${e.side}`);
+  const at = eyeFrame(e);
+  const lids = lidsOf(e, mood);
+  const { smooth } = lids;
+  const happy = mood === 'happy';
+  const { skin } = ctx;
+  const lash = lashTone(ctx);
+  const upper = sampleLine(lids.upper, 12, e.side);
+  const lower = sampleLine(lids.lower, 25, e.side);
 
   // Eyeball, clipped to the opening.
   const shadeTone = mix(mix(skin.eyebag, skin.deep, 0.4), '#3A3236', 0.55);
-  const duct = at(-e.w * 0.478, e.h * (0.095 - 0.02 * smooth));
+  const duct = at(lids.inner.x + e.w * 0.022, lids.inner.y - e.h * 0.005);
   const ball =
     `<g clip-path="${url(id('clip'))}"><path d="${lids.d}" fill="${url(id('white'))}"/>` +
-    `<ellipse cx="${n(duct.x)}" cy="${n(duct.y)}" rx="${n(e.w * (0.075 - 0.025 * smooth))}" ry="${n(e.h * 0.08)}" fill="${url(id('duct'))}"/>` +
-    iris(ctx, e, id) +
-    `<ellipse cx="${n(e.cx)}" cy="${n(e.cy + e.h * 0.24)}" rx="${n(e.w * 0.62)}" ry="${n(e.h * 0.7)}" fill="${url(id('cast'))}"/>` +
-    softRibbon(upper, () => 1, (t) => 15 * arch(t), darken(shadeTone, 0.55), 0.62, 6) +
-    `<path d="${ribbon(lower, (t) => 1.7 * arch(t), () => 1)}" fill="${lighten(mix(skin.blush, skin.light, 0.5), 0.22)}" fill-opacity="0.86"/>` +
-    catchlights(e, id) +
+    `<ellipse cx="${n(duct.x)}" cy="${n(duct.y)}" rx="${n(e.w * (0.075 - 0.02 * smooth))}" ry="${n(e.h * 0.08)}" fill="${url(id('duct'))}"/>` +
+    iris(ctx, lids, id) +
+    `<ellipse cx="${n(e.cx)}" cy="${n(e.cy + e.h * (happy ? 0.16 : 0.24))}" rx="${n(e.w * 0.66)}" ry="${n(e.h * 0.7)}" fill="${url(id('cast'))}"/>` +
+    softRibbon(upper, () => 1, (t) => (happy ? 11 : 15) * arch(t), darken(shadeTone, 0.55), happy ? 0.52 : 0.66, 6) +
+    `<path d="${ribbon(lower, (t) => (happy ? 1.9 : 2.3) * arch(t), () => 1)}" fill="${lighten(mix(skin.blush, skin.light, happy ? 0.5 : 0.25), 0.22)}" fill-opacity="0.86"/>` +
+    catchlights(lids, id) +
     '</g>';
 
   // Lash lines: the upper with a small flick, the lower only a whisper on the outer half.
-  const roots = lidLine(e, { inner: 0.5, outer: 3.6, wing: 9.5, lift: 32 - 10 * smooth, join: 0.86, dip: 3.2 });
+  const roots = lidLine(
+    e,
+    happy
+      ? { inner: 0.5, outer: 3.6, wing: 9.5, lift: 32 - 10 * smooth, join: 0.86, dip: 3.2 }
+      : { inner: 0.6, outer: 3.2, wing: 7, lift: 2, join: 0.9, dip: 3 },
+    mood,
+  );
   const lowerLash = ribbon(lower, () => 0.3, (t) => 0.35 * arch(t) + 1.2 * smoothstep(0.3, 0.82, t) * (1 - 0.75 * smoothstep(0.9, 1, t)));
+  const pink = happy ? 0 : 0.1;
 
   return (
     '<defs>' +
     `<clipPath id="${id('clip')}"><path d="${lids.d}"/></clipPath>` +
     linear(id('white'), [
-      { o: 0, c: '#E0D5D6' },
-      { o: 0.42, c: '#F7F2EF' },
-      { o: 0.75, c: '#FCF9F6' },
-      { o: 1, c: '#F1E5E1' },
+      { o: 0, c: mix('#E0D5D6', skin.blush, pink) },
+      { o: 0.42, c: mix('#F7F2EF', skin.blush, pink) },
+      { o: 0.75, c: mix('#FCF9F6', skin.blush, pink) },
+      { o: 1, c: mix('#F1E5E1', skin.blush, pink * 1.6) },
     ]) +
     radial(id('duct'), [
       { o: 0, c: lighten(skin.blush, 0.3), a: 0.95 },
@@ -473,13 +590,19 @@ function eye(ctx: ArtContext, e: Eye): string {
       { o: 1, c: skin.highlight, a: 0 },
     ]) +
     radial(id('cast'), [
-      { o: 0.68, c: shadeTone, a: 0 },
-      { o: 0.84, c: shadeTone, a: 0.24 },
-      { o: 1, c: darken(shadeTone, 0.45), a: 0.72 },
+      { o: 0.7, c: shadeTone, a: 0 },
+      { o: 0.86, c: shadeTone, a: 0.22 },
+      { o: 1, c: darken(shadeTone, 0.45), a: 0.7 },
     ]) +
+    (happy
+      ? ''
+      : linear(id('drape'), [
+          { o: 0, c: mix(skin.shade, skin.eyebag, 0.3), a: 0.3 },
+          { o: 0.45, c: mix(skin.light, skin.shade, 0.4), a: 0.75 },
+          { o: 1, c: mix(skin.deep, skin.eyebag, 0.3), a: 0.8 },
+        ])) +
     '</defs>' +
-    lid +
-    lowerSoft +
+    lidSkin(ctx, e, lids, id) +
     ball +
     `<g fill="${mix(skin.deep, lash, 0.5)}"><path d="${lowerLash}" fill-opacity="0.72"/><path d="${bareLowerLashes(e, lower)}" fill-opacity="0.6"/></g>` +
     `<g fill="${lash}"><path d="${roots}"/><path d="${bareLashes(e, lids)}"/></g>`
@@ -491,12 +614,12 @@ export const eyeLayers: LayerDef[] = [
     id: 'eyes',
     z: 55,
     bounds: () => EYES_AREA,
-    build: (ctx) => eye(ctx, ctx.geo.eyes.left) + eye(ctx, ctx.geo.eyes.right),
+    build: (ctx) => eye(ctx, ctx.geo.eyes.left, 'tired') + eye(ctx, ctx.geo.eyes.right, 'tired'),
   },
   {
     id: 'eyesHappy',
     z: 56,
     bounds: () => EYES_AREA,
-    build: (ctx) => eye(ctx, ctx.geo.eyes.left) + eye(ctx, ctx.geo.eyes.right),
+    build: (ctx) => eye(ctx, ctx.geo.eyes.left, 'happy') + eye(ctx, ctx.geo.eyes.right, 'happy'),
   },
 ];

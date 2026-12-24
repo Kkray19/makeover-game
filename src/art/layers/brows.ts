@@ -4,10 +4,10 @@
  *
  * @author Krish Kowli
  */
-import { darken, luminance, mix } from '../color';
+import { darken, hexToRgb, luminance, mix } from '../color';
 import { linear, sid, url } from '../svg';
 import type { ArtContext, Brow, LayerDef, Point, Rect } from '../types';
-import { clamp01, ribbon, sampleLine, seeded, shift, smoothstep, softRibbon, strandPath, type Sample } from './eyes';
+import { clamp01, ribbon, sampleLine, seeded, shift, smoothstep, softRibbon, strandPath, vivid, type Sample } from './eyes';
 
 const BROWS_AREA: Rect = { x: 230, y: 380, w: 440, h: 130 };
 
@@ -28,8 +28,14 @@ function readable(tone: string, ctx: ArtContext, contrast: number): string {
 
 /** Brow colours from the hair, eased towards the skin's own shadow so fair skin never gets harsh black. */
 function browTones(ctx: ArtContext): BrowTones {
-  const { hair, skin } = ctx;
-  const ease = 0.06 + 0.26 * luminance(skin.base) * (1 - smoothstep(0.02, 0.22, luminance(hair.line)));
+  const { skin } = ctx;
+  // Cool black hair still grows dark brown brows: without the warmth they turn grey on light skin.
+  const [r, , blue] = hexToRgb(ctx.hair.base);
+  const cool = smoothstep(-6, 5, blue - r) * smoothstep(0.1, 0.5, luminance(skin.base));
+  const cocoa = vivid(darken(mix(skin.deep, skin.lipDeep, 0.45), 0.7), 0.25);
+  const brown = (c: string, k: number): string => mix(c, cocoa, k * cool);
+  const hair = { base: brown(ctx.hair.base, 0.85), light: brown(ctx.hair.light, 0.8), line: brown(ctx.hair.line, 0.62) };
+  const ease = 0.06 + 0.26 * luminance(skin.base) * (1 - smoothstep(0.02, 0.22, luminance(hair.line))) * (1 - 0.7 * cool);
   return {
     base: readable(mix(mix(hair.line, hair.base, 0.35), skin.deep, ease), ctx, 2.2),
     dark: readable(mix(darken(hair.line, 0.12), skin.deep, ease * 0.75), ctx, 2.6),
@@ -43,22 +49,45 @@ const heading = (s: Sample): number => Math.atan2(s.dir.y, s.dir.x);
 // Groomed brows
 // ---------------------------------------------------------------------------------------------
 
-/**
- * The centre line, calmed: a gentler rise and fall than the raw anchors, and a front that runs
- * level before it climbs. A steep front reads as a frown.
- */
-const groomedLine = (b: Brow): Sample[] => {
-  const line = sampleLine(b.line.poly, 60, b.side);
-  const level = (b.inner.y + b.peak.y) / 2;
-  const pts = line.map((s) => ({ x: s.p.x, y: s.p.y + (level - s.p.y) * 0.24 - 4.5 * (1 - smoothstep(0, 0.34, s.t)) }));
-  return sampleLine(pts, 60, b.side);
-};
+/** How high her brow arches, read back from the anchors: 0.6 = flat, 1 = default, 1.4 = high. */
+const archOf = (b: Brow): number => 1 + (b.inner.y - b.peak.y - 32) / 22;
 
-/** Half thickness above and below the centre line: soft rounded front, full arch, needle tail. */
+/**
+ * The groomed centre line. A lifted, level front (a low one frowns), a rise set by her own arch, and
+ * a short tail that comes to rest near the height of the front instead of diving past it. Fine brows
+ * curve softly; fuller or higher ones get a crisper peak. The tail follows the lift of the eye.
+ */
+function groomedLine(b: Brow, tilt: number): Sample[] {
+  const lift = archOf(b);
+  const full = b.thickness / 18;
+  const rise = 5 + 18 * Math.max(0, lift - 0.6);
+  const crisp = clamp01(0.7 * smoothstep(0.88, 1.12, full) * smoothstep(0.75, 1.05, lift) + 0.5 * smoothstep(1.2, 1.45, lift));
+  const reach = (b.tail.x - b.inner.x) * (0.86 + 0.02 * tilt);
+  const front = b.inner.y - 8.5 - 0.32 * rise;
+  const peakAt = 0.6 + 0.05 * crisp;
+  const pts = Array.from({ length: 41 }, (_, i): Point => {
+    const u = i / 40;
+    let y: number;
+    if (u < peakAt) {
+      const v = u / peakAt;
+      const soft = Math.sin((Math.PI / 2) * v) ** 1.25;
+      const sharp = 0.75 * v ** 1.2 + 0.25 * soft;
+      y = -rise * (soft + (sharp - soft) * crisp);
+    } else {
+      const w = (u - peakAt) / (1 - peakAt);
+      y = -rise + (rise * 0.95 + 3 - 0.5 * tilt) * w ** (1.9 - 0.45 * crisp);
+    }
+    return { x: b.inner.x + reach * u, y: front + y };
+  });
+  return sampleLine(pts, 60, b.side);
+}
+
+/** Half thickness above and below the centre line: soft rounded front, full arch, a full tail that closes late. */
 function browShape(b: Brow): { above: (t: number) => number; below: (t: number) => number } {
-  const h = b.thickness * 0.5;
-  const taper = (t: number): number => 1 - 0.95 * smoothstep(0.44, 1.02, t);
-  const front = (t: number): number => 0.4 + 0.6 * Math.sqrt(clamp01(t / 0.13)) * (1 - 0.1 * (1 - smoothstep(0.1, 0.3, t)));
+  // The spread between fine and full brows is widened, so it still shows at phone size.
+  const h = 9.2 * (b.thickness / 18) ** 1.3;
+  const taper = (t: number): number => (1 - 0.52 * smoothstep(0.5, 0.96, t)) * Math.sqrt(clamp01((1.004 - t) / 0.13));
+  const front = (t: number): number => 0.46 + 0.54 * Math.sqrt(clamp01(t / 0.13)) * (1 - 0.1 * (1 - smoothstep(0.1, 0.3, t)));
   return {
     above: (t) => h * front(t) * taper(t) * (0.92 + 0.14 * smoothstep(0.3, 0.55, t)),
     below: (t) => h * front(t) * taper(t) * (1.02 - 0.1 * smoothstep(0.4, 0.65, t)),
@@ -67,10 +96,10 @@ function browShape(b: Brow): { above: (t: number) => number; below: (t: number) 
 
 type HairPaths = Record<'base' | 'dark' | 'light', string>;
 
-function cleanBrow(ctx: ArtContext, b: Brow): string {
+function cleanBrow(ctx: ArtContext, b: Brow, tilt: number): string {
   const id = (name: string): string => sid(ctx, 'browsClean', `${name}-${b.side}`);
   const tones = browTones(ctx);
-  const line = groomedLine(b);
+  const line = groomedLine(b, tilt);
   const { above, below } = browShape(b);
   const s = b.side === 'right' ? 1 : -1;
   const rnd = seeded(77);
@@ -116,7 +145,7 @@ function cleanBrow(ctx: ArtContext, b: Brow): string {
       ],
       b.inner.x - s,
       0,
-      b.tail.x,
+      b.inner.x + (b.tail.x - b.inner.x) * 0.92,
       0,
       true,
     );
@@ -203,6 +232,6 @@ export const browLayers: LayerDef[] = [
     id: 'browsClean',
     z: 63,
     bounds: () => BROWS_AREA,
-    build: (ctx) => cleanBrow(ctx, ctx.geo.brows.left) + cleanBrow(ctx, ctx.geo.brows.right),
+    build: (ctx) => cleanBrow(ctx, ctx.geo.brows.left, ctx.geo.eyes.left.tilt) + cleanBrow(ctx, ctx.geo.brows.right, ctx.geo.eyes.right.tilt),
   },
 ];

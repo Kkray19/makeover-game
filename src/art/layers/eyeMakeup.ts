@@ -1,6 +1,6 @@
 /**
  * Eye makeup for the finished look: airbrushed eyeshadow with a shimmer, a winged liner and long
- * curled lashes. Everything follows the geometry's lash line and crease, so it fits every eye.
+ * curled lashes. Everything is drawn from the smiling lids (`lidsOf(eye, 'happy')`), so it fits every eye.
  *
  * @author Krish Kowli
  */
@@ -56,7 +56,7 @@ function shadow(ctx: ArtContext, e: Eye): Paint {
   const crease = vivid(mix(darken(makeup.shadow, 0.12), makeup.liner, 0.34), 0.3);
   const shimmer = lighten(mix(makeup.shadow, skin.highlight, 0.78 - 0.16 * fair), 0.24 + 0.16 * fair);
 
-  const lids = lidsOf(e);
+  const lids = lidsOf(e, 'happy');
   const { smooth } = lids;
   const lash = sampleLine(lids.upper, 14, e.side);
   const creaseLine = sampleLine(lids.fold, 14, e.side);
@@ -116,31 +116,31 @@ const inkTone = (ctx: ArtContext): string => darken(ctx.makeup.liner, 0.34);
 
 function liner(ctx: ArtContext, e: Eye): string {
   const ink = inkTone(ctx);
-  const wing = lidLine(e, { inner: 0.8, outer: 5.2, wing: 24, lift: 34 - 11 * lidsOf(e).smooth, join: 0.8, dip: 3.8 });
-  const lower = sampleLine(lowerLid(e), 18, e.side);
-  const smudge = ribbon(lower, () => 0.4, (t) => 0.1 + 1.7 * smoothstep(0.4, 0.85, t) * (1 - 0.7 * smoothstep(0.92, 1, t)));
+  const wing = lidLine(e, { inner: 0.8, outer: 4.1, wing: 21 + e.tilt, lift: 37 - 8 * lidsOf(e, 'happy').smooth, join: 0.8, dip: 2.7 }, 'happy');
+  const lower = sampleLine(lowerLid(e, 'happy'), 18, e.side);
+  const smudge = ribbon(lower, () => 0.4, (t) => 0.1 + 1.4 * smoothstep(0.55, 0.9, t) * (1 - 0.7 * smoothstep(0.92, 1, t)));
   return `<path d="${smudge}" fill="${ink}" fill-opacity="0.7"/><path d="${wing}" fill="${ink}"/>`;
 }
 
 function lashes(ctx: ArtContext, e: Eye): string {
   const s = e.side === 'right' ? 1 : -1;
   const rnd = seeded(41);
-  const lids = lidsOf(e);
+  const lids = lidsOf(e, 'happy');
   const { smooth } = lids;
   const line = sampleLine(lids.upper, 100, e.side);
   const lowLine = sampleLine(lids.lower, 100, e.side);
   // A fan: short and fine at the inner corner, long and swept towards the outer corner.
-  const fan = (t: number, size: number, width: number): string => {
+  const fan = (t: number, size: number, width: number, lean = 0): string => {
     const root = shift(line[Math.round(t * 100)] as Sample, 0.8 + 1.6 * t);
-    const len = (11 + (19 - 2 * smooth) * smoothstep(0.2, 0.86, t)) * size;
-    return hairPath(root, outward(e, lashLean(t, smooth) + rnd(-2, 2)), len, width * (0.5 + 0.62 * t), lashCurl(e, smooth) * 1.12);
+    const len = (9 + (22 - 2 * smooth) * smoothstep(0.15, 0.82, t)) * size;
+    return hairPath(root, outward(e, lashLean(t, smooth) + 7 * smoothstep(0.5, 0.9, t) + lean + rnd(-1.5, 1.5)), len, width * (0.55 + 0.7 * t), lashCurl(e, smooth) * 1.35);
   };
-  const count = 9;
+  // Each lash is a little wisp: one long hair with a shorter one leaning into it on either side.
+  const count = 8;
   let upper = '';
   for (let i = 0; i < count; i++) {
-    const t = 0.2 + (0.7 * i) / (count - 1);
-    upper += fan(t, i % 2 ? 0.94 : 1.03, 3.1);
-    if (i > 0) upper += fan(t - 0.034, 0.7, 2.3);
+    const t = 0.18 + (0.68 * i) / (count - 1);
+    upper += fan(t, 1, 3.3) + fan(t - 0.024, 0.72, 2.6, -5) + fan(t + 0.026, 0.62, 2.4, 6);
   }
   const lowerSet = Array.from({ length: 6 }, (_, i) => {
     const t = 0.52 + 0.076 * i;

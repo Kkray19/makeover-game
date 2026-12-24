@@ -119,13 +119,15 @@ function renderSheet(cells: { inner: string }[], cols: number, cellW: number, fi
   const outW = cw * cols;
   const outH = ch * rows;
   const buf = new Uint8Array(outW * outH * 4);
+  // Read once: resvg's `pixels` getter copies the whole image on every access.
+  const pixels = img.pixels;
   cells.forEach((_, i) => {
     const sx = Math.round((i % cols) * cellFullW + crop.x * k);
     const sy = Math.round(Math.floor(i / cols) * cellFullH + crop.y * k);
     for (let y = 0; y < ch; y++) {
       const srcRow = Math.min(img.height - 1, sy + y);
       const src = (srcRow * img.width + Math.min(img.width - cw, sx)) * 4;
-      buf.set(img.pixels.subarray(src, src + cw * 4), (y + Math.floor(i / cols) * ch) * outW * 4 + (i % cols) * cw * 4);
+      buf.set(pixels.subarray(src, src + cw * 4), (y + Math.floor(i / cols) * ch) * outW * 4 + (i % cols) * cw * 4);
     }
   });
   const png = encodePng(buf, outW, outH);

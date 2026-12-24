@@ -14,8 +14,8 @@ Read `docs/BRIEF.md` first. Update this file before every push.
 - **Milestone 1: Art test** on branch `milestone-1-art-test` (draft PR into `main`, not merged).
   - Round 1 art is in and committed; blind critics scored it 5 to 7 out of 10, none shippable (`docs/ART_CRITIQUE_ROUND1.md`).
   - Shared fixes already in: smile in the lip outline, calmer iris, eye-spacing and brow-arch features, more varied faces, smooth jaw and ear, crop-safe preview.
-  - **Art round 2 has not run.** It was started three times and killed by two Mac crashes before any file changed. See `docs/HANDOFF.md` for exactly what to restart and how.
-  - The work moved to another computer because the Mac ran out of memory.
+  - **Art round 2 is running** (started December 23, 2026, on a Windows PC): six artists, one owner per file, then three blind critics. Each artist's files are checked and pushed as that artist finishes. If this line is still here and nothing is running, restart from `docs/HANDOFF.md`; skip the artists whose commits are already on the branch.
+  - Fixed `npm run art:render --crop`: it copied the whole image once per output row and could take up to 30 GB of memory per run, which is the likely cause of the two Mac crashes. Same output, 2 s instead of 14 s.
 
 ## Next
 - Follow `docs/HANDOFF.md`: run art round 2, re-test both tools, final screenshots, art verdict. Then show Krish milestone 1, give the verdict, and wait for the go-ahead before milestone 2 (one tiny full loop).

@@ -1,13 +1,15 @@
 /**
- * Straight hair: the styled look (long, sleek, deep side part, inward-curved ends) and the wild
- * look (the same hair on a very bad day: frizz, cowlicks, one big tangle, one sad hair tie).
+ * Straight hair: the styled look (long, sleek, side part, tucked behind one ear, soft trimmed hem)
+ * and the wild look (the same hair, part and length on a very bad day: frizz, cowlicks, one big
+ * tangle, one sad hair tie).
  *
  * Everything is combed from "flows": a few hand-placed guide strands per section, interpolated so
- * locks, strand lines and shine all follow the same hair direction.
+ * bodies, strand lines and shine all follow the same hair direction. Bodies stay plain; the detail
+ * is hundreds of fine strands in several values, batched into one path per value.
  *
  * @author Krish Kowli
  */
-import { mix } from '../../color';
+import { luminance, mix } from '../../color';
 import { linear, n, sid, url } from '../../svg';
 import type { ArtContext, HairModule, LayerId, Rect } from '../../types';
 
@@ -90,7 +92,19 @@ class Pen {
 const outline = (left: readonly Pt[], right: readonly Pt[], grain = 10): string =>
   new Pen(grain).move(left[0] ?? [0, 0]).through(left).through([...right].reverse()).close().d;
 
-const strandPath = (pts: readonly Pt[]): string => new Pen().move(pts[0] ?? [0, 0]).through(pts).d;
+const strandPath = (pts: readonly Pt[], grain = 1): string => new Pen(grain).move(pts[0] ?? [0, 0]).through(pts).d;
+
+/** A strand that tapers to a point at both ends: two curves, no stroke. */
+function sliver(pts: readonly Pt[], w: number, grain = 2): string {
+  const edge = (h: number): Pt[] =>
+    pts.map(([x, y], i): Pt => {
+      if (i === 0 || i === pts.length - 1) return [x, y];
+      const [a, b] = [at(pts, i - 1), at(pts, i + 1)];
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+      return [x + ((b[1] - a[1]) / len) * h, y - ((b[0] - a[0]) / len) * h];
+    });
+  return outline(edge(w / 2), edge(-w / 2), grain);
+}
 
 /* ---------- Locks ---------- */
 
@@ -104,8 +118,6 @@ const lens: Profile = (s) => Math.pow(Math.max(0, Math.sin(Math.PI * s)), 0.8);
 /** Thin at the root, widest past the middle, pointed at the tip. */
 const leaf: Profile = (s) => Math.pow(s, 0.45) * Math.pow(Math.max(0, 1 - Math.pow(s, 4)), 0.8);
 
-/** Full width almost to the end, then a short smooth point: freshly trimmed hair. */
-const trimmed = tapered(20, 0.85);
 /** Eases out of the hair around it, full through the middle, long sharp tip. */
 const blade: Profile = (s) => Math.min(1, Math.pow(s * 3.2, 0.7)) * Math.pow(Math.max(0, 1 - Math.pow(s, 2.6)), 0.9);
 
@@ -130,26 +142,22 @@ interface FlowLock {
   steps?: number;
   /** How far to stay inside the section's edges, so shading never leaks past the silhouette. */
   inset?: number;
-  /** Swing (in u) of the last stretch, so a blunt end is cut on a slant instead of straight across. */
-  lean?: number;
-  /** Above 1, samples bunch up towards the tip, for crisp rounded ends. */
-  ease?: number;
 }
 
 /** A lock of hair that follows a flow. */
-function flowLock(flow: Flow, { u, uTip = u, w, t0 = 0, t1 = 1, profile = tapered(), steps = 9, ease = 1, inset = 0.02, lean = 0 }: FlowLock): string {
+function flowLock(flow: Flow, { u, uTip = u, w, t0 = 0, t1 = 1, profile = tapered(), steps = 9, inset = 0.02 }: FlowLock): string {
   const keep = (v: number): number => Math.max(inset, Math.min(1 - inset, v));
   const left: Pt[] = [];
   const right: Pt[] = [];
   for (let i = 0; i <= steps; i++) {
-    const s = 1 - (1 - i / steps) ** ease;
+    const s = i / steps;
     const t = t0 + (t1 - t0) * s;
-    const mid = u + (uTip - u) * s + lean * s ** 9;
+    const mid = u + (uTip - u) * s;
     const h = w * profile(s);
     left.push(flow(keep(mid - h), t));
     right.push(flow(keep(mid + h), t));
   }
-  return outline(left, right);
+  return outline(left, right, 2);
 }
 
 /* ---------- Markup ---------- */
@@ -157,7 +165,7 @@ function flowLock(flow: Flow, { u, uTip = u, w, t0 = 0, t1 = 1, profile = tapere
 const fill = (d: string, color: string, opacity = 1): string =>
   `<path d="${d}" fill="${color}"${opacity < 1 ? ` fill-opacity="${n(opacity)}"` : ''}/>`;
 const stroke = (d: string, color: string, width: number, opacity = 1): string =>
-  `<path d="${d}" fill="none" stroke="${color}" stroke-width="${n(width)}" stroke-linecap="round" stroke-linejoin="round"${opacity < 1 ? ` stroke-opacity="${n(opacity)}"` : ''}/>`;
+  `<path d="${d}" fill="none" stroke="${color}" stroke-width="${n(width)}"${opacity < 1 ? ` stroke-opacity="${n(opacity)}"` : ''}/>`;
 
 type Rnd = (lo?: number, hi?: number) => number;
 
@@ -195,6 +203,14 @@ const place = (ctx: ArtContext, raw: Raw): Pt[] => {
   const p = placer(ctx);
   return raw.map(([dx, y]) => clearOfBrows(ctx, p(dx, y)));
 };
+
+/** Hair falling beside the cheek starts just inside the face outline, so it covers the ear completely. */
+const hug = (ctx: ArtContext, pts: readonly Pt[]): Pt[] =>
+  pts.map(([x, y]) => {
+    if (y < 484 || y > 650) return [x, y];
+    const reach = Math.min(Math.abs(x - ctx.geo.cx), ctx.geo.faceHalfWidthAt(y) + (y < 612 ? -8 : 5));
+    return [ctx.geo.cx + Math.sign(x - ctx.geo.cx) * reach, y];
+  });
 
 interface Ramps {
   defs: string;
@@ -243,174 +259,290 @@ function ramps(ctx: ArtContext, layer: LayerId): Ramps {
   return { defs, mid: url(id('mid')), light: url(id('light')), dark: url(id('dark')) };
 }
 
+/** Strand colours from the gap between strands up to the lit rim. */
+interface Tones {
+  gap: string;
+  low: string;
+  high: string;
+  rim: string;
+}
+
+/** The darker the hair, the more its lit strands borrow from the sheen: otherwise they vanish. */
+function tones({ hair }: ArtContext, behind = false): Tones {
+  const { base, shade, light, shine, line } = hair;
+  const dark = 1 - Math.min(1, luminance(base) / 0.2);
+  const rim = mix(light, shine, 0.25 + 0.4 * dark);
+  if (behind) return { gap: line, low: mix(shade, line, 0.5), high: mix(shade, base, 0.75), rim: mix(base, rim, 0.45) };
+  return { gap: mix(shade, line, 0.7), low: shade, high: light, rim };
+}
+
+interface Combing {
+  count: number;
+  /** Where strands start and stop along the flow. */
+  from?: readonly [number, number];
+  to?: readonly [number, number];
+  /** Part of the section they cover. */
+  across?: readonly [number, number];
+  drift?: number;
+  steps?: number;
+  /** Set to get tapered strands to fill, this wide; otherwise the path is for stroking. */
+  taper?: number;
+  /** Scales `to`, so strands can follow an uneven hem. */
+  hem?: (u: number) => number;
+}
+
+/** Many fine strands along a flow, as one path. */
+function strands(flow: Flow, rnd: Rnd, { count, from = [0, 0], to = [0.7, 0.96], across = [0.02, 0.98], drift = 0.02, steps = 6, taper, hem = () => 1 }: Combing): string {
+  const [lo, hi] = across;
+  const keep = (v: number): number => Math.max(lo, Math.min(hi, v));
+  return Array.from({ length: count }, (_, i) => {
+    const u = lo + ((i + rnd()) / count) * (hi - lo);
+    const [du, t0, t1] = [rnd(-drift, drift), rnd(...from), rnd(...to) * hem(u)];
+    const pts = Array.from({ length: steps + 1 }, (_, k) => flow(keep(u + (du * k) / steps), t0 + ((t1 - t0) * k) / steps));
+    return taper ? sliver(pts, taper * rnd(0.7, 1.4)) : strandPath(pts);
+  }).join('');
+}
+
+/** A whole section as one shape from the part (t = 0) down to its hem, `hem(u)` along the flow. */
+function curtain(flow: Flow, hem: (u: number) => number, steps = 13): string {
+  const side = (u: number): Pt[] => Array.from({ length: steps }, (_, i) => flow(u, (i / steps) * hem(u)));
+  const ends = Array.from({ length: 15 }, (_, i) => flow(i / 14, hem(i / 14)));
+  const pts = [...side(0), ...ends, ...side(1).reverse()];
+  return new Pen(4).move(pts[0] ?? [0, 0]).through(pts).close().d;
+}
+
 /* ---------- Styled ---------- */
 
 /** Guide strands for the heavy side (viewer's left), face edge first, silhouette last. */
 const HEAVY: readonly Raw[] = [
-  [[82, 314], [0, 326], [-90, 356], [-176, 395], [-222, 466], [-229, 570], [-222, 676], [-200, 784], [-186, 900], [-176, 986], [-148, 1040], [-102, 1066]],
-  [[68, 232], [-24, 212], [-122, 250], [-202, 328], [-244, 430], [-257, 550], [-250, 670], [-234, 786], [-240, 904], [-238, 1004], [-202, 1070], [-140, 1106]],
-  [[56, 136], [-50, 114], [-158, 150], [-236, 246], [-270, 378], [-286, 520], [-278, 656], [-268, 788], [-296, 912], [-302, 1022], [-258, 1100], [-178, 1144]],
+  [[66, 304], [0, 318], [-84, 346], [-156, 392], [-203, 458], [-214, 545], [-204, 640], [-188, 740], [-182, 840], [-184, 930], [-178, 1004], [-160, 1064]],
+  [[60, 226], [-26, 222], [-118, 254], [-196, 326], [-238, 420], [-252, 530], [-246, 640], [-234, 752], [-240, 866], [-244, 966], [-232, 1040], [-204, 1092]],
+  [[52, 150], [-40, 132], [-140, 158], [-222, 236], [-268, 348], [-288, 480], [-284, 612], [-276, 742], [-292, 866], [-302, 974], [-292, 1050], [-262, 1102]],
 ];
-/** Guide strands for the light side (viewer's right): less volume, a touch shorter. */
+/** Guide strands for the light side: swept off the temple, behind the ear and down. */
 const LIGHT: readonly Raw[] = [
-  [[82, 314], [120, 326], [168, 356], [204, 406], [221, 474], [228, 572], [221, 676], [202, 780], [190, 886], [180, 964], [156, 1014], [114, 1040]],
-  [[68, 232], [122, 222], [184, 264], [226, 340], [245, 434], [254, 552], [247, 670], [234, 782], [238, 892], [234, 984], [202, 1046], [146, 1080]],
-  [[56, 136], [120, 130], [190, 170], [240, 260], [265, 384], [276, 522], [269, 656], [262, 782], [283, 900], [288, 1002], [250, 1074], [180, 1116]],
+  [[66, 304], [104, 320], [154, 354], [196, 408], [224, 466], [246, 530], [238, 610], [208, 700], [194, 800], [190, 895], [182, 970], [164, 1032]],
+  [[60, 226], [122, 236], [184, 278], [232, 352], [258, 434], [276, 530], [268, 630], [246, 730], [242, 830], [246, 930], [236, 1005], [208, 1060]],
+  [[52, 150], [118, 144], [196, 182], [252, 266], [284, 376], [302, 500], [300, 620], [286, 735], [290, 845], [298, 945], [288, 1020], [258, 1072]],
 ];
-/** Face-framing pieces that leave the hairline and curve round the cheek and jaw. */
-const FRAME_HEAVY: readonly Raw[] = [
-  [[40, 324], [-60, 350], [-142, 384], [-196, 440], [-212, 520], [-202, 606], [-178, 680], [-142, 738], [-96, 776]],
-  [[50, 300], [-66, 322], [-160, 366], [-220, 440], [-242, 530], [-238, 622], [-214, 704], [-168, 768], [-96, 776]],
+/** The shorter front layer on the heavy side, grazing the cheekbone and curving in at the jaw. */
+const FRAME: readonly Raw[] = [
+  [[66, 304], [-10, 324], [-92, 354], [-160, 402], [-198, 466], [-204, 550], [-190, 630], [-180, 706], [-172, 784]],
+  [[60, 262], [-20, 288], [-110, 326], [-186, 384], [-230, 462], [-242, 556], [-230, 650], [-210, 720], [-172, 784]],
 ];
-const FRAME_LIGHT: readonly Raw[] = [
-  [[96, 322], [140, 342], [180, 376], [206, 430], [216, 500], [208, 580], [188, 646], [160, 698], [126, 730]],
-  [[92, 300], [146, 316], [198, 356], [228, 430], [242, 516], [238, 600], [218, 672], [182, 722], [126, 730]],
-];
+/** The part, front to crown. Both looks share it. */
+const PART: Raw = [[66.5, 307], [63, 268], [59, 214], [52, 156]];
 
-interface LockCut {
-  /** Section edges, 0..1. */
-  a: number;
-  b: number;
-  /** How far down the flow the tip reaches. */
-  end: number;
-  tip: Profile;
-  steps: number;
-  /** Number of hairline strands drawn inside. */
-  fine: number;
-  lean?: number;
+interface Sheen {
+  /** Fades out both ways from a ring that follows the curve of the head. */
+  rings: readonly string[];
+  /** Horizontal gloss where the lengths roll over the shoulder. */
+  gloss: string;
+  defs: string;
 }
 
-/** One readable lock: a body, a shadowed far edge, a lit face and a few fine strands. */
-function lock(ctx: ArtContext, g: Ramps, flow: Flow, cut: LockCut, rnd: Rnd): string {
-  const { a, b, end, tip, steps, lean } = cut;
-  const mid = (a + b) / 2;
-  const half = (b - a) / 2;
-  const lo = Math.max(0, mid - half * 1.35);
-  const hi = Math.min(1, mid + half * 1.35);
-  const drift = rnd(-0.03, 0.03);
-  const part = (u: number, w: number, from: number, to: number): string =>
-    flowLock(flow, { u, uTip: Math.min(1 - w, Math.max(w, u + drift)), w, t0: end * from, t1: end * to, profile: lens, steps });
-  const strands = Array.from({ length: cut.fine }, () => part(rnd(a, b), 0.006, rnd(0.02, 0.35), rnd(0.75, 0.97))).join('');
-  return (
-    fill(flowLock(flow, { u: (lo + hi) / 2, w: (hi - lo) / 2, t1: end, profile: tip, steps: steps + 5, ease: 1.3, inset: 0, lean }), g.mid) +
-    fill(part(b - half * 0.2, half * 0.36, rnd(0.08, 0.3), rnd(0.84, 0.97)), g.dark, 0.7) +
-    fill(part(a + half * 0.62, half * 0.52, rnd(0.02, 0.12), rnd(0.8, 0.97)), g.light, 0.9) +
-    (cut.fine ? fill(part(a + half * 1.35, half * 0.1, 0.1, 0.94), g.light, 0.8) + fill(strands, ctx.hair.line, 0.35) : '')
-  );
+/** Shine gradients. Strands painted with them light up only where they cross the band. */
+function sheen(ctx: ArtContext, layer: LayerId): Sheen {
+  const { geo, hair } = ctx;
+  const k = geo.faceHalfWidthAt(452) / 228;
+  const color = mix(hair.shine, hair.light, 0.12);
+  const falloff = [[-1, 0], [-0.5, 0.42], [0, 1], [0.45, 0.42], [1, 0]] as const;
+  const ids = [0.965, 1, 1.03].map((_, i) => sid(ctx, layer, `ring${i}`));
+  const ring = (id: string, scale: number): string => {
+    const stops = falloff.map(([o, a]) => `<stop offset="${((1 + o * 0.12) / 1.2).toFixed(3)}" stop-color="${color}" stop-opacity="${a}"/>`).join('');
+    return `<radialGradient id="${id}" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1.2" gradientTransform="translate(${geo.cx} 604) scale(${n(328 * k * scale)} ${n(386 * scale)})">${stops}</radialGradient>`;
+  };
+  const gloss = sid(ctx, layer, 'gloss');
+  return {
+    rings: ids.map(url),
+    gloss: url(gloss),
+    defs:
+      ids.map((id, i) => ring(id, [0.965, 1, 1.03][i] ?? 1)).join('') +
+      linear(gloss, [{ o: 0, c: color, a: 0 }, { o: 0.3, c: color, a: 0.4 }, { o: 0.5, c: color }, { o: 0.72, c: color, a: 0.4 }, { o: 1, c: color, a: 0 }], 0, 610, 0, 880, true),
+  };
 }
 
-/** A glossy band across the section: a soft halo of long darts with crisp cores inside. */
-function shineBand(ctx: ArtContext, flow: Flow, at: (u: number) => number, length: number, count: number, power: number, rnd: Rnd): string {
-  const halo: string[] = [];
-  const core: string[] = [];
-  for (let i = 0; i < count; i++) {
-    const u = (i + 0.5) / count + rnd(-0.012, 0.012);
-    const c = at(u);
-    const dart = (w: number, h: number, off: number): string =>
-      flowLock(flow, { u: u + rnd(-0.01, 0.01), w, t0: c + off - h, t1: c + off + h, profile: lens, steps: 5 });
-    halo.push(dart((0.62 / count) * rnd(0.9, 1.3), length * rnd(0.8, 1.1), 0));
-    if (i % 3 !== 2) core.push(dart((0.36 / count) * rnd(0.7, 1.2), length * rnd(0.4, 0.62), rnd(-0.01, 0.01)));
-  }
-  const { light, shine } = ctx.hair;
-  return halo.map((d) => fill(d, mix(light, shine, 0.35), 0.5 * power)).join('') + fill(core.join(''), shine, 0.8 * power);
-}
-
-function styledSection(ctx: ArtContext, g: Ramps, guides: readonly Raw[], cuts: readonly number[], seed: number): string {
+function styledSection(ctx: ArtContext, g: Ramps, glow: Sheen, flow: Flow, seed: number, power: number): string {
   const rnd = seeded(seed);
-  const flow = comb(guides.map((raw) => place(ctx, raw)));
-  // The ends rest on the robe, so each tip drops a little shadow on it.
-  const rest: string[] = [];
+  const tone = tones(ctx);
+  // Trimmed, not ruled: an almost even line with rounded corners.
+  const hem = (u: number): number => 0.98 - 0.02 * Math.abs(2 * u - 1) ** 6 + 0.004 * Math.sin(u * 7 + seed);
+  const panels = (count: number, w: number): string =>
+    Array.from({ length: count }, (_, i) => {
+      const u = 0.06 + ((i + rnd(0.15, 0.85)) / count) * 0.88;
+      return flowLock(flow, { u, uTip: u + rnd(-0.05, 0.05), w: w * rnd(0.6, 1.4), t0: rnd(0, 0.12), t1: rnd(0.86, 0.96), profile: lens, steps: 7 });
+    }).join('');
+  // Nested slivers along an edge: a smooth turn away from the light.
+  const turn = (u: number, widths: readonly number[], t0: number, t1: number): string =>
+    widths.map((w) => fill(flowLock(flow, { u: u ? 1 - w / 2 : w / 2, w: w / 2, t0, t1, profile: (s) => Math.sin(Math.PI * s) ** 0.45, steps: 9, inset: 0 }), ctx.hair.shade, 0.2)).join('');
+  // Hair-fine tips of slightly different lengths feather the hem.
+  const tips = (count: number, w: number, over: number): string =>
+    strands(flow, rnd, { count, from: [0.7, 0.8], to: [0.995, 1 + over], across: [0.06, 0.98], steps: 3, taper: w, hem });
   const lowered: Flow = (u, t) => {
     const [x, y] = flow(u, t);
     return [x, y + 9];
   };
-  const out: string[] = [
-    fill(flowLock(flow, { u: 0.5, w: 0.5, t1: 0.94, profile: tapered(16, 0.6), steps: 15, ease: 1.3, inset: 0, lean: -0.2 }), g.dark),
-  ];
-  // Outer locks first so the face-side locks overlap them.
-  for (let i = cuts.length - 2; i >= 0; i--) {
-    const [a, b] = [cuts[i] ?? 0, cuts[i + 1] ?? 1];
-    const end = i % 2 ? rnd(0.965, 0.98) : rnd(0.99, 1.01);
-    const lean = (a - b) * 0.4;
-    out.push(lock(ctx, g, flow, { a, b, end, tip: trimmed, steps: 8, fine: 2, lean }, rnd));
-    rest.push(flowLock(lowered, { u: (a + b) / 2, w: (b - a) * 0.62, t0: end * 0.86, t1: end, profile: (s) => trimmed(0.86 + 0.14 * s), steps: 5, lean }));
-  }
-  // Both edges turn away from the light, which rounds the whole curtain.
-  const turn = (u: number, w: number): string => flowLock(flow, { u, w, t0: 0.2, t1: 0.9, profile: lens, steps: 12, inset: 0.03 });
-  for (const [u, w] of [[0.9, 0.12], [0.95, 0.07], [0.06, 0.08]] as const) out.push(fill(turn(u, w), ctx.hair.shade, 0.24));
-  // Root shadow along the part, then shine on the crown and down the lengths.
-  const roots = Array.from({ length: 18 }, (_, i) =>
-    flowLock(flow, { u: (i + rnd(0.2, 0.8)) / 18, w: rnd(0.018, 0.045), t0: 0, t1: rnd(0.05, 0.17), profile: tapered(1.1, 1.1), steps: 4 }),
-  );
-  out.push(roots.map((d) => fill(d, ctx.hair.shade, 0.26)).join(''));
-  out.push(shineBand(ctx, flow, (u) => 0.17 + 0.03 * Math.sin(u * Math.PI), 0.07, 15, 1, rnd));
-  out.push(shineBand(ctx, flow, (u) => 0.55 + 0.05 * u, 0.09, 12, 0.9, rnd));
-  return fill(rest.join(''), mix(ctx.robe.shade, ctx.skin.deep, 0.55), 0.45) + out.join('');
-}
-
-function framingPiece(ctx: ArtContext, g: Ramps, guides: readonly Raw[], seed: number): string {
-  const rnd = seeded(seed);
-  const flow = comb(guides.map((raw) => place(ctx, raw)));
+  const rest = flowLock(lowered, { u: 0.5, w: 0.49, t0: 0.7, t1: 0.985, profile: tapered(9, 0.6), steps: 7, inset: 0 });
+  // Feathered shadow where the hair leaves the part.
+  const roots = (count: number, w: number, reach: number): string =>
+    Array.from({ length: count }, (_, i) => flowLock(flow, { u: (i + rnd(0.2, 0.8)) / count, w: w * rnd(0.6, 1.4), t1: reach * rnd(0.45, 1.2), profile: tapered(1.1, 1.1), steps: 2 })).join('');
+  const caught = ([[13, 5], [15, 3], [16, 1.7]] as const).map(([count, w], i) => stroke(strands(flow, rnd, { count, to: [0.5, 0.54], steps: 5 }), glow.rings[i] ?? '', w, 0.8 * power)).join('');
+  const halo = flowLock(flow, { u: 0.5, w: 0.5, t1: 0.53, profile: () => 1, steps: 7, inset: 0 });
+  const roll = flowLock(flow, { u: 0.46, w: 0.38, t0: 0.5, t1: 0.86, profile: () => 1, steps: 5, inset: 0 });
   return (
-    fill(flowLock(flow, { u: 0.72, uTip: 0.6, w: 0.28, t0: 0.02, t1: 0.95, profile: leaf }), g.dark) +
-    fill(flowLock(flow, { u: 0.7, uTip: 0.62, w: 0.2, t0: 0.02, t1: 0.93, profile: leaf }), g.mid) +
-    fill(flowLock(flow, { u: 0.4, uTip: 0.5, w: 0.4, t0: 0.02, profile: leaf }), g.mid) +
-    fill(flowLock(flow, { u: 0.32, uTip: 0.46, w: 0.16, t0: 0.06, t1: 0.97, profile: leaf }), g.light, 0.9) +
-    fill(flowLock(flow, { u: 0.6, uTip: 0.56, w: 0.06, t0: 0.08, t1: 0.96, profile: lens }), g.dark, 0.7) +
-    fill([0.12, 0.48, 0.8].map((u) => flowLock(flow, { u, uTip: 0.5, w: 0.025, t0: 0.1, t1: 0.92, profile: lens })).join(''), ctx.hair.line, 0.35) +
-    shineBand(ctx, (u, t) => flow(0.25 + u * 0.45, t), () => 0.55, 0.1, 3, 0.7, rnd)
+    fill(rest, mix(ctx.robe.shade, ctx.skin.deep, 0.6), 0.35) +
+    fill(tips(24, 4, 0.024), g.dark) +
+    fill(curtain(flow, hem), g.mid) +
+    fill(panels(6, 0.05), g.dark, 0.42) +
+    fill(panels(6, 0.045), g.light, 0.55) +
+    turn(1, [0.4, 0.26, 0.13], 0.1, 0.98) +
+    turn(0, [0.24, 0.13], 0.3, 0.96) +
+    fill(tips(24, 4, 0.02), g.mid) +
+    stroke(strands(flow, rnd, { count: 18, to: [0.985, 1.014], hem }), tone.low, 2, 0.5) +
+    stroke(strands(flow, rnd, { count: 20, to: [0.975, 1.008], hem }), tone.high, 1.8, 0.55) +
+    stroke(strands(flow, rnd, { count: 14, to: [0.985, 1.014], hem }), tone.gap, 1.1, 0.4) +
+    fill(strands(flow, rnd, { count: 14, from: [0.02, 0.4], to: [0.75, 1], steps: 5, taper: 2.2 }), tone.rim, 0.5) +
+    // The shine: a smooth band first, then strands that catch it a little higher or lower.
+    fill(halo, glow.rings[1] ?? '', 0.42 * power) +
+    caught +
+    fill(roots(20, 0.036, 0.15), ctx.hair.shade, 0.4) +
+    fill(roots(28, 0.026, 0.07), ctx.hair.shade, 0.5) +
+    fill(roll, glow.gloss, 0.16 * power) +
+    stroke(strands(flow, rnd, { count: 8, from: [0.5, 0.52], to: [0.86, 0.88], across: [0.12, 0.8], steps: 3 }), glow.gloss, 4.5, 0.5 * power) +
+    stroke(strands(flow, rnd, { count: 14, from: [0.5, 0.52], to: [0.86, 0.88], across: [0.06, 0.9], steps: 3 }), glow.gloss, 1.8, 0.8 * power)
   );
 }
 
-/** Soft shadow the hair casts on the skin, kept inside the face outline. */
+/** The part: a sliver of scalp fading into the forehead, softly shaded, a few strands lying across it. */
+function parting(ctx: ArtContext, layer: LayerId, line: readonly Pt[], w: number, show: number, rnd: Rnd): string {
+  const { skin, hair } = ctx;
+  const id = sid(ctx, layer, 'scalp');
+  const [front, top] = [line[0] ?? [0, 0], line[line.length - 1] ?? [0, 0]];
+  const tone = tones(ctx);
+  const across = (count: number, width: number): string =>
+    Array.from({ length: count }, (_, i) => {
+      const [x, y] = onCurve(line, 0.12 + ((i + rnd()) / count) * 0.8);
+      const s = i % 2 ? 1 : -1;
+      return sliver([[x - s * rnd(9, 16), y + rnd(2, 5)], [x + s * rnd(6, 12), y - rnd(0, 3)], [x + s * rnd(48, 80), y + rnd(8, 20)]], width);
+    }).join('');
+  return (
+    `<defs>${linear(
+      id,
+      [
+        { o: 0, c: mix(skin.base, hair.base, 0.12), a: 0 },
+        { o: 0.16, c: mix(skin.base, hair.base, 0.22), a: 0.7 * show },
+        { o: 0.5, c: mix(skin.shade, hair.base, 0.42), a: show },
+        { o: 1, c: mix(skin.shade, hair.shade, 0.8), a: 0.6 * show },
+      ],
+      0,
+      front[1],
+      0,
+      top[1],
+      true,
+    )}</defs>` +
+    [3.6, 2.4].map((k) => fill(ribbon(line, w * k, (s) => Math.sin(Math.PI * s) ** 0.6, 8), hair.shade, 0.26)).join('') +
+    fill(ribbon(line, w, (s) => 1 - 0.7 * s, 6), url(id)) +
+    fill(across(6, 2.4), tone.low) +
+    fill(across(5, 2), tone.high)
+  );
+}
+
+/** Fine new growth along a hairline, so hair grows out of the skin instead of ending in an edge. */
+function babyHairs(ctx: ArtContext, flow: Flow, rnd: Rnd, count: number, t0: number, t1: number): string {
+  const edge = Array.from({ length: 7 }, (_, i) => flow(0.005, t0 + ((t1 - t0) * i) / 6));
+  const hairs = Array.from({ length: count }, (_, i) => {
+    const t = t0 + ((i + rnd()) / count) * (t1 - t0);
+    return sliver([flow(-rnd(0.02, 0.055), t), flow(-0.005, t + 0.045), flow(rnd(0.03, 0.07), t + rnd(0.09, 0.13))], 1.7);
+  }).join('');
+  return [22, 15, 9].map((w) => fill(ribbon(edge, w, lens, 6), ctx.hair.shade, 0.16)).join('') + fill(hairs, ctx.hair.base, 0.75);
+}
+
+/** The front layer that frames the cheek. */
+function framing(ctx: ArtContext, g: Ramps, glow: Sheen): string {
+  const rnd = seeded(8);
+  const tone = tones(ctx);
+  const flow = comb(FRAME.map((raw) => place(ctx, raw)));
+  const piece = (u: number, uTip: number, w: number, t1: number, paint: string, a = 1): string =>
+    fill(flowLock(flow, { u, uTip, w, t0: 0.02, t1, profile: leaf, steps: 9, inset: 0 }), paint, a);
+  return (
+    piece(0.72, 0.6, 0.28, 0.93, g.dark, 0.7) +
+    piece(0.45, 0.5, 0.42, 1, g.mid) +
+    piece(0.66, 0.6, 0.16, 0.95, g.dark, 0.45) +
+    piece(0.3, 0.45, 0.14, 0.97, g.light, 0.6) +
+    fill(strands(flow, rnd, { count: 9, from: [0.04, 0.25], to: [0.9, 1.02], across: [0.1, 0.88], taper: 2.4 }), tone.low, 0.55) +
+    fill(strands(flow, rnd, { count: 9, from: [0.04, 0.3], to: [0.88, 1.04], across: [0.06, 0.8], taper: 2 }), tone.rim, 0.6) +
+    stroke(strands(flow, rnd, { count: 7, from: [0.02, 0.06], to: [0.6, 0.64], across: [0.1, 0.85], steps: 4 }), glow.rings[1] ?? '', 3, 0.7) +
+    stroke(strands(flow, rnd, { count: 6, from: [0.5, 0.54], to: [0.92, 0.96], across: [0.15, 0.7], steps: 3 }), glow.gloss, 2.4, 0.6)
+  );
+}
+
+/** Soft shadow the hair casts on the face and ears. */
 function castShadow(ctx: ArtContext, layer: LayerId, edges: readonly (readonly Pt[])[]): string {
   const clip = sid(ctx, layer, 'face');
-  const d = edges.map(strandPath).join('');
-  const rings = Array.from({ length: 12 }, (_, i) => stroke(d, ctx.skin.deep, 60 - i * 4.6, 0.027)).join('');
-  return `<defs><clipPath id="${clip}"><path d="${ctx.geo.face.d}"/></clipPath></defs><g clip-path="${url(clip)}">${rings}</g>`;
+  const { face, ears } = ctx.geo;
+  const d = edges.map((e) => strandPath(e)).join('');
+  const rings = [58, 51, 44, 38, 32, 26, 20, 14, 9].map((w) => stroke(d, ctx.skin.deep, w, 0.036)).join('');
+  return `<defs><clipPath id="${clip}"><path d="${face.d}${ears.left.d}${ears.right.d}"/></clipPath></defs><g clip-path="${url(clip)}">${rings}</g>`;
 }
 
 function styledFront(ctx: ArtContext): string {
   const layer = 'hairFrontStyled';
   const g = ramps(ctx, layer);
-  const edge = (raw: Raw | undefined): Pt[] => place(ctx, (raw ?? []).slice(0, 8));
-  const scalp = ribbon(place(ctx, [[83, 317], [68, 232], [56, 142]]), 8, tapered(1.2, 1), 5);
+  const glow = sheen(ctx, layer);
+  const tone = tones(ctx);
+  const rnd = seeded(41);
+  const { stage, ears, cx, faceHalfWidthAt } = ctx.geo;
+  const [heavyEdge = [], ...heavy] = HEAVY.map((raw) => place(ctx, raw));
+  const light = LIGHT.map((raw) => place(ctx, raw));
+  const lightEdge = light[0] ?? [];
+  const lightFlow = comb(light);
+  // The light side runs behind the ear: the ear is cut out of it, with a soft shadow round the rim.
+  const hole = sid(ctx, layer, 'ear');
+  const rim = ears.right.poly.filter((q) => q.x > cx + faceHalfWidthAt(q.y) + 3).map((q): Pt => [q.x, q.y]);
+  // One smooth lock crosses the top of the ear and slips behind it.
+  const over = place(ctx, [[150, 344], [196, 396], [231, 452], [259, 496], [281, 536], [290, 590]]);
+  const tuckFlow: Flow = (u, t) => {
+    const [x, y] = onCurve(over, t);
+    const [nx, ny] = normalAt(over, t);
+    const h = (0.5 - u) * 26 * Math.sin(Math.PI * Math.min(1, 0.12 + t * 0.88)) ** 0.7;
+    return [x - nx * h, y - ny * h];
+  };
   return (
-    `<defs>${g.defs}</defs>` +
-    castShadow(ctx, layer, [edge(HEAVY[0]).slice(0, 4), edge(FRAME_HEAVY[0]).slice(2), edge(LIGHT[0]).slice(0, 4), edge(FRAME_LIGHT[0]).slice(2)]) +
-    styledSection(ctx, g, LIGHT, [0, 0.16, 0.42, 0.55, 0.82, 1], 23) +
-    framingPiece(ctx, g, FRAME_LIGHT, 5) +
-    styledSection(ctx, g, HEAVY, [0, 0.11, 0.31, 0.44, 0.67, 0.8, 1], 11) +
-    framingPiece(ctx, g, FRAME_HEAVY, 8) +
-    fill(scalp, mix(ctx.skin.shade, ctx.hair.shade, 0.4), 0.9)
+    `<defs>${g.defs}${glow.defs}<clipPath id="${hole}"><path clip-rule="evenodd" d="M0 0H${stage.w}V${stage.h}H0Z${ears.right.d}"/></clipPath></defs>` +
+    castShadow(ctx, layer, [heavyEdge.slice(0, 5), lightEdge.slice(0, 4), over.slice(1)]) +
+    `<g clip-path="${url(hole)}">${styledSection(ctx, g, glow, lightFlow, 23, 0.85)}` +
+    `${[34, 24, 14].map((w) => fill(ribbon(rim, w, lens, 8), tone.gap, 0.28)).join('')}</g>` +
+    babyHairs(ctx, lightFlow, rnd, 20, 0.05, 0.3) +
+    fill(ribbon(over, 26, lens, 9), g.mid) +
+    fill(strands(tuckFlow, rnd, { count: 7, to: [0.9, 1], steps: 5, taper: 2.4 }), tone.low, 0.6) +
+    fill(strands(tuckFlow, rnd, { count: 8, to: [0.9, 1], steps: 5, taper: 2.2 }), tone.rim, 0.6) +
+    styledSection(ctx, g, glow, comb([hug(ctx, heavyEdge), ...heavy]), 11, 1) +
+    framing(ctx, g, glow) +
+    parting(ctx, layer, place(ctx, PART), 5.5, 1, rnd)
   );
 }
 
 function styledBack(ctx: ArtContext): string {
   const g = ramps(ctx, 'hairBackStyled');
-  const { shade, line, base } = ctx.hair;
+  const { shade, line } = ctx.hair;
   const deep = sid(ctx, 'hairBackStyled', 'deep');
   const guides: readonly Raw[] = [
-    [[-60, 200], [-190, 230], [-254, 380], [-262, 560], [-258, 740], [-264, 900], [-240, 1030]],
+    [[-60, 200], [-190, 230], [-250, 380], [-262, 560], [-250, 740], [-262, 900], [-240, 1030]],
     [[0, 200], [0, 300], [0, 420], [0, 560], [0, 740], [0, 900], [0, 1040]],
-    [[60, 200], [190, 230], [250, 380], [258, 560], [254, 740], [256, 900], [234, 1020]],
+    [[60, 190], [190, 226], [256, 380], [274, 560], [258, 740], [262, 900], [234, 1020]],
   ];
   const flow = comb(guides.map((raw) => place(ctx, raw)));
+  const tone = tones(ctx, true);
   const rnd = seeded(4);
-  const folds: string[] = [];
-  const lit: string[] = [];
   // Only the strips either side of the neck ever show, so that is where the strands go.
-  for (let i = 0; i < 22; i++) {
-    const u = i % 2 ? rnd(0.08, 0.36) : rnd(0.64, 0.92);
-    const uTip = u + (0.5 - u) * rnd(-0.1, 0.3);
-    folds.push(flowLock(flow, { u, uTip, w: rnd(0.006, 0.02), t0: rnd(0.3, 0.5), t1: rnd(0.84, 0.93), profile: lens, steps: 5 }));
-    lit.push(flowLock(flow, { u: u + rnd(0.02, 0.05), uTip: uTip + rnd(0.01, 0.05), w: rnd(0.003, 0.009), t0: rnd(0.4, 0.55), t1: rnd(0.8, 0.92), profile: lens, steps: 5 }));
-  }
+  const both = (count: number): string =>
+    ([[0.06, 0.38], [0.62, 0.94]] as const).map((across) => strands(flow, rnd, { count, from: [0.3, 0.5], to: [0.84, 0.95], across })).join('');
   return (
     `<defs>${g.defs}${linear(deep, [{ o: 0, c: shade }, { o: 0.62, c: mix(shade, line, 0.55) }, { o: 1, c: mix(shade, line, 0.2) }])}</defs>` +
-    fill(flowLock(flow, { u: 0.5, w: 0.5, profile: tapered(16, 0.6), steps: 10, ease: 1.3, inset: 0 }), url(deep)) +
-    fill(folds.join(''), line, 0.4) +
-    fill(lit.join(''), mix(shade, base, 0.6), 0.6)
+    fill(curtain(flow, (u) => 0.98 - 0.05 * Math.abs(2 * u - 1) ** 5, 10), url(deep)) +
+    stroke(both(9), tone.gap, 4, 0.35) +
+    stroke(both(12), tone.high, 2, 0.5) +
+    stroke(both(8), tone.rim, 1.2, 0.5)
   );
 }
 
@@ -423,16 +555,20 @@ function ribbon(spine: readonly Pt[], w: number, profile: Profile = tapered(2.4,
   for (let i = 0; i <= steps; i++) {
     const s = i / steps;
     const [x, y] = onCurve(spine, s);
-    const [ax, ay] = onCurve(spine, s - 0.02);
-    const [bx, by] = onCurve(spine, s + 0.02);
-    const len = Math.hypot(bx - ax, by - ay) || 1;
+    const [nx, ny] = normalAt(spine, s);
     const h = (w / 2) * profile(s);
-    const nx = ((by - ay) / len) * h;
-    const ny = (-(bx - ax) / len) * h;
-    left.push([x + nx, y + ny]);
-    right.push([x - nx, y - ny]);
+    left.push([x + nx * h, y + ny * h]);
+    right.push([x - nx * h, y - ny * h]);
   }
-  return outline(left, right, w > 24 ? 1 : w > 8 ? 2 : 10);
+  return outline(left, right, w > 8 ? 1 : 10);
+}
+
+/** Unit normal of a spine: on its left when travelling root to tip. */
+function normalAt(spine: readonly Pt[], s: number): Pt {
+  const [ax, ay] = onCurve(spine, s - 0.02);
+  const [bx, by] = onCurve(spine, s + 0.02);
+  const len = Math.hypot(bx - ax, by - ay) || 1;
+  return [(by - ay) / len, -(bx - ax) / len];
 }
 
 /** Bend a spine more and more towards its tip, so copies of it fan out. */
@@ -442,23 +578,41 @@ const fan = (spine: readonly Pt[], dx: number, dy: number): Pt[] =>
     return [x + dx * s, y + dy * s];
   });
 
-/** A shaggy lock lying over the hair below it: contact shadow, body, shaded edge, lit facet, split end. */
-function shag(ctx: ArtContext, g: Ramps, spine: readonly Pt[], w: number, rnd: Rnd): string {
+/** Fine tapered strands riding a spine, sorted into four values by which way each one faces the light. */
+function wisps(t: Tones, spine: readonly Pt[], w: number, count: number, rnd: Rnd, shape: Profile, splay: number): string {
+  const sorted: string[][] = [[], [], [], []];
+  const [mx, my] = normalAt(spine, 0.45);
+  for (let i = 0; i < count; i++) {
+    const o = ((i + rnd()) / count) * 2 - 1;
+    const [t0, t1] = [rnd(0, 0.2), rnd(0.88, 1.12)];
+    const lit = -(mx * 0.5 + my * 0.85) * o + rnd(-0.6, 0.6);
+    const pts = Array.from({ length: 4 }, (_, k): Pt => {
+      const s = t0 + ((t1 - t0) * k) / 3;
+      const [x, y] = onCurve(spine, s);
+      const [nx, ny] = normalAt(spine, s);
+      const h = o * (w / 2) * (0.86 * shape(Math.min(1, s)) + splay * s ** 3);
+      return [x + nx * h, y + ny * h];
+    });
+    sorted[lit < -0.5 ? 0 : lit < 0 ? 1 : lit < 0.5 ? 2 : 3]?.push(sliver(pts, rnd(2.2, 4.2), 1));
+  }
+  return [t.gap, t.low, t.high, t.rim].map((color, i) => (sorted[i]?.length ? fill(sorted[i].join(''), color) : '')).join('');
+}
+
+/** A shaggy lock of many fine strands: contact shadow (if it lies on hair), split body, facets, strands. */
+function tuft(t: Tones, body: string, low: string, spine: readonly Pt[], w: number, rnd: Rnd, lying = true): string {
   const side = rnd() > 0.5 ? 1 : -1;
-  const split = fan(spine, rnd(10, 26) * side, rnd(-26, 14));
   const along = (ts: readonly number[], dx: number, dy: number): Pt[] =>
-    ts.map((t): Pt => {
-      const [x, y] = onCurve(spine, t);
+    ts.map((s): Pt => {
+      const [x, y] = onCurve(spine, s);
       return [x + dx, y + dy];
     });
-  const under = along([0, 0.2, 0.4, 0.6], 2, 8);
   return (
-    fill(ribbon(under, w * 1.2, lens, 4), g.dark) +
-    fill(ribbon(split, w * 0.62, blade, 5), g.dark) +
-    fill(ribbon(spine, w, blade, 6), g.mid) +
-    fill(ribbon(along([0.06, 0.32, 0.58, 0.84], w * 0.14, w * 0.2), w * 0.34, lens, 5), g.dark, 0.7) +
-    fill(ribbon(along([0.05, 0.34, 0.62, 0.9], w * -0.05, w * -0.12), w * 0.34, lens, 5), g.light, 0.95) +
-    fill(ribbon(fan(spine, rnd(-30, 30), rnd(-30, 20)), 4, lens, 4), ctx.hair.base)
+    (lying ? fill(ribbon(along([0.02, 0.16, 0.3, 0.44], 1, 7), w, lens, 3), t.low, 0.6) : '') +
+    fill(ribbon(fan(spine, rnd(10, 24) * side, rnd(-24, 12)), w * 0.55, blade, 4), low) +
+    fill(ribbon(spine, w * 0.92, blade, 5), body) +
+    fill(ribbon(along([0.06, 0.33, 0.6, 0.86], w * 0.1, w * 0.17), w * 0.34, lens, 3), t.low, 0.5) +
+    fill(ribbon(along([0.05, 0.33, 0.61, 0.88], w * -0.05, w * -0.12), w * 0.3, lens, 3), t.high, 0.6) +
+    wisps(t, spine, w, Math.round(w / 6.6), rnd, blade, 0.3)
   );
 }
 
@@ -475,104 +629,130 @@ const frizzed =
   };
 
 const WILD_LEFT: readonly Raw[] = [
-  [[52, 322], [-10, 324], [-80, 334], [-156, 355], [-217, 426], [-228, 524], [-218, 616], [-212, 704], [-196, 800], [-182, 896], [-192, 984], [-160, 1050]],
-  [[46, 226], [-40, 208], [-134, 232], [-214, 306], [-262, 412], [-276, 530], [-268, 646], [-272, 760], [-270, 866], [-248, 962], [-262, 1040], [-250, 1100]],
-  [[34, 134], [-74, 104], [-180, 136], [-264, 226], [-308, 350], [-328, 490], [-316, 630], [-328, 766], [-350, 884], [-318, 984], [-336, 1052], [-372, 1096]],
+  [[66, 306], [0, 319], [-80, 337], [-156, 364], [-208, 432], [-212, 524], [-204, 616], [-200, 704], [-190, 800], [-180, 896], [-190, 984], [-160, 1050]],
+  [[56, 226], [-34, 206], [-130, 232], [-214, 306], [-262, 412], [-276, 530], [-268, 646], [-272, 760], [-270, 866], [-248, 962], [-262, 1040], [-250, 1100]],
+  [[46, 146], [-64, 108], [-176, 138], [-262, 226], [-308, 350], [-328, 490], [-316, 630], [-328, 766], [-350, 884], [-318, 984], [-336, 1052], [-372, 1096]],
 ];
 const WILD_RIGHT: readonly Raw[] = [
-  [[52, 322], [98, 326], [150, 350], [198, 404], [222, 476], [230, 566], [218, 664], [208, 760], [192, 860], [176, 940], [190, 1010], [158, 1062]],
-  [[46, 226], [112, 206], [186, 240], [242, 318], [264, 420], [272, 546], [260, 664], [262, 776], [252, 876], [230, 956], [244, 1030], [216, 1092]],
-  [[34, 134], [128, 108], [218, 146], [284, 238], [308, 356], [314, 520], [298, 660], [306, 790], [312, 890], [282, 970], [300, 1040], [330, 1080]],
+  [[66, 306], [104, 324], [152, 352], [196, 406], [214, 476], [212, 566], [204, 664], [198, 760], [188, 860], [176, 940], [190, 1010], [158, 1062]],
+  [[56, 226], [118, 210], [186, 240], [242, 318], [264, 420], [272, 546], [260, 664], [262, 776], [252, 876], [230, 956], [244, 1030], [216, 1092]],
+  [[46, 146], [130, 110], [218, 146], [284, 238], [308, 356], [314, 520], [298, 660], [306, 790], [312, 890], [282, 970], [300, 1040], [330, 1080]],
 ];
 
 type Clump = readonly [width: number, spine: Raw];
 
-/** Dark clumps poking out from behind the head, filling the gaps between the front ones. */
+/** Clumps poking out from behind the head, filling the gaps between the front ones. */
 const WILD_BEHIND: readonly Clump[] = [
   [60, [[-120, 230], [-230, 140], [-298, 82]]],
-  [64, [[-200, 330], [-310, 250], [-376, 252]]],
-  [64, [[-230, 470], [-319, 400], [-386, 408]]],
-  [60, [[-230, 560], [-319, 550], [-393, 590]]],
-  [64, [[-230, 700], [-319, 760], [-389, 800]]],
-  [60, [[-220, 840], [-302, 910], [-341, 1000]]],
-  [54, [[110, 230], [230, 130], [308, 92]]],
-  [60, [[200, 330], [310, 250], [382, 300]]],
-  [58, [[220, 560], [319, 560], [389, 520]]],
-  [60, [[220, 740], [319, 780], [388, 780]]],
-  [58, [[210, 860], [302, 930], [370, 930]]],
+  [40, [[-170, 270], [-270, 190], [-352, 150]]],
+  [60, [[-200, 330], [-310, 250], [-376, 252]]],
+  [40, [[-220, 400], [-318, 330], [-392, 340]]],
+  [60, [[-230, 470], [-319, 400], [-386, 408]]],
+  [44, [[-230, 520], [-316, 490], [-372, 512]]],
+  [56, [[-230, 560], [-319, 560], [-393, 606]]],
+  [40, [[-230, 640], [-312, 660], [-360, 730]]],
+  [60, [[-230, 700], [-319, 770], [-386, 812]]],
+  [44, [[-230, 790], [-300, 850], [-372, 880]]],
+  [56, [[-220, 840], [-302, 920], [-341, 1010]]],
+  [50, [[110, 230], [230, 130], [308, 92]]],
+  [38, [[170, 280], [270, 200], [350, 196]]],
+  [56, [[200, 330], [310, 250], [382, 300]]],
+  [40, [[220, 440], [310, 400], [372, 356]]],
+  [54, [[220, 560], [319, 560], [389, 520]]],
+  [40, [[220, 640], [306, 650], [372, 700]]],
+  [56, [[220, 740], [319, 780], [388, 780]]],
+  [40, [[214, 800], [300, 860], [352, 852]]],
+  [54, [[210, 860], [302, 930], [370, 944]]],
+];
+/** Ragged ends hanging below the back mass, either side of the neck. */
+const WILD_ENDS: readonly Clump[] = [
+  [46, [[-250, 860], [-262, 960], [-236, 1046]]],
+  [40, [[-200, 850], [-196, 950], [-214, 1040]]],
+  [34, [[-150, 830], [-156, 910], [-136, 990]]],
+  [46, [[250, 850], [262, 950], [240, 1040]]],
+  [40, [[200, 850], [192, 950], [210, 1030]]],
+  [34, [[150, 830], [150, 910], [132, 980]]],
 ];
 /** Shaggy locks over the front, drawn bottom tier first so the upper hair lies on top. */
 const SHAG_LEFT: readonly Clump[] = [
-  [46, [[-250, 760], [-255, 900], [-228, 1020], [-250, 1120]]],
-  [44, [[-210, 700], [-196, 850], [-170, 960], [-186, 1060]]],
-  [54, [[-267, 720], [-293, 850], [-327, 930], [-382, 960]]],
-  [52, [[-260, 600], [-290, 730], [-319, 810], [-350, 880]]],
-  [56, [[-250, 480], [-284, 600], [-329, 680], [-398, 706]]],
-  [48, [[-236, 410], [-242, 540], [-250, 650], [-222, 770]]],
-  [54, [[-190, 330], [-267, 420], [-319, 480], [-357, 570]]],
-  [58, [[-150, 250], [-259, 310], [-327, 380], [-400, 384]]],
-  [54, [[-100, 200], [-220, 220], [-293, 230], [-355, 176]]],
-  [50, [[-50, 170], [-160, 150], [-230, 140], [-269, 84]]],
+  [44, [[-250, 760], [-255, 900], [-228, 1020], [-250, 1120]]],
+  [40, [[-206, 700], [-194, 850], [-170, 960], [-186, 1060]]],
+  [48, [[-267, 720], [-293, 850], [-327, 930], [-382, 960]]],
+  [46, [[-260, 600], [-290, 730], [-319, 810], [-350, 880]]],
+  [50, [[-250, 480], [-284, 600], [-329, 680], [-398, 706]]],
+  [42, [[-232, 410], [-238, 540], [-248, 650], [-222, 770]]],
+  [48, [[-190, 330], [-267, 420], [-319, 480], [-357, 570]]],
+  [52, [[-150, 250], [-259, 310], [-327, 380], [-400, 384]]],
 ];
 const SHAG_RIGHT: readonly Clump[] = [
-  [46, [[250, 740], [260, 880], [236, 1000], [260, 1096]]],
-  [44, [[206, 700], [204, 840], [176, 950], [196, 1040]]],
-  [52, [[264, 700], [293, 820], [324, 900], [379, 1000]]],
-  [48, [[240, 560], [260, 690], [250, 800], [272, 900]]],
-  [52, [[250, 540], [293, 650], [336, 700], [388, 690]]],
+  [44, [[250, 740], [260, 880], [236, 1000], [260, 1096]]],
+  [40, [[206, 700], [204, 840], [176, 950], [196, 1040]]],
+  [46, [[264, 700], [293, 820], [324, 900], [379, 1000]]],
+  [42, [[240, 560], [260, 690], [250, 800], [272, 900]]],
+  [46, [[250, 540], [293, 650], [336, 700], [388, 690]]],
 ];
-/** Crown hair dragged sideways into the tangle, then the last flicks above it. */
+/** The first locks either side of the part, lying along the forehead. */
+const SHAG_BROW: readonly Clump[] = [
+  [36, [[84, 302], [156, 328], [220, 384], [284, 450]]],
+  [38, [[50, 296], [-20, 300], [-100, 326], [-190, 392]]],
+];
+/** Crown hair off the light side of the part, dragged sideways into the tangle. */
 const SHAG_CROWN: readonly Clump[] = [
-  [46, [[130, 300], [196, 340], [240, 400], [284, 450]]],
-  [50, [[110, 240], [196, 270], [250, 340], [293, 420]]],
-  [50, [[90, 200], [200, 200], [278, 270], [302, 390]]],
-  [46, [[70, 170], [180, 150], [267, 180], [348, 162]]],
-  [40, [[50, 160], [130, 122], [190, 116], [236, 66]]],
+  [44, [[74, 262], [170, 262], [244, 330], [293, 420]]],
+  [44, [[66, 220], [170, 196], [262, 262], [302, 390]]],
+  [42, [[62, 180], [160, 150], [267, 180], [348, 162]]],
+  [36, [[56, 158], [120, 116], [190, 112], [236, 66]]],
 ];
-/** Bed-head across the top: hair that ignores the part altogether. */
+/** Bed-head off the heavy side of the part: it knows where the part is and ignores it. */
 const SHAG_TOP: readonly Clump[] = [
-  [44, [[120, 300], [40, 268], [-50, 270], [-128, 312]]],
-  [48, [[-90, 232], [0, 200], [80, 214], [150, 262]]],
-  [44, [[104, 186], [30, 158], [-60, 172], [-134, 214]]],
+  [46, [[50, 262], [-40, 252], [-140, 290], [-232, 384]]],
+  [48, [[48, 226], [-50, 200], [-160, 236], [-262, 300]]],
+  [46, [[46, 190], [-60, 152], [-180, 186], [-326, 156]]],
+  [42, [[44, 164], [-50, 116], [-150, 122], [-262, 76]]],
 ];
 const COWLICKS: readonly Clump[] = [
-  [34, [[-60, 170], [-110, 118], [-126, 84], [-160, 58]]],
-  [34, [[-40, 170], [-74, 110], [-66, 72], [-30, 54]]],
-  [40, [[0, 170], [-10, 104], [22, 62], [84, 60]]],
-  [30, [[30, 170], [56, 122], [96, 104], [136, 122]]],
+  [30, [[-60, 170], [-110, 118], [-126, 84], [-160, 58]]],
+  [30, [[-20, 170], [-60, 110], [-52, 72], [-14, 52]]],
+  [36, [[40, 180], [22, 112], [44, 66], [104, 60]]],
+  [28, [[60, 170], [84, 122], [124, 104], [164, 122]]],
 ];
 
 /** Broken little fringe hairs that fall between the pimples, never over them. */
 const WISPS: readonly Clump[] = [
-  [20, [[36, 304], [6, 330], [-8, 354], [8, 382]]],
-  [17, [[-96, 316], [-126, 338], [-134, 358], [-122, 378]]],
-  [14, [[-20, 310], [-34, 332], [-36, 348], [-26, 364]]],
-  [18, [[88, 314], [114, 334], [120, 354], [108, 378]]],
-  [14, [[150, 340], [164, 362], [164, 378], [154, 394]]],
+  [20, [[30, 304], [2, 328], [-14, 352], [2, 382]]],
+  [17, [[-96, 322], [-126, 342], [-134, 360], [-122, 380]]],
+  [14, [[-24, 312], [-40, 332], [-42, 348], [-30, 364]]],
+  [18, [[92, 314], [114, 334], [120, 354], [108, 378]]],
+  [14, [[150, 344], [164, 364], [164, 380], [154, 396]]],
 ];
 
 function wildBack(ctx: ArtContext): string {
-  const g = ramps(ctx, 'hairBackWild');
-  const { shade, line, base } = ctx.hair;
-  const deep = sid(ctx, 'hairBackWild', 'deep');
+  const layer = 'hairBackWild';
+  const g = ramps(ctx, layer);
+  const { shade, line } = ctx.hair;
+  const deep = sid(ctx, layer, 'deep');
   const rnd = seeded(31);
-  const mass = place(ctx, [
-    [0, 130], [-150, 140], [-250, 230], [-290, 350], [-306, 470], [-290, 600], [-310, 730], [-290, 860], [-300, 950], [-230, 1040],
-    [-120, 1004], [0, 1036], [104, 1000], [214, 1040], [286, 950], [270, 850], [296, 730], [280, 600], [300, 470], [290, 340], [240, 220], [140, 140], [0, 130],
-  ]);
-  const clumps = WILD_BEHIND.map(([w, raw]) => {
-    const spine = place(ctx, raw);
-    return (
-      fill(ribbon(fan(spine, rnd(-20, 20), rnd(20, 44)), w * 0.7) + ribbon(fan(spine, rnd(-20, 20), rnd(-44, -20)), w * 0.6), shade) +
-      fill(ribbon(spine, w), g.dark) +
-      fill(ribbon(spine, w * 0.22, lens), base, 0.7)
-    );
-  });
+  const tone = tones(ctx, true);
+  const guides: readonly Raw[] = [
+    [[-40, 136], [-190, 170], [-276, 320], [-284, 500], [-270, 680], [-282, 860], [-246, 1020]],
+    [[0, 130], [0, 260], [0, 400], [0, 560], [0, 720], [0, 880], [0, 1030]],
+    [[40, 136], [186, 166], [270, 320], [280, 500], [264, 680], [274, 860], [240, 1010]],
+  ];
+  const flow = frizzed(comb(guides.map((raw) => place(ctx, raw))), 13, 5);
+  const hem = (u: number): number => 0.93 + 0.035 * Math.sin(u * 23) + 0.025 * Math.sin(u * 47 + 1);
+  const body = mix(shade, line, 0.25);
+  const shags = (list: readonly Clump[], paint: string): string => list.map(([w, raw]) => tuft(tone, paint, tone.low, place(ctx, raw), w, rnd)).join('');
+  const both = (count: number, drift: number): string =>
+    ([[0.02, 0.4], [0.6, 0.98]] as const).map((across) => strands(flow, rnd, { count, from: [0.12, 0.45], to: [0.8, 0.99], across, drift })).join('');
   return (
     `<defs>${g.defs}${linear(deep, [{ o: 0, c: shade }, { o: 0.62, c: mix(shade, line, 0.55) }, { o: 1, c: mix(shade, line, 0.2) }])}</defs>` +
-    flyaways(ctx, 56, 12) +
-    clumps.join('') +
-    fill(new Pen().move(mass[0] ?? [0, 0]).through(mass).close().d, url(deep))
+    flyaways(ctx, 70, 12) +
+    shags(WILD_BEHIND, g.dark) +
+    fill(curtain(flow, hem, 16), url(deep)) +
+    shags(WILD_ENDS, body) +
+    stroke(both(10, 0.1), tone.gap, 4.5, 0.4) +
+    stroke(both(16, 0.12), tone.high, 2.2, 0.6) +
+    stroke(both(11, 0.16), tone.rim, 1.4, 0.65)
   );
 }
 
@@ -591,59 +771,76 @@ function flyaways(ctx: ArtContext, count: number, seed: number): string {
     const pt = (k: number, side: number): Pt => p(dir[0] * k - dir[1] * side * 0.7, 480 + dir[1] * k + dir[0] * side);
     const tip = pt(r + reach, swing);
     if (Math.abs(tip[0] - ctx.geo.cx) > 420 || tip[1] < 40) continue;
-    paths.push(ribbon([pt(r, 0), pt(r + reach * 0.4, swing * -0.12), pt(r + reach * 0.8, swing * 0.3), tip], 4, tapered(1.3, 1), 4));
+    paths.push(ribbon([pt(r, 0), pt(r + reach * 0.4, swing * -0.12), pt(r + reach * 0.8, swing * 0.3), tip], 3.2, tapered(1.3, 1), 4));
   }
   const half = Math.ceil(paths.length / 2);
   return fill(paths.slice(0, half).join(''), ctx.hair.base) + fill(paths.slice(half).join(''), ctx.hair.shade);
 }
 
-function wildSection(ctx: ArtContext, g: Ramps, guides: readonly Raw[], cuts: readonly number[], ends: readonly number[], seed: number): string {
-  const rnd = seeded(seed);
-  const flow = frizzed(comb(guides.map((raw) => place(ctx, raw))), 9, seed);
-  const out: string[] = [fill(flowLock(flow, { u: 0.5, w: 0.5, t1: 0.74, profile: tapered(9, 0.6), steps: 13, inset: 0 }), g.dark)];
-  for (let i = cuts.length - 2; i >= 0; i--) {
-    const [a, b] = [cuts[i] ?? 0, cuts[i + 1] ?? 1];
-    out.push(lock(ctx, g, flow, { a, b, end: ends[i] ?? 0.9, tip: tapered(5, 0.9), steps: 6, fine: 0 }, rnd));
-  }
-  // Strands that lost the plot and cross the others.
-  const stray = Array.from({ length: 8 }, () => {
-    const u = rnd(0.06, 0.94);
-    return flowLock(flow, { u, uTip: u + rnd(-0.3, 0.3), w: 0.009, t0: rnd(0, 0.4), t1: rnd(0.6, 1), profile: lens, steps: 6 });
-  });
-  out.push(fill(stray.slice(0, 4).join(''), ctx.hair.light, 0.8), fill(stray.slice(4).join(''), ctx.hair.line, 0.4));
-  return out.join('');
+function wildFlow(ctx: ArtContext, guides: readonly Raw[], seed: number): Flow {
+  const [face = [], ...outer] = guides.map((raw) => place(ctx, raw));
+  return frizzed(comb([hug(ctx, face), ...outer]), 7, seed);
 }
 
-/** The tangle: strands doubling back through each other until nobody knows which is which. */
+function wildSection(ctx: ArtContext, g: Ramps, flow: Flow, seed: number): string {
+  const rnd = seeded(seed);
+  const tone = tones(ctx);
+  const hem = (u: number): number => 0.85 + 0.03 * Math.sin(u * 13 + seed) + 0.02 * Math.sin(u * 31 + seed);
+  const locks = (count: number, w: number, to: readonly [number, number]): string =>
+    Array.from({ length: count }, (_, i) => {
+      const u = 0.08 + ((i + rnd(0.2, 0.8)) / count) * 0.86;
+      return flowLock(flow, { u, uTip: u + rnd(-0.1, 0.1), w: w * rnd(0.7, 1.3), t0: rnd(0, 0.15), t1: rnd(...to), profile: blade, steps: 6 });
+    }).join('');
+  const loose = (count: number, drift: number, taper: number): string =>
+    strands(flow, rnd, { count, from: [0, 0.3], to: [0.72, 1], across: [0.05, 0.98], drift, steps: 5, taper });
+  return (
+    fill(curtain(flow, hem), g.dark) +
+    fill(locks(5, 0.09, [0.9, 1]), g.dark) +
+    fill(locks(5, 0.09, [0.86, 0.98]), g.mid) +
+    fill(locks(4, 0.05, [0.8, 0.98]), g.light, 0.6) +
+    fill(loose(9, 0.12, 3), tone.gap, 0.6) +
+    fill(loose(10, 0.12, 3), tone.high, 0.8) +
+    fill(loose(8, 0.2, 2.2), tone.rim, 0.8)
+  );
+}
+
+/** The tangle: skeins of fine strands doubling back through each other, ends springing out. */
 function tangle(ctx: ArtContext, g: Ramps, c: Pt, r: number, seed: number): string {
   const rnd = seeded(seed);
-  const polar = (a: number, k: number): Pt => [c[0] + Math.cos(a) * r * k, c[1] + Math.sin(a) * r * k * 1.08];
-  const lumps = [1, 0.9, 1.08, 0.94, 1.02, 0.88, 1.1, 0.95, 1].map((k, i) => polar((i / 8) * Math.PI * 2, k * 0.9));
-  const out: string[] = [];
+  const tone = tones(ctx);
+  const polar = (a: number, k: number): Pt => [c[0] + Math.cos(a) * r * k, c[1] + Math.sin(a) * r * k * 1.06];
+  const lumps = [1, 0.86, 1.04, 0.9, 1.02, 0.84, 1.06, 0.92, 1].map((k, i) => polar((i / 8) * Math.PI * 2, k * 0.87));
   // Loose ends spring out everywhere except across her face.
-  const spikes = Array.from({ length: 9 }, (_, i) => {
-    const a = -1.7 + i * 0.44 + rnd(-0.12, 0.12);
-    return ribbon([polar(a, 0.7), polar(a + 0.12, 1.1), polar(a + rnd(-0.2, 0.4), rnd(1.22, 1.42))], rnd(12, 22), undefined, 5);
-  });
-  out.push(fill(spikes.join(''), g.mid));
-  out.push(fill(new Pen().move(lumps[0] ?? c).through(lumps).close().d, ctx.hair.shade));
-  const gap = mix(ctx.hair.shade, ctx.hair.line, 0.35);
-  const fuzz: string[] = [];
-  for (let i = 0; i < 12; i++) {
-    let a = rnd(0, Math.PI * 2);
-    const reach = i < 8 ? 1.02 : 0.88;
-    const spine = Array.from({ length: i < 7 ? 5 : 4 }, (_, k) => {
-      a += k % 2 ? rnd(0.7, 1.3) : rnd(1.7, 2.6);
-      return polar(a, reach * (k === 2 ? rnd(0.2, 0.6) : rnd(0.72, 1.04)));
-    });
-    const w = rnd(17, 28);
-    out.push(fill(ribbon(spine, w + 6, lens, 7), gap), fill(ribbon(spine, w, lens, 7), i % 4 === 1 ? g.dark : g.mid));
-    out.push(fill(ribbon(spine.map(([x, y]) => [x - 2, y - 3] as const), w * 0.3, lens, 7), ctx.hair.light, 0.9));
-    const b = rnd(-1.7, 1.9);
-    fuzz.push(ribbon([polar(b, 0.8), polar(b + 0.15, 1.12), polar(b + rnd(-0.1, 0.5), rnd(1.2, 1.42))], 4, tapered(1.3, 1), 4));
-  }
-  out.push(fill(fuzz.join(''), ctx.hair.base));
-  return out.join('');
+  const loose = (count: number, reach: number, w: number): string =>
+    Array.from({ length: count }, (_, i) => {
+      const a = -1.75 + ((i + rnd()) / count) * 3.7;
+      const bend = rnd(-0.35, 0.35);
+      return sliver([polar(a - bend, 0.6), polar(a, 1), polar(a + bend * 0.5, rnd(1.12, reach - 0.06)), polar(a + bend * 1.8, rnd(1.2, reach))], w);
+    }).join('');
+  const spikes = Array.from({ length: 6 }, (_, i) => {
+    const a = -1.7 + i * 0.64 + rnd(-0.12, 0.12);
+    return tuft(tone, g.mid, tone.low, [polar(a - 0.2, 0.7), polar(a + 0.06, 1.06), polar(a + rnd(-0.2, 0.4), rnd(1.22, 1.42))], rnd(14, 22), rnd, false);
+  }).join('');
+  const skeins = Array.from({ length: 13 }, (_, i) => {
+    // First loops round the rim, then strands diving back and forth through the middle.
+    let a = i * 2.4 + rnd(0, 0.8);
+    const spine =
+      i < 6
+        ? Array.from({ length: 5 }, (_, k) => polar(a + k * rnd(0.55, 0.75), rnd(0.72, 0.98)))
+        : Array.from({ length: 5 }, (_, k) => {
+            a += k % 2 ? rnd(0.6, 1.1) : rnd(1.8, 2.5);
+            return polar(a, k === 2 ? rnd(0.15, 0.45) : rnd(0.66, 0.98));
+          });
+    const w = rnd(15, 24);
+    return fill(ribbon(spine, w + 6, lens, 7), tone.gap, 0.7) + fill(ribbon(spine, w, lens, 7), i % 3 ? g.mid : g.dark) + wisps(tone, spine, w, 4, rnd, lens, 0.12);
+  }).join('');
+  return (
+    fill(loose(14, 1.44, 2.6), ctx.hair.shade) +
+    spikes +
+    fill(new Pen(2).move(lumps[0] ?? c).through(lumps).close().d, tone.gap) +
+    skeins +
+    fill(loose(10, 1.36, 2.4), tone.high)
+  );
 }
 
 /** One sad scrunchie hanging off a strand it was supposed to be holding. */
@@ -651,6 +848,8 @@ function hairTie(ctx: ArtContext, g: Ramps, from: Pt, c: Pt): string {
   const { base, trim } = ctx.robe;
   const deep = mix(trim, ctx.makeup.liner, 0.42);
   const cloth = sid(ctx, 'hairFrontWild', 'scrunchie');
+  const tone = tones(ctx);
+  const rnd = seeded(19);
   const lobes = 11;
   // A slumped, ruffled ring: `k` is the distance from the hole (0) to the outer frill (1).
   const spot = (a: number, k: number): Pt => {
@@ -677,18 +876,16 @@ function hairTie(ctx: ArtContext, g: Ramps, from: Pt, c: Pt): string {
   const top = spot(-Math.PI / 2, 0.5);
   const strand: Pt[] = [from, [from[0] + 34, from[1] + (top[1] - from[1]) * 0.4], [top[0] + 12, top[1] - 60], [top[0] + 3, top[1] - 16], [top[0] - 4, top[1] + 10]];
   const tail: Pt[] = [[top[0] + 5, top[1] - 26], [top[0] - 9, top[1] - 4], [top[0] - 5, top[1] + 24], [top[0] - 14, top[1] + 66]];
+  const even = tapered(6, 0.35);
   return (
     `<defs>${linear(cloth, [{ o: 0, c: mix(trim, base, 0.45) }, { o: 0.45, c: trim }, { o: 1, c: mix(trim, deep, 0.4) }])}</defs>` +
-    fill(ribbon(strand, 22, tapered(6, 0.35), 8), g.dark) +
-    fill(ribbon(strand, 15, tapered(6, 0.35), 8), g.mid) +
-    fill(ribbon(strand.map(([x, y]) => [x - 2, y] as const), 5, lens, 7), ctx.hair.light) +
+    fill(ribbon(strand, 17, even, 8), g.dark) +
+    wisps(tone, strand, 19, 7, rnd, even, 0) +
     `<path fill-rule="evenodd" d="${ring(1, 0.13)}${ring(0, -0.06)}" fill="${url(cloth)}"/>` +
     fill(pleats, deep, 0.6) +
     fill(glints, base, 0.75) +
     stroke(ring(0.02, -0.06), deep, 3, 0.7) +
-    fill(ribbon(fan(tail, 22, -6), 12, blade), g.dark) +
-    fill(ribbon(tail, 17, tapered(2.6, 0.9)), g.mid) +
-    fill(ribbon(tail.map(([x, y]) => [x - 1.5, y] as const), 5, lens, 5), ctx.hair.light)
+    tuft(tone, g.mid, tone.low, tail, 17, rnd)
   );
 }
 
@@ -696,6 +893,7 @@ function wildFront(ctx: ArtContext): string {
   const layer = 'hairFrontWild';
   const g = ramps(ctx, layer);
   const rnd = seeded(77);
+  const tone = tones(ctx);
   const edge = (raw: Raw | undefined): Pt[] => place(ctx, (raw ?? []).slice(0, 7));
   // The knot sits beside the brow tail, just clear of it, whatever the face width.
   const size = 84;
@@ -703,18 +901,28 @@ function wildFront(ctx: ArtContext): string {
   const knot: Pt = [tail.x + thickness * 1.1 + size * 1.2, tail.y - 28];
   const clearOfPimples = ([w, raw]: Clump): boolean =>
     place(ctx, raw).every(([x, y]) => ctx.geo.pimples.every((q) => Math.hypot(q.x - x, q.y - y) > q.r + w / 2 + 2));
-  const shags = (list: readonly Clump[]): string => list.map(([w, raw]) => shag(ctx, g, place(ctx, raw), w, rnd)).join('');
+  const shags = (list: readonly Clump[], lying = true): string => list.map(([w, raw]) => tuft(tone, g.mid, g.dark, place(ctx, raw), w, rnd, lying)).join('');
+  const [left, right] = [wildFlow(ctx, WILD_LEFT, 9), wildFlow(ctx, WILD_RIGHT, 3)];
+  const rooted = (count: number, taper: number): string =>
+    [left, right].map((flow) => strands(flow, rnd, { count, from: [0, 0.02], to: [0.1, 0.26], across: [0.04, 0.94], drift: 0.05, steps: 3, taper })).join('');
+  // The same part as the styled look, after a night of being argued with.
+  const crooked = place(ctx, PART).map(([x, y], i): Pt => [x + (i % 2 ? 7 : -3), y]);
   return (
     `<defs>${g.defs}</defs>` +
     castShadow(ctx, layer, [edge(WILD_LEFT[0]), edge(WILD_RIGHT[0])]) +
-    shags(COWLICKS) +
-    wildSection(ctx, g, WILD_RIGHT, [0, 0.24, 0.44, 0.7, 1], [0.92, 0.8, 0.98, 0.86], 3) +
-    wildSection(ctx, g, WILD_LEFT, [0, 0.18, 0.34, 0.55, 0.72, 1], [0.86, 0.98, 0.8, 1, 0.9], 9) +
+    shags(COWLICKS, false) +
+    stroke(strandPath(place(ctx, PART.map(([x, y]) => [x, y - 6] as const))), ctx.hair.shade, 14) +
+    wildSection(ctx, g, right, 3) +
+    wildSection(ctx, g, left, 9) +
+    parting(ctx, layer, crooked, 6, 0.85, rnd) +
     shags(SHAG_RIGHT) +
     shags(SHAG_LEFT) +
     shags(SHAG_CROWN) +
     shags(SHAG_TOP) +
-    shags(WISPS.filter(clearOfPimples)) +
+    shags(SHAG_BROW, false) +
+    fill(rooted(11, 2.6), tone.high, 0.8) +
+    fill(rooted(7, 2), tone.rim, 0.8) +
+    shags(WISPS.filter(clearOfPimples), false) +
     hairTie(ctx, g, [knot[0] + 4, knot[1] + 62], [knot[0] + 30, knot[1] + 338]) +
     tangle(ctx, g, knot, size, 3)
   );

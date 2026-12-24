@@ -1,6 +1,8 @@
 /**
  * Body: the base of the neck melting into the chest, a collarbone hint, and a thick terry-cloth
- * spa robe with a shawl collar that crosses in a V. Lit from the upper left like the face.
+ * spa robe with a shawl collar that crosses in a V. Lit from the upper left like the face. The robe
+ * is warm cream in the light and the room's own lilac in the shade, with a few clean folds: each has
+ * one crisp edge, where the cloth tucks under, and one that melts away.
  *
  * Everything hangs off the bottom of `geo.neck`, so it fits any neck. The robe is fully opaque
  * (hair sits behind it); only the chest skin fades in, and only where the neck is underneath.
@@ -15,7 +17,10 @@ import { STAGE } from '../geometry';
 import { PathBuilder, polyBounds, xRangeAt } from '../shapes';
 import { linear, n, radial, sid, url } from '../svg';
 import type { ArtContext, LayerDef, Point, Rect } from '../types';
-import { feather, puff } from './skin';
+import { falloff, feather, neckEdge, puff } from './skin';
+
+/** The room's lilac, bounced into every shadow on the white cloth. */
+const ROOM_SHADE = '#A99CC8';
 
 type Rng = () => number;
 type Side = 'left' | 'right';
@@ -69,16 +74,18 @@ function walk(pts: readonly Point[], step: () => number): Spot[] {
 /** The polyline shifted sideways by `d` (positive = left of travel). */
 const shifted = (pts: readonly Point[], d: number): Point[] => walk(pts, () => 11).map(({ p, nx, ny }) => ({ x: p.x + nx * d, y: p.y + ny * d }));
 
-/** A soft towelling edge: small uneven bumps along the line, as path commands after a move. */
+/** A soft towelling edge: plump rounded loops along the line, smooth at the peaks and in the dips, as path commands after a move. */
 function fluffy(pts: readonly Point[], step: number, amp: number, rng: Rng): string {
-  const spots = walk(pts, () => step * (0.55 + rng() * 0.9));
+  const spots = walk(pts, () => step * (0.8 + rng() * 0.5)).slice(1);
+  const wave = spots.map(({ p, nx, ny }, i): Point => {
+    const h = i % 2 === 0 ? amp * (0.8 + rng() * 0.6) : -amp * 0.35;
+    return { x: p.x + nx * h, y: p.y + ny * h };
+  });
   let d = '';
-  for (let i = 1; i < spots.length; i++) {
-    const a = spots[i - 1];
-    const b = spots[i];
-    if (!a || !b) continue;
-    const h = amp * (0.7 + rng() * 1.6);
-    d += `Q${f1((a.p.x + b.p.x) / 2 + b.nx * h)} ${f1((a.p.y + b.p.y) / 2 + b.ny * h)} ${f1(b.p.x)} ${f1(b.p.y)}`;
+  for (let i = 0; i < wave.length - 1; i++) {
+    const a = wave[i];
+    const b = wave[i + 1];
+    if (a && b) d += `Q${f1(a.x)} ${f1(a.y)} ${f1((a.x + b.x) / 2)} ${f1((a.y + b.y) / 2)}`;
   }
   const last = pts[pts.length - 1];
   return last ? `${d}L${f1(last.x)} ${f1(last.y)}` : d;
@@ -94,18 +101,6 @@ const line = (d: string, color: string, w: number, a = 1): string =>
 const clipped = (id: string, inner: string): string => `<g clip-path="${url(id)}"><path d="M0 0h1v1h-1Z"/>${inner}</g>`;
 
 /* Soft shading ------------------------------------------------------------------------------ */
-
-/** Opacity for each of `steps` nested copies so that, stacked, they rise smoothly to `a`. */
-function falloff(a: number, steps: number): number[] {
-  let below = 0;
-  return Array.from({ length: steps }, (_, i) => {
-    const t = (i + 1) / steps;
-    const total = a * t * t * (3 - 2 * t);
-    const alpha = 1 - (1 - total) / (1 - below);
-    below = total;
-    return alpha;
-  });
-}
 
 /** A line with feathered edges. `blur` is the softness in px, like a blur radius. */
 export function softLine(id: string, d: string, color: string, w: number, a: number, blur: number, steps = 9): string {
@@ -154,7 +149,7 @@ function pattern({ geo }: ArtContext): Pattern {
     inner: pair((b) => b.moveTo(112, -86).cubicTo(134, -46, 120, 0, 86, 32).cubicTo(58, 58, 28, 72, 0, 88).cubicTo(-38, 112, -84, 172, -106, drop)),
     outer: pair((b) => b.moveTo(132, -92).cubicTo(182, -86, 212, -40, 206, 10).cubicTo(199, 64, 148, 98, 106, 134).cubicTo(74, 162, 50, 200, 36, drop)),
     piping: pair((b) => b.moveTo(156, -98).cubicTo(182, -70, 196, -32, 189, 8).cubicTo(181, 54, 136, 84, 95, 120).cubicTo(62, 150, 36, 190, 20, drop + 6)),
-    seam: pair((b) => b.moveTo(258, -28).cubicTo(238, 26, 236, 110, 262, drop)),
+    seam: pair((b) => b.moveTo(258, -28).cubicTo(247, 8, 243, 36, 246, 66)),
   };
 }
 
@@ -191,15 +186,16 @@ interface Tones {
   pit: string;
 }
 
-/** Cloth values: cream through a rosy shadow (a little of her flush), so the folds never go grey. */
+/** Cloth values: cream in the light, falling into the room's lilac, so the folds stay cool and clean. */
 function tones({ robe, skin }: ArtContext): Tones {
+  const cool = mix(robe.shade, ROOM_SHADE, 0.55);
   return {
-    lit: lighten(robe.base, 0.8),
-    base: robe.base,
-    half: mix(robe.base, robe.shade, 0.5),
-    shade: mix(robe.shade, skin.blush, 0.09),
-    deep: darken(mix(robe.shade, skin.blush, 0.15), 0.15),
-    pit: darken(mix(robe.shade, mix(skin.deep, skin.blush, 0.5), 0.5), 0.1),
+    lit: lighten(robe.base, 0.85),
+    base: mix(robe.base, lighten(ROOM_SHADE, 0.8), 0.25),
+    half: mix(robe.base, cool, 0.42),
+    shade: lighten(cool, 0.12),
+    deep: mix(cool, ROOM_SHADE, 0.45),
+    pit: darken(mix(ROOM_SHADE, mix(skin.deep, skin.blush, 0.4), 0.3), 0.16),
   };
 }
 
@@ -213,7 +209,7 @@ function terry(ctx: ArtContext, t: Tones, area: Rect, strength = 1): string {
   }
   const coat = (color: string, w: number, a: number, dx: number, dy: number): string =>
     `<g fill="none" stroke="${color}" stroke-width="${w}" stroke-opacity="${a}" stroke-linecap="round" transform="translate(${dx} ${dy})">${tiles}</g>`;
-  return coat(t.deep, 3.2, n(0.3 * strength), 0.9, 1.9) + coat(mix(t.base, t.lit, 0.5), 2.8, n(0.7 * strength), 0, 0);
+  return coat(t.deep, 3.4, n(0.17 * strength), 0.9, 1.8) + coat(mix(t.base, t.lit, 0.6), 3, n(0.48 * strength), 0, 0);
 }
 
 /** Neck base, collarbones and the hollow between them. */
@@ -227,9 +223,7 @@ function chest(ctx: ArtContext, pat: Pattern): string {
     return r ? (r[1] - r[0]) / 2 : 0;
   };
   const chestTone = mix(skin.base, skin.light, 0.22);
-  // The same side tone `skin.ts` gives the neck, so the flare picks up exactly where it stops.
-  const edgeTone = mix(skin.base, skin.shade, 0.95);
-  const bone = mix(skin.shade, skin.deep, 0.3);
+  const bone = mix(skin.shade, skin.deep, 0.26);
   const ridge = mix(skin.light, skin.highlight, 0.45);
   const top = base - 92;
   const settle = base - 14;
@@ -237,13 +231,17 @@ function chest(ctx: ArtContext, pat: Pattern): string {
 
   // The neck flares into the shoulder just inside the collar; same melt as the neck, but opaque.
   const flare = (dir: 1 | -1): string => {
-    const h0 = half(-74) - 1.5;
-    const h1 = half(-20) - 1.5;
-    return `M${at(dir * h0, -76)}C${at(dir * (h0 + 5), -50)} ${at(dir * (h0 + 22), -32)} ${at(dir * 150, -22)}L${at(dir * 150, 34)}L${at(dir * h1, 34)}L${at(dir * h1, -20)}Z`;
+    // Overlaps the neck a little: the neck edge is curved and this one is straight.
+    const h0 = half(-76) - 5;
+    const h1 = half(-20) - 6;
+    return `M${at(dir * h0, -76)}L${at(dir * (h0 + 4), -76)}C${at(dir * (h0 + 7.5), -52)} ${at(dir * (h0 + 26), -32)} ${at(dir * 150, -22)}L${at(dir * 150, 34)}L${at(dir * h1, 34)}L${at(dir * h1, -20)}Z`;
   };
   const defs =
     linear(id('fade'), melt.map(([o, a]) => ({ o, c: chestTone, a })), 0, top, 0, settle, true) +
-    linear(id('flare'), melt.map(([o, a]) => ({ o, c: mix(edgeTone, chestTone, a) })), 0, top, 0, settle, true) +
+    // `neckEdge` is the tone the neck itself ends on, so the slope of the shoulder starts without a seam.
+    ([-1, 1] as const)
+      .map((d) => linear(id(d < 0 ? 'flare-l' : 'flare-r'), melt.map(([o, a]) => ({ o, c: mix(neckEdge(skin, d), chestTone, a) })), 0, top, 0, settle, true))
+      .join('') +
     radial(id('dip'), [
       { o: 0, c: bone, a: 0.7 },
       { o: 0.5, c: bone, a: 0.3 },
@@ -272,10 +270,13 @@ function chest(ctx: ArtContext, pat: Pattern): string {
     const dab = (tone: string, dx: number, dy: number, rx: number, ry: number, a: number, deg: number): string =>
       puff(id(tone), cx + dir * dx, base + dy, rx, ry, a, dir * deg);
     return (
-      dab('f-bone', 80, 4, 78, 16, 0.32 / k, -17) +
-      dab('f-bone', 98, -44, 42, 15, 0.2, -24) +
-      dab('f-ridge', 78, -13, 72, 10, 0.5 * k, -19) +
-      dab('f-ridge', 36, 0, 26, 9, 0.3 * k, -4)
+      // The neck muscle lands beside the notch.
+      dab('f-bone', 21, -34, 11, 44, 0.3, 17) +
+      dab('f-ridge', 38, -40, 10, 40, 0.26 * k, 20) +
+      dab('f-bone', 82, 6, 76, 17, 0.4 / k, -15) +
+      dab('f-bone', 92, -42, 44, 17, 0.3, -22) +
+      dab('f-ridge', 80, -13, 68, 12, 0.5 * k, -17) +
+      dab('f-ridge', 32, 1, 21, 11, 0.4 * k, -6)
     );
   };
   const collarCast = (s: Side, w: number, a: number): string =>
@@ -284,7 +285,7 @@ function chest(ctx: ArtContext, pat: Pattern): string {
   return (
     `<defs>${defs}</defs>` +
     clipped(id('neck'), `<rect x="${n(cx - 130)}" y="${n(top)}" width="260" height="${n(base - top)}" fill="${url(id('fade'))}"/>`) +
-    `<path d="${flare(-1)}${flare(1)}" fill="${url(id('flare'))}"/>` +
+    `<path d="${flare(-1)}" fill="${url(id('flare-l'))}"/><path d="${flare(1)}" fill="${url(id('flare-r'))}"/>` +
     `<path d="M${at(-108, -12)}L${at(108, -12)}L${at(132, 20)}L${at(70, 120)}L${at(-70, 120)}L${at(-132, 20)}Z" fill="${chestTone}"/>` +
     `<ellipse cx="${n(cx - 16)}" cy="${n(base + 34)}" rx="74" ry="38" fill="${url(id('glow'))}"/>` +
     clipped(
@@ -292,10 +293,10 @@ function chest(ctx: ArtContext, pat: Pattern): string {
       `<ellipse cx="${n(cx + 118)}" cy="${n(base + 24)}" rx="74" ry="62" fill="${url(id('dip'))}" fill-opacity="0.8"/>` +
       `<ellipse cx="${n(cx - 124)}" cy="${n(base + 20)}" rx="56" ry="56" fill="${url(id('dip'))}" fill-opacity="0.55"/>` +
       // The head and neck throw a soft shadow down and to the right, away from the window.
-      `<ellipse cx="${n(cx + 52)}" cy="${n(base - 20)}" rx="128" ry="74" fill="${url(id('cast'))}" fill-opacity="0.85" transform="rotate(20 ${n(cx + 52)} ${n(base - 20)})"/>` +
+      `<ellipse cx="${n(cx + 52)}" cy="${n(base - 20)}" rx="128" ry="74" fill="${url(id('cast'))}" fill-opacity="0.5" transform="rotate(20 ${n(cx + 52)} ${n(base - 20)})"/>` +
       clavicle(-1) +
       clavicle(1) +
-      `<ellipse cx="${n(cx + 1)}" cy="${n(base - 12)}" rx="18" ry="32" fill="${url(id('dip'))}" fill-opacity="0.26"/>` +
+      `<ellipse cx="${n(cx + 1)}" cy="${n(base - 12)}" rx="17" ry="24" fill="${url(id('dip'))}" fill-opacity="0.5"/>` +
       collarCast('left', 22, 0.75) +
       collarCast('right', 16, 0.6),
     )
@@ -323,7 +324,7 @@ function collarBack(ctx: ArtContext, pat: Pattern, side: Side, rng: Rng): string
   const lip = [at(neckAt(-BACK_RISE), -BACK_RISE), at(116, -BACK_RISE + 3), at(136, -96), at(158, -84)];
   const wall = [at(neckAt(-40), -40), at(neckAt(-76), -76), ...lip.slice(0, 1)];
   const area = [...lip, at(158, -8), at(neckAt(-40), -8)];
-  const edge = `${toPath([at(neckAt(-40), -8), ...wall])}${fluffy(lip, 8, dir * 2.2, rng)}${toPath([at(158, -8)]).replace('M', 'L')}Z`;
+  const edge = `${toPath([at(neckAt(-40), -8), ...wall])}${fluffy(lip, 9, dir * 2.6, rng)}${toPath([at(158, -8)]).replace('M', 'L')}Z`;
   const contact = mix(darken(t.deep, 0.42), skin.deep, 0.45);
   // Follows the neck down, then out along the slope of the shoulder.
   const neckLine = `${toPath([...lip.slice(0, 1), at(neckAt(-76), -76)])}C${[at(neckAt(-76) + 5, -50), at(neckAt(-76) + 22, -32), at(150, -22)].map((p) => `${f1(p.x)} ${f1(p.y)}`).join(' ')}`;
@@ -361,48 +362,47 @@ function collar(ctx: ArtContext, pat: Pattern, side: Side, rng: Rng): string {
   const piping = (off: number): string => toPath(shifted(pat.piping[side], dir * off));
   const poly = [...[...inner].reverse(), ...outer];
   const first = poly[0] ?? { x: 0, y: 0 };
-  const edge = `M${f1(first.x)} ${f1(first.y)}${fluffy(poly, 9, -dir * 2.4, rng)}Z`;
+  const edge = `M${f1(first.x)} ${f1(first.y)}${fluffy(poly, 9.5, -dir * 3, rng)}Z`;
   const lit = side === 'left';
 
   return (
     `<defs><clipPath id="${id('band')}"><path d="${edge}"/></clipPath></defs>` +
-    `<path d="${edge}" fill="${lit ? t.base : mix(t.base, t.half, 0.6)}"/>` +
+    `<path d="${edge}" fill="${lit ? t.base : mix(t.base, t.half, 0.5)}"/>` +
     clipped(
       id('band'),
       terry(ctx, t, polyBounds(poly)) +
-      softLine(id('roll-1'), fromOuter(2), t.deep, 22, 0.8, 6) +
-      softLine(id('roll-2'), fromOuter(20), t.shade, 24, 0.5, 6) +
-      softLine(id('roll-3'), fromInner(0), t.shade, lit ? 16 : 26, 0.85, 6) +
-      softLine(id('roll-4'), fromInner(32), t.lit, 26, lit ? 0.9 : 0.6, 6) +
-      line(piping(1.8), darken(mix(robe.trim, robe.shade, 0.3), 0.24), 9, 0.5) +
+      softLine(id('roll-1'), fromOuter(0), t.deep, lit ? 14 : 20, 0.75, 6, 12) +
+      softLine(id('roll-3'), fromInner(0), t.shade, lit ? 16 : 26, lit ? 0.7 : 0.95, 7, 12) +
+      softLine(id('roll-4'), fromInner(34), t.lit, 30, lit ? 1 : 0.75, 7, 10) +
+      line(piping(1.8), darken(mix(robe.trim, ROOM_SHADE, 0.4), 0.18), 9, 0.5) +
       line(piping(0), robe.trim, 8) +
       line(piping(1.4), lighten(robe.trim, 0.6), 2.2, 0.75),
     )
   );
 }
 
-/** A cloth fold: a tapered valley with a lit ridge beside it. Offsets are from the neck base. */
+/** A cloth fold as offsets from the neck base: the crease runs `from`, `bend`, `to`; its shadow melts away over `w`. */
 interface Fold {
   from: [number, number];
   bend: [number, number];
   to: [number, number];
+  /** Width of the shadow at the hem. Positive falls outward (toward the sleeve), negative inward. */
   w: number;
   /** 0..1 strength. */
   a: number;
 }
 
+/** Three folds a side: the drape across the chest, the tuck where the arm meets the body, and one pull on the sleeve. */
 const FOLDS: Record<Side, readonly Fold[]> = {
   left: [
-    { from: [246, 40], bend: [214, 150], to: [120, 262], w: 26, a: 0.75 },
-    { from: [238, 118], bend: [222, 190], to: [186, 262], w: 20, a: 0.7 },
-    { from: [300, 26], bend: [350, 96], to: [340, 262], w: 26, a: 0.6 },
-    { from: [256, 172], bend: [300, 188], to: [340, 246], w: 20, a: 0.45 },
+    { from: [214, 74], bend: [190, 176], to: [106, 262], w: 56, a: 0.7 },
+    { from: [244, 22], bend: [246, 146], to: [272, 262], w: -46, a: 0.85 },
+    { from: [276, 96], bend: [322, 146], to: [350, 262], w: -42, a: 0.6 },
   ],
   right: [
-    { from: [244, 58], bend: [206, 146], to: [92, 250], w: 28, a: 0.85 },
-    { from: [240, 140], bend: [214, 206], to: [160, 262], w: 20, a: 0.75 },
-    { from: [312, 40], bend: [344, 120], to: [322, 262], w: 24, a: 0.75 },
-    { from: [256, 138], bend: [292, 168], to: [326, 236], w: 20, a: 0.45 },
+    { from: [220, 84], bend: [186, 172], to: [82, 256], w: 58, a: 0.78 },
+    { from: [244, 22], bend: [248, 144], to: [270, 262], w: -48, a: 0.95 },
+    { from: [280, 78], bend: [326, 136], to: [344, 262], w: -42, a: 0.68 },
   ],
 };
 
@@ -417,49 +417,52 @@ function panel(ctx: ArtContext, pat: Pattern, side: Side, rng: Rng): string {
   const start = shoulder[0] ?? { x: 0, y: 0 };
   // The front runs from the shoulder, down the sleeve, along the hem and back up under the collar.
   const front = [...pat.inner[side]].reverse().filter((p) => p.y > base - 40);
-  const outline = `M${f1(start.x)} ${f1(start.y)}${fluffy(shoulder, 10, dir * 2.4, rng)}${toPath(front).replace('M', 'L')}Z`;
+  const outline = `M${f1(start.x)} ${f1(start.y)}${fluffy(shoulder, 10.5, dir * 3, rng)}${toPath(front).replace('M', 'L')}Z`;
   const lit = side === 'left';
 
-  // Nested copies, fat to thin, give each fold a feathered edge.
-  const wedge = ({ from, bend, to, w }: Fold, off: number, grow: number): string => {
-    const tip = Math.max(0, grow);
-    const x = (v: number): number => v + off;
-    return (
-      `M${at(x(from[0]) - tip, from[1] - tip * 0.6)}Q${at(x(bend[0]) - w * 0.3 - grow, bend[1])} ${at(x(to[0]) - w * 0.6 - grow, to[1])}` +
-      `L${at(x(to[0]) + w * 0.6 + grow, to[1])}Q${at(x(bend[0]) + w * 0.4 + grow, bend[1])} ${at(x(from[0]) + tip, from[1] - tip * 0.6)}Z`
-    );
-  };
-  const softFold = (f: Fold, off: number, color: string, a: number): string => {
-    const steps = 9;
-    const thin = Math.min(9, f.w * 0.32);
-    return `<g fill="${color}">${falloff(a, steps)
-      .map((alpha, i) => `<path d="${wedge(f, off, 9 - ((9 + thin) * i) / (steps - 1))}" fill-opacity="${alpha.toFixed(3)}"/>`)
+  // Nested copies share the crease and step back toward it, so one edge is crisp and the other melts.
+  const wedge = ({ from, bend, to }: Fold, w: number): string =>
+    `M${at(from[0], from[1])}Q${at(bend[0], bend[1])} ${at(to[0], to[1])}L${at(to[0] + w, to[1])}Q${at(bend[0] + w * 0.62, bend[1] - Math.abs(w) * 0.12)} ${at(from[0], from[1])}Z`;
+  const shadow = (f: Fold): string =>
+    `<g fill="${url(id(`dark-${FOLDS[side].indexOf(f)}`))}">${falloff(f.a, 10)
+      .map((alpha, i) => `<path d="${wedge(f, f.w * (1 - (i / 10) * 0.94))}" fill-opacity="${alpha.toFixed(3)}"/>`)
       .join('')}</g>`;
-  };
-  const valleys = FOLDS[side].map((f) => softFold(f, 0, t.deep, f.a)).join('');
-  // Each ridge sits on the outer side of its valley.
-  const ridges = FOLDS[side].map((f) => softFold(f, f.w * 0.95, t.lit, lit ? 0.7 : 0.5)).join('');
+  // The cloth rolls over into light just across the crease.
+  const roll = (f: Fold): string =>
+    `<g fill="${url(id(`light-${FOLDS[side].indexOf(f)}`))}">${falloff(lit ? 0.95 : 0.7, 7)
+      .map((alpha, i) => `<path d="${wedge(f, -f.w * 0.62 * (1 - (i / 7) * 0.92))}" fill-opacity="${alpha.toFixed(3)}"/>`)
+      .join('')}</g>`;
+  // Every fold is born out of flat cloth: its tones fade in along the crease.
+  const fadeIn = (f: Fold, i: number): string =>
+    (['dark', 'light'] as const)
+      .map((k) => {
+        const c = k === 'dark' ? t.deep : t.lit;
+        const stops = [{ o: 0, c, a: 0 }, { o: 0.22, c, a: 0.35 }, { o: 0.5, c, a: 0.9 }, { o: 1, c }];
+        return linear(id(`${k}-${i}`), stops, cx + dir * f.from[0], base + f.from[1], cx + dir * f.to[0], base + f.to[1], true);
+      })
+      .join('');
+  const folds = FOLDS[side].map((f) => roll(f) + shadow(f)).join('');
   const seamPts = pat.seam[side];
 
   return (
-    `<defs>` +
+    `<defs>${FOLDS[side].map(fadeIn).join('')}` +
     linear(id('cloth'), [
-      { o: 0, c: lit ? mix(t.base, t.lit, 0.5) : t.base },
-      { o: 0.55, c: lit ? t.base : mix(t.base, t.half, 0.7) },
-      { o: 1, c: lit ? t.half : mix(t.half, t.shade, 0.4) },
+      { o: 0, c: lit ? mix(t.base, t.lit, 0.6) : t.base },
+      { o: 0.55, c: lit ? t.base : mix(t.base, t.half, 0.5) },
+      { o: 1, c: lit ? mix(t.base, t.half, 0.6) : t.half },
     ], cx + dir * 180, base - 50, cx + dir * 260, base + drop, true) +
     `<clipPath id="${id('panel')}"><path d="${outline}"/></clipPath></defs>` +
     `<path d="${outline}" fill="${url(id('cloth'))}"/>` +
     clipped(
       id('panel'),
       terry(ctx, t, polyBounds([...shoulder, ...pat.outer[side]])) +
-      softLine(id('edge'), toPath(shifted(shoulder, dir * -4)), lit ? t.shade : t.deep, 26, lit ? 0.5 : 0.7, 6) +
-      softLine(id('cap'), toPath(shifted(shoulder.filter((p) => p.y < base + 70), dir * -24)), t.lit, 30, lit ? 0.9 : 0.5, 6) +
-      ridges +
-      valleys +
-      softLine(id('tuck'), toPath(shifted(seamPts, 4)), t.deep, 16, 0.6, 6) +
-      softLine(id('drape'), toPath(shifted(pat.outer[side], dir * 6)), t.deep, 34, 0.9, 6) +
-      line(toPath(seamPts), darken(t.deep, 0.08), 2.4, 0.55),
+      softLine(id('edge'), toPath(shifted(shoulder, dir * -2)), t.deep, 26, lit ? 0.4 : 0.75, 8, 12) +
+      softLine(id('cap'), toPath(shifted(shoulder.filter((p) => p.y < base + 190), dir * -36)), t.lit, 32, lit ? 0.85 : 0.5, 9, 12) +
+      folds +
+      // One soft shadow under the collar, falling down and away from the light.
+      softLine(id('drape'), toPath(shifted(pat.outer[side], dir * (lit ? 2 : 6))), t.deep, lit ? 14 : 22, lit ? 0.85 : 1, 7, 14) +
+      softLine(id('tuck'), toPath(shifted(seamPts, 3)), t.deep, 8, 0.55, 5, 10) +
+      line(toPath(seamPts), t.deep, 1.8, 0.7),
     )
   );
 }

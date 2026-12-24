@@ -1,50 +1,177 @@
 /**
- * Nose: minimal and soft. A short shadow beside the bridge, a rounded tip, two nostril hints and a
- * small glint. No outline; everything melts into the skin underneath.
+ * Nose: minimal and soft, no outline. A shadow plane beside the bridge, a lit tip that turns under,
+ * two nostril hints and a cast shadow on the lip.
  *
- * One drawing, five noses: `noseForm` reads how broad, how chiselled and how high-bridged the nose
- * is off the girl's own geometry, and every radius and curve below follows from those three numbers.
+ * One drawing, five noses. `noseForm` reads the girl's own geometry and blends between a few
+ * qualities: small and upturned, straight and strong, soft and round, long and defined, broad and
+ * full. Each quality has its own mark (a tip glint, a lit ridge, an under-curve, full wings), so
+ * noses differ in what is drawn, not only in size.
  *
  * @author Krish Kowli
  */
 import { darken, mix } from '../color';
 import { linear, n, sid, url } from '../svg';
-import type { Geometry, LayerDef } from '../types';
-import { feather, puff } from './skin';
+import type { ArtContext, Geometry, LayerDef } from '../types';
+import { faceForm, feather, puff } from './skin';
 
 type Side = 1 | -1;
 
 const clamp01 = (v: number): number => Math.max(0, Math.min(1, v));
 
-interface NoseForm {
-  /** Half-width of the bridge. */
-  bridge: number;
-  /** 0 = low, soft bridge; 1 = high, clearly lit bridge. */
-  height: number;
-  /** 0 = narrow with fine nostrils, 1 = broad with a round tip and open nostrils. */
+export interface NoseForm {
+  /** 0 = narrow with fine nostrils, 1 = full wings and a round, broad tip. */
   broad: number;
-  /** 0 = soft button, 1 = straight and defined. */
-  chisel: number;
-  /** Tip ball radii and how far the tip turns up. */
-  ballX: number;
-  ballY: number;
-  lift: number;
+  /** 0 = low, soft bridge with no line; 1 = high, clearly lit bridge. */
+  bridge: number;
+  /** 1 = short nose whose tip turns up. */
+  pert: number;
+  /** 1 = straight, strong and squared at the tip. */
+  strong: number;
+  /** 1 = long nose with a defined, slightly lowered tip. */
+  long: number;
+  /** 1 = soft round tip that sits low. */
+  button: number;
 }
 
-function noseForm(geo: Geometry): NoseForm {
-  const wh = geo.nose.wingHalf;
-  const broad = clamp01((wh / 34 - 0.86) / 0.32);
-  const chisel = clamp01((geo.faceHalfWidthAt(geo.mouth.cy + 4) - 142) / 10.5);
-  const height = clamp01(0.25 + geo.eyes.right.lid * 0.75);
+/** Reads the qualities of one girl's nose off her geometry. */
+export function noseForm(geo: Geometry): NoseForm {
+  const { wingHalf, tipY, bridgeBottom } = geo.nose;
+  const length = tipY - bridgeBottom - 37;
+  const broad = clamp01((wingHalf / 34 - 0.94) / 0.26);
+  const bridge = clamp01((geo.eyes.right.lid - 0.3) / 0.55);
+  const slim = 1 - broad;
   return {
     broad,
-    chisel,
-    height,
-    bridge: 8 + 8 * broad + 5 * (1 - height) - 1.5 * chisel,
-    ballX: wh * (0.55 + 0.08 * broad - 0.16 * chisel + 0.2 * (1 - height)),
-    ballY: 15 + 5 * broad - 2 * chisel,
-    lift: 8 * (1 - broad) * (1 - chisel) * (height - 0.2),
+    bridge: bridge * (1 - 0.35 * broad),
+    pert: clamp01(-length / 8) * bridge * slim,
+    strong: faceForm(geo).square * bridge * slim,
+    long: clamp01(length / 7) * bridge,
+    button: (1 - bridge) * slim,
   };
+}
+
+function build(ctx: ArtContext): string {
+  const { geo, skin } = ctx;
+  const { cx, wingHalf: wh, bridgeTop, nostrilGap } = geo.nose;
+  const { broad, bridge, pert, strong, long, button } = noseForm(geo);
+  const id = (name: string): string => sid(ctx, 'nose', name);
+  const both = (fn: (d: Side) => string): string => fn(-1) + fn(1);
+  const crease = mix(skin.shade, skin.deep, 0.85);
+  const pit = darken(mix(skin.deep, skin.lipDeep, 0.35), 0.26);
+
+  // Tip ball: high on an upturned nose, low and round on a soft one, squarer on a strong one.
+  const ballX = wh * (0.56 + 0.12 * broad + 0.2 * button - 0.06 * pert - 0.04 * strong);
+  const ballY = 15 + 5 * broad + 6 * button + 1.5 * long;
+  const tipY = geo.nose.tipY - 11 - 5 * pert + 5 * button + 2 * long;
+  const ny = geo.nose.nostrilY - 5 * pert + 2 * button;
+  const gap = nostrilGap * (1 - 0.06 * strong);
+  const ridgeW = 6.5 + 5 * broad + 2.5 * strong + 5 * button - 1.5 * pert;
+
+  const defs =
+    feather(id('shade'), mix(skin.shade, skin.deep, 0.12)) +
+    feather(id('warm'), mix(skin.shade, skin.deep, 0.62)) +
+    feather(id('light'), mix(skin.light, skin.highlight, 0.2)) +
+    feather(id('glint'), skin.highlight) +
+    linear(id('plane'), [
+      { o: 0, c: skin.shade, a: 0 },
+      { o: 0.3, c: mix(skin.shade, skin.deep, 0.1), a: 0.7 },
+      { o: 0.72, c: mix(skin.shade, skin.deep, 0.2), a: 0.6 },
+      { o: 1, c: mix(skin.shade, skin.deep, 0.3), a: 0 },
+    ]) +
+    linear(id('line'), [
+      { o: 0, c: skin.highlight, a: 0 },
+      { o: 0.22, c: skin.highlight, a: 0.75 },
+      { o: 0.7, c: skin.highlight, a: 0.9 },
+      { o: 1, c: skin.highlight, a: 0 },
+    ]) +
+    linear(id('wing'), [
+      { o: 0, c: crease, a: 0 },
+      { o: 0.45, c: crease, a: 0.9 },
+      { o: 0.8, c: crease, a: 0.75 },
+      { o: 1, c: crease, a: 0 },
+    ]) +
+    linear(id('nostril'), [
+      { o: 0, c: pit },
+      { o: 0.5, c: pit, a: 0.92 },
+      { o: 1, c: skin.deep, a: 0.3 },
+    ]);
+
+  // Bridge walls: a shadow that starts at the inner brow and slides down the side of the nose. A
+  // low bridge has almost none, so nothing draws a line where there is no edge.
+  const top = bridgeTop - 20;
+  const wall = (d: Side): string => {
+    const near = d < 0 ? 0.5 : 1;
+    const x = (v: number): number => n(cx + d * v);
+    const foot = tipY - 6 + 4 * long;
+    const at = ridgeW + 3;
+    const k = (0.12 + 0.24 * bridge + 0.16 * strong + 0.12 * long) * near;
+    // The inner edge of the plane is the crisp one; the outer edge melts toward the eye.
+    const slab = (reach: number, a: number): string =>
+      `<path d="M${x(at + 12)} ${n(top)}C${x(at - 1)} ${n(top + 40)} ${x(at)} ${n(foot - 40)} ${x(ballX * 0.8)} ${n(foot)}` +
+      `C${x(at + reach * 0.8)} ${n(foot - 26)} ${x(at + reach * 0.8)} ${n(top + 52)} ${x(at + 14 + reach)} ${n(top)}Z" fill="${url(id('plane'))}" fill-opacity="${n(a)}"/>`;
+    return (
+      puff(id('shade'), cx + d * (at + 13 + 2 * broad), bridgeTop + 22, 15 + 3 * broad, 62 + 10 * long, k * 1.05, d * 6) +
+      slab(13, k * 0.34) +
+      slab(8.5, k * 0.36) +
+      slab(4.5, k * (0.24 + 0.4 * strong + 0.2 * long)) +
+      puff(id('shade'), cx + d * (ballX + 4), tipY - 5, 10 + 3 * broad, 20 + 2 * long, (0.34 + 0.12 * broad) * near + 0.08, d * -12)
+    );
+  };
+
+  // Ridge light. Only a defined bridge earns a line; a straight strong one is wide and crisp, a long
+  // one runs slim right down to the tip.
+  const lineTop = bridgeTop - 14 - 8 * long;
+  const lineEnd = tipY - 6 - 16 * pert + 8 * long + 4 * strong;
+  const lw = 2.4 + 2.6 * strong + 0.7 * long + 1.6 * broad;
+  const lineShape = (w: number): string =>
+    `M${n(cx - 2 - w * 0.5)} ${n(lineTop)}C${n(cx - 2 - w * 1.1)} ${n(lineTop + 40)} ${n(cx - 2 - w)} ${n(lineEnd - 24)} ${n(cx - 2)} ${n(lineEnd)}C${n(cx - 2 + w)} ${n(lineEnd - 24)} ${n(cx - 2 + w * 1.1)} ${n(lineTop + 40)} ${n(cx - 2 + w * 0.5)} ${n(lineTop)}Z`;
+  const lineA = clamp01(0.12 * bridge + 0.42 * strong + 0.4 * long) * (1 - pert);
+  const midY = (bridgeTop + tipY) / 2;
+  const ridge =
+    puff(id('light'), cx - 1, midY + 14 * button, ridgeW + 7, 58 - 16 * button - 10 * pert, 0.5 + 0.2 * bridge) +
+    [2.1, 1.4, 0.8].map((w) => `<path d="${lineShape(lw * w)}" fill="${url(id('line'))}" fill-opacity="${n(lineA * 0.55)}"/>`).join('');
+
+  // Under the tip: the nose casts a soft shadow, and the ball turns under into it.
+  const under =
+    puff(id('warm'), cx + 3, ny + 7 + 2 * long, wh * (0.78 + 0.2 * broad), 11 + 3 * broad + 2 * long, 0.56 + 0.1 * long) +
+    puff(id('warm'), cx + 2, tipY + ballY * 0.8, ballX * 1.02, 8 + 2 * broad, 0.34 + 0.3 * button + 0.12 * broad);
+  // The curve below the tip: a wide smile under a soft round tip, a small tight one under a pert one.
+  const uw = gap * (0.6 + 0.34 * button + 0.1 * broad);
+  const ub = 7 + 6 * button + 3.5 * long + 1.5 * strong - 2 * pert;
+  const uy = ny + 1 - 1.5 * button;
+  const underLine = `<path d="M${n(cx - uw)} ${n(uy)}C${n(cx - uw * 0.6)} ${n(uy + ub)} ${n(cx + uw * 0.6)} ${n(uy + ub)} ${n(cx + uw)} ${n(uy)}C${n(cx + uw * 0.6)} ${n(uy + ub * 0.6)} ${n(cx - uw * 0.6)} ${n(uy + ub * 0.6)} ${n(cx - uw)} ${n(uy)}Z" fill="${crease}" fill-opacity="${n(0.5 + 0.12 * long + 0.1 * button)}"/>`;
+  const ball = puff(id('light'), cx - 1, tipY, ballX * 1.22, ballY * 1.25, 0.74 + 0.16 * button);
+
+  // Wings: a tapered crease hugging a lit lobe. Full wings are round and softly shaded, fine ones tuck in.
+  const wing = (d: Side): string => {
+    const x = (k: number): number => n(cx + d * wh * k);
+    const far = d > 0 ? 1 : 0.8;
+    const out = 1.08 + 0.14 * broad;
+    const wt = ny - 15 - 9 * broad + 3 * pert;
+    const w = 0.06 + 0.05 * broad;
+    return (
+      puff(id('warm'), cx + d * wh * (1.02 + 0.1 * broad), ny - 3, 9 + 7 * broad, 14 + 6 * broad, (0.3 + 0.12 * broad) * far, d * -10) +
+      puff(id('light'), cx + d * wh * (0.8 + 0.02 * broad), ny - 7 - 2 * broad, wh * (0.2 + 0.09 * broad) + 1, 9 + 4 * broad, 0.44 + 0.24 * broad) +
+      `<path d="M${x(0.84)} ${n(wt)}C${x(out)} ${n(wt + 2)} ${x(out + 0.05)} ${n(ny + 3)} ${x(0.76)} ${n(ny + 6)}C${x(out - w)} ${n(ny + 1)} ${x(out - w * 1.6)} ${n(wt + 6)} ${x(0.84)} ${n(wt)}Z" fill="${url(id('wing'))}" fill-opacity="${n((0.36 + 0.3 * broad + 0.16 * bridge - 0.1 * pert) * far)}"/>`
+    );
+  };
+
+  // Nostrils: soft arches, dark at the rim. An upturned tip shows more of them, a long one hides them.
+  const nostril = (d: Side): string => {
+    const l = wh * 0.2 + 3.4 * broad - 0.8 * strong - 0.6 * long;
+    const h = 3 + 1.8 * broad + 1.5 * pert - 0.7 * long - 0.4 * button;
+    const p = (u: number, v: number): string => `${n(cx + d * (gap + 0.5 + u * l))} ${n(ny + 0.5 + v * h + u * (2.4 - 1.6 * broad + 1.4 * long - 1.4 * pert))}`;
+    return `<path d="M${p(-1, 0.6)}C${p(-0.85, -0.9)} ${p(0.2, -1.5)} ${p(0.92, -0.3)}C${p(1.12, 0.35)} ${p(0.6, 0.7)} ${p(0.05, 0.62)}C${p(-0.4, 0.55)} ${p(-0.75, 0.95)} ${p(-1, 0.6)}Z" fill="${url(id('nostril'))}"/>`;
+  };
+
+  // Tip glint: small and high on a pert nose, wide and soft on a round or broad one, a slim drop on a long one.
+  const gx = 6 + 6 * broad + 6 * button - 1.2 * long + 1.5 * strong;
+  const gy = 5.5 + 1.5 * broad + 1.5 * button + 3.5 * long - 0.8 * pert;
+  const glint =
+    puff(id('glint'), cx - 2 - ballX * 0.12, tipY - 3 - 3 * pert, gx * 1.5, gy * 1.5, 0.42 + 0.12 * broad) +
+    puff(id('glint'), cx - 2 - ballX * 0.16, tipY - 4 - 3 * pert, gx, gy, 0.86 - 0.34 * button - 0.28 * broad, -12 * (1 - long));
+
+  return `<defs>${defs}</defs>${both(wall)}${ridge}${under}${ball}${both(wing)}${underLine}${both(nostril)}${glint}`;
 }
 
 export const noseLayers: LayerDef[] = [
@@ -52,78 +179,9 @@ export const noseLayers: LayerDef[] = [
     id: 'nose',
     z: 22,
     bounds: ({ geo }) => {
-      const half = Math.ceil(geo.nose.wingHalf) + 22;
-      return { x: geo.cx - half, y: geo.nose.bridgeTop - 34, w: half * 2, h: geo.nose.nostrilY - geo.nose.bridgeTop + 66 };
+      const half = Math.ceil(geo.nose.wingHalf) + 26;
+      return { x: geo.cx - half, y: geo.nose.bridgeTop - 34, w: half * 2, h: Math.ceil(geo.nose.nostrilY - geo.nose.bridgeTop + 70) };
     },
-    build: (ctx) => {
-      const { geo, skin } = ctx;
-      const { cx, wingHalf: wh, bridgeTop, bridgeBottom, nostrilGap: gap } = geo.nose;
-      const { broad, chisel, height, bridge: bh, ballX, ballY, lift } = noseForm(geo);
-      const tipY = geo.nose.tipY - lift;
-      const ny = geo.nose.nostrilY - lift * 0.7;
-      const id = (name: string): string => sid(ctx, 'nose', name);
-      const crease = mix(skin.shade, skin.deep, 0.8);
-      const pit = darken(mix(skin.deep, skin.lipDeep, 0.35), 0.24);
-      const defs =
-        feather(id('shade'), skin.shade) +
-        feather(id('warm'), mix(skin.shade, skin.deep, 0.65)) +
-        feather(id('light'), skin.light) +
-        feather(id('glint'), skin.highlight) +
-        linear(id('wing'), [
-          { o: 0, c: crease, a: 0 },
-          { o: 0.45, c: crease, a: 0.85 },
-          { o: 0.8, c: crease, a: 0.7 },
-          { o: 1, c: crease, a: 0 },
-        ]) +
-        linear(id('nostril'), [
-          { o: 0, c: pit },
-          { o: 0.45, c: pit, a: 0.92 },
-          { o: 1, c: skin.deep, a: 0.25 },
-        ]);
-
-      // Bridge: a short shadow on the far side that is gone just below the eye corner, and a much
-      // fainter plane on the near side so the two halves agree.
-      const wall = (d: Side, a: number): string =>
-        puff(id('shade'), cx + d * (bh + 19), bridgeTop + 12, 20 + 3 * broad, 50, a * (0.45 + 0.55 * height), d * 7) +
-        puff(id('shade'), cx + d * (ballX + 5), tipY - 17, 10 + 2 * broad, 21, a * 0.75, d * -10);
-      const ridgeY = (bridgeTop + bridgeBottom) / 2 + 12 + 20 * (1 - height);
-      const ridge = puff(id('light'), cx - 2, ridgeY, bh * 0.75 + 5 - 2.5 * chisel, 74 - 34 * (1 - height), 0.58 + 0.12 * chisel);
-      const bridge = wall(1, 0.42) + wall(-1, 0.2) + ridge;
-
-      // Tip: a soft ball that turns under into the shadow it casts on the lip.
-      const under =
-        puff(id('warm'), cx + 3, ny + 6 + chisel * 2, wh * (0.84 + 0.12 * broad), 11 + 2 * broad, 0.52) +
-        `<path d="M${n(cx - gap * 0.62)} ${n(ny + 1)}Q${n(cx)} ${n(ny + 8 + 5 * chisel)} ${n(cx + gap * 0.62)} ${n(ny + 1)}Q${n(cx)} ${n(ny + 3.5 + 5 * chisel)} ${n(cx - gap * 0.62)} ${n(ny + 1)}Z" fill="${crease}" fill-opacity="0.55"/>`;
-      const ball = puff(id('light'), cx - 1, tipY - 12, ballX * 1.15, ballY * 1.25, 0.72);
-
-      // Wings: a tapered crease hugging a small lit lobe. Broad noses flare, narrow ones tuck in.
-      const wing = (d: Side): string => {
-        const x = (k: number): number => n(cx + d * wh * k);
-        const far = d > 0 ? 1 : 0.78;
-        const out = 1.1 + 0.08 * broad;
-        const top = ny - 17 - 5 * broad;
-        const w = 0.07 + 0.05 * broad;
-        return (
-          puff(id('warm'), cx + d * wh * (1 + 0.04 * broad), ny - 3, 9 + 4 * broad, 15 + 3 * broad, (0.34 + 0.16 * broad) * far, d * -10) +
-          puff(id('light'), cx + d * wh * 0.8, ny - 8, wh * 0.2 + 1, 9 + 2 * broad, 0.5) +
-          `<path d="M${x(0.82)} ${n(top)}C${x(out)} ${n(top + 3)} ${x(out + 0.04)} ${n(ny + 3)} ${x(0.76)} ${n(ny + 6)}C${x(out - w)} ${n(ny + 1)} ${x(out - w * 1.6)} ${n(top + 6)} ${x(0.82)} ${n(top)}Z" fill="${url(id('wing'))}" fill-opacity="${n((0.42 + 0.34 * broad + 0.12 * height) * far)}"/>`
-        );
-      };
-
-      // Nostrils: soft arches, dark at the rim and open below. Finer and steeper on narrow noses.
-      const nostril = (d: Side): string => {
-        const l = wh * 0.215 + 2.2 * broad - 1.2 * chisel;
-        const h = 3 + 1.9 * broad - 0.6 * chisel + 0.28 * lift;
-        const c = { x: gap + 0.5, y: ny + 0.5 };
-        const p = (u: number, v: number): string => `${n(cx + d * (c.x + u * l))} ${n(c.y + v * h + u * (2.2 - 1.2 * broad))}`;
-        return `<path d="M${p(-1, 0.6)}C${p(-0.85, -0.9)} ${p(0.2, -1.5)} ${p(0.92, -0.3)}C${p(1.12, 0.35)} ${p(0.6, 0.7)} ${p(0.05, 0.62)}C${p(-0.4, 0.55)} ${p(-0.75, 0.95)} ${p(-1, 0.6)}Z" fill="${url(id('nostril'))}"/>`;
-      };
-
-      const glints =
-        puff(id('glint'), cx - 3, ridgeY + 2, 3.5 + bh * 0.22, 44 - 22 * (1 - height), 0.3 + 0.32 * height) +
-        puff(id('glint'), cx - 1 - ballX * 0.25, tipY - 14, 7 + 4 * broad - 1.5 * chisel + 5 * (1 - height), 6 + 2 * broad, 0.62 + 0.33 * height, -14);
-
-      return `<defs>${defs}</defs>${bridge}${under}${ball}${wing(-1)}${wing(1)}${nostril(-1)}${nostril(1)}${glints}`;
-    },
+    build,
   },
 ];

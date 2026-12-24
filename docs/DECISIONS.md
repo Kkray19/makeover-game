@@ -20,6 +20,10 @@ One line per default I picked, with the reason.
 - Pimples are drawn bigger than life (11 to 17 px on the stage). At real size they were 3 to 5 px on a phone, too small to read or pop.
 - `npm run art:render` uses `@resvg/resvg-js` (dev only) to preview art without a browser. The browser is still the final judge.
 - `src/art/layers.test.ts` renders every layer for all five girls and three hair types, and fails on invalid markup or art drawn outside a layer's bounds.
+- The closed smile is part of the lip outline (`SMILE_LIFT` in `geometry.ts`), shared by the bad-day and finished mouths. One outline means the lipstick swap under the finger never shows a fringe; the bad-day mouth looks glum through chapped texture and corner shadow instead.
+- Faces differ through data: face width, jaw, eye size, tilt, lid fold, eye spacing, brow arch, nose width and lip fullness. No girl gets her own drawing code.
+- `npm run art:render --crop` renders the whole stage and then cuts out the pixels. Cropping with a tighter SVG viewBox crashes resvg when a clipped layer falls outside the crop.
+- Texture memory is estimated at 18 to 23 MB for one girl on an iPhone (computed from layer sizes, not measured). Hair textures are sized for the bigger bad-day look, so passing the look to the hair bounds would save memory later.
 
 ## The five girls (data in `src/data/girls.ts`)
 - Names and one-liners: Poppy (very fair), Tessa (tan white), Hana (Asian), Anika (brown), Imani (Black). Placeholder names, easy to change.

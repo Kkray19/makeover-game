@@ -11,15 +11,19 @@ Read `docs/BRIEF.md` first. Update this file before every push.
 - Screens: the playable art test (pimple remover, then lipstick, then a finished-look toggle, art-test controls for skin tone and hair type) and `#gallery`.
 
 ## In progress
-- **Milestone 1: Art test** on branch `milestone-1-art-test`. Seven artist agents are replacing the blockout layers with real art; a blind three-critic panel then scores it. After that: fix the critics' blockers, screenshots, draft PR, honest verdict on the art.
+- **Milestone 1: Art test** on branch `milestone-1-art-test`.
+  - Round 1 art is in: every layer is real art, no blockouts left. Three blind critics scored it 5 to 7 out of 10 and none called it shippable. Main complaints: a blank, stern finished face, five faces that looked like one recoloured, and stiff styled hair.
+  - Shared fixes for that are in: a smile built into the lip outline, a calmer iris, new eye-spacing and brow-arch features, more varied face data, a smoother jaw and ear.
+  - Round 2 (six artists on expression, noses, eyes and all three hair types, then the critics again) was cut off by a computer restart before any file changed, and is being run again.
+  - Then: re-test both tools, screenshots, draft PR, honest verdict on the art.
 
 ## Next
 - Show Krish milestone 1, give the verdict, and wait for the go-ahead before milestone 2 (one tiny full loop).
 
 ## Open questions
-- None yet.
+- Krish wants a github.io link to share for testing once milestone 1 is merged. A Pages site is public even when the repo is private, so agree how to host it first.
 
 ## Known gaps / not verified
 - iOS Safari: the iOS Simulator on the dev Mac hung at boot, so the art and touch were only checked in a desktop browser at iPhone size. Check on a real phone.
-- Texture memory is estimated at about 20 MB on an iPhone for one girl (see `docs/DECISIONS.md`); not yet measured on a device.
+- Texture memory is estimated at 18 to 23 MB on an iPhone for one girl (see `docs/DECISIONS.md`); not yet measured on a device.
 - Sound and haptics are milestone 6.

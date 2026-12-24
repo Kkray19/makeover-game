@@ -5,7 +5,7 @@
  *
  * Coils are shared templates: springs seen from the side, ending in a curled tip, and swirls seen
  * end-on. Each is drawn once with tapered ribbons, fine strand lines and a soft highlight, then
- * painted in the six hair values through inherited colours, so a shaded coil costs a few bytes.
+ * painted in the seven hair values through inherited colours, so a shaded coil costs a few bytes.
  *
  * @author Krish Kowli
  */
@@ -66,8 +66,8 @@ const HEAD_Y = 420;
 type Bump = readonly [deg: number, px: number, width: number];
 
 const OUTLINE: Record<HairState, { base: number; bumps: readonly Bump[] }> = {
-  // A soft, rounded crown that tucks in under the jaw.
-  styled: { base: 344, bumps: [[3, 20, 34], [-104, 8, 26], [104, 10, 26], [180, -26, 34], [-50, 5, 13], [47, 7, 13]] },
+  // A soft, even round crown with full lower corners that tuck in under the jaw.
+  styled: { base: 345, bumps: [[0, 17, 40], [-120, 12, 28], [120, 12, 28], [180, -30, 24]] },
   // Slept flat on one side, exploded on the other.
   wild: {
     base: 332,
@@ -107,20 +107,17 @@ function faceWindow(ctx: ArtContext, state: HairState): Point[] {
   const hw = faceHalfWidthAt(452);
   // Keep the brow tails clear on narrow faces.
   const temple = Math.max(hw * 0.96, brows.right.tail.x - cx + 9);
-  const side = (s: number): Point[] => {
-    // The styled fringe is fuller on one side, like a soft side part.
-    const drop = wild ? 0 : s > 0 ? 9 : -5;
-    return [
-      { x: cx + s * hw * 0.3, y: top + 2 + drop },
-      { x: cx + s * hw * 0.57, y: top + 17 + drop },
-      { x: cx + s * hw * 0.8, y: top + 50 + drop * 0.6 },
-      { x: cx + s * temple * 0.97, y: top + 100 },
-      { x: cx + s * temple, y: top + 160 },
-      { x: cx + s * (faceHalfWidthAt(560) - 4), y: 560 },
-      { x: cx + s * (faceHalfWidthAt(620) + 2), y: 620 },
-      { x: cx + s * (faceHalfWidthAt(670) + 10), y: 672 },
-    ];
-  };
+  // One even arch from temple to temple.
+  const side = (s: number): Point[] => [
+    { x: cx + s * hw * 0.3, y: top + (wild ? 2 : 5) },
+    { x: cx + s * hw * 0.57, y: top + (wild ? 17 : 21) },
+    { x: cx + s * hw * 0.8, y: top + (wild ? 50 : 53) },
+    { x: cx + s * temple * 0.97, y: top + 100 },
+    { x: cx + s * temple, y: top + 160 },
+    { x: cx + s * (faceHalfWidthAt(560) - 4), y: 560 },
+    { x: cx + s * (faceHalfWidthAt(620) + 2), y: 620 },
+    { x: cx + s * (faceHalfWidthAt(670) + 10), y: 672 },
+  ];
   return spline([...side(-1).reverse(), { x: cx, y: top }, ...side(1)], 6);
 }
 
@@ -211,7 +208,8 @@ const newStrokes = (): Strokes => ({ under: new Pen(), body: new Pen(), hairs: n
 const strokesXml = (s: Strokes, w: number): string =>
   `<path d="${s.under.d}" fill="currentColor" stroke="none"/><path d="${s.body.d}" stroke="none"/>` +
   `<path d="${s.hairs.d}" fill="none" stroke="currentColor" stroke-opacity=".45" stroke-width="${n(w * 0.18)}"/>` +
-  `<path d="${s.lit.d}" fill="none" stroke-opacity=".42" stroke-width="${n(w)}"/><path d="${s.glint.d}" fill="none" stroke-opacity=".85" stroke-width="${n(w * 0.38)}"/>`;
+  `<path d="${s.lit.d}" fill="none" stroke-opacity=".42" stroke-width="${n(w)}"/>` +
+  (s.glint.d && `<path d="${s.glint.d}" fill="none" stroke-opacity=".85" stroke-width="${n(w * 0.38)}"/>`);
 
 /** A place on a coil's axis and the direction the coil is heading. */
 interface Stop {
@@ -240,11 +238,9 @@ function winding(stops: readonly Stop[], radius: (t: number) => number, pitch: n
     };
     s.under.ribbon((f, off) => at(f, off, 0.9), -1.5, 1.5, -1.6, 1.6);
     s.body.ribbon(at, -1.44, 1.44, -0.86, 0.86);
-    for (const off of [-0.34, 0.36]) s.hairs.trace((f) => at(f, off), -1.3, 1.25);
-    const lit = (pen: Pen, wide: number, off: number): Pen =>
-      pen.trace((f) => at(f, off), Math.max(-1.25, facing - wide), Math.min(1.25, facing + wide));
-    lit(s.lit, 0.72, lean);
-    lit(s.glint, 0.4, lean * 1.5);
+    s.hairs.trace((f) => at(f, 0.34), -1.3, 1.25);
+    // Only the curled tips glint: stripes down the side would make the coil look like a screw.
+    s.lit.trace((f) => at(f, lean), Math.max(-1.25, facing - 0.62), Math.min(1.25, facing + 0.62));
   });
   return strokesXml(s, half * 0.92);
 }
@@ -288,7 +284,7 @@ function arc(dir: number, turns: number, pitch: number, bend: number): Stop[] {
 }
 
 /** Coil radius when the tip is a curled cap: slim at the root, full at the tip. */
-const flared = (r: number) => (t: number): number => r * (0.84 + 0.16 * t);
+const flared = (r: number) => (t: number): number => r * (0.68 + 0.32 * t);
 
 /** How many directions the long and short side-on coils come in. */
 const DIRS = { o: 12, m: 6 } as const;
@@ -339,7 +335,7 @@ interface Tone {
 /** The gap colour deep inside the hair. */
 const deepOf = (h: HairPalette): string => darken(h.line, 0.1);
 
-/** Six values from the deepest underlayer to the shine band (the same recipe as the curly hair). */
+/** Six values from the deepest underlayer to the shine band (the same recipe as the curly hair), plus full sheen. */
 function toneRamp(h: HairPalette): Tone[] {
   const deep = deepOf(h);
   return [
@@ -349,19 +345,21 @@ function toneRamp(h: HairPalette): Tone[] {
     { edge: mix(h.shade, h.base, 0.15), mid: mix(h.base, h.light, 0.2), glint: mix(h.light, h.shine, 0.45) },
     { edge: mix(h.shade, h.base, 0.55), mid: mix(h.base, h.light, 0.6), glint: mix(h.light, h.shine, 0.8) },
     { edge: mix(h.shade, h.base, 0.9), mid: mix(h.light, h.shine, 0.1), glint: h.shine },
+    { edge: mix(h.base, h.light, 0.25), mid: mix(h.light, h.shine, 0.5), glint: lighten(h.shine, 0.35) },
   ];
 }
 
 const warmed = (c: string, glow: string, t: number): string => (luminance(glow) > luminance(c) ? mix(c, glow, t) : lighten(c, t * 0.4));
 
-/** Overall light on the rounded mass, 0 (shadow) to 1 (sheen). Shared by both layers. */
-function lightAt(ctx: ArtContext, x: number, y: number): number {
+/** Overall light on the rounded mass, 0 (shadow) to 1 (sheen). Shared by both layers; groomed hair shines more. */
+function lightAt(ctx: ArtContext, x: number, y: number, chaos: number): number {
   const nx = (x - ctx.geo.cx) / 345;
   const ny = (y - HEAD_Y) / 350;
   const r = Math.hypot(nx, ny);
   // The shine runs over the crown and down both sides, where the hair is narrower.
-  const sheen = gauss(r - 0.7 - 0.14 * Math.min(1, Math.abs(nx)) ** 1.5, 0.12) * clamp(1 - ny * 0.6 - nx * 0.2, 0, 1.3) * 0.25;
-  return 0.49 - 0.13 * ny - 0.07 * nx + sheen - clamp((r - 0.92) / 0.14, 0, 1) * 0.08;
+  const band = gauss(r - 0.7 - 0.14 * Math.min(1, Math.abs(nx)) ** 1.5, chaos ? 0.12 : 0.105);
+  const sheen = band * clamp(1 - ny * 0.6 - nx * (chaos ? 0.2 : 0.24), 0, 1.35) * (chaos ? 0.2 : 0.46);
+  return (chaos ? 0.49 : 0.46) - 0.13 * ny - 0.07 * nx + sheen - clamp((r - 0.92) / 0.14, 0, 1) * 0.08;
 }
 
 /** Hands out coils and remembers which templates and values the layer needs. */
@@ -379,14 +377,14 @@ class Kit {
     return sid(this.ctx, this.layer, name);
   }
   private paint(tone: number): string {
-    const t = this.ramp[clamp(tone, 0, 5)];
+    const t = this.ramp[clamp(tone, 0, 6)];
     return `fill="${t?.mid}" stroke="${t?.glint}" color="${t?.edge}"`;
   }
-  /** Value 0..1 to one of the six tones. */
-  static tone = (v: number): number => clamp(Math.floor(v * 6), 0, 5);
+  /** Value 0..1 to one of the six tones; anything brighter is full sheen. */
+  static tone = (v: number): number => clamp(Math.floor(v * 6), 0, 6);
 
   coil(shape: string, tone: number, p: Point, k = 1): string {
-    const name = `${shape}-${tone}`;
+    const name = shape + 'abcdefg'.charAt(clamp(tone, 0, 6));
     if (!this.toned.has(name)) {
       this.shapes.add(shape);
       this.toned.set(name, `<g id="${this.id(name)}" ${this.paint(tone)}><use href="#${this.id(shape)}"/></g>`);
@@ -409,7 +407,8 @@ class Kit {
         return { x: p.x - uy * side + ux * up, y: p.y + ux * side + uy * up };
       };
       near.trace(at, -1.75, 1.75);
-      if (k < stops.length - 1) far.trace(at, 1.4, 4.88);
+      // The far side joins this turn to the next one, or to the last one in a left-handed coil.
+      if (hand > 0 ? k < stops.length - 1 : k > 0) far.trace(at, 1.4, 4.88);
       lit.trace(at, facing - 0.55, facing + 0.55);
     });
     const c = this.ramp[clamp(tone, 0, 5)];
@@ -441,6 +440,9 @@ const coilFor = (kind: 'o' | 'm', dir: number, rand: Rand, chaos = 0): string =>
 /** A coil that points at us: mostly round swirls, some seen at an angle. */
 const swirlFor = (rand: Rand): string => (rand() < 0.65 ? `s${Math.floor(rand() * ROUND_SWIRLS)}` : `c${Math.floor(rand() * 6)}`);
 
+/** How far a swirl reaches from its centre, so its rim can sit exactly on an edge. */
+const swirlReach = (name: string): number => (name[0] === 's' ? pick([13, 10.5, 14, 9.5], Number(name.slice(1))) : 9);
+
 /* ------------------------------------------------------------------ puffs */
 
 interface PuffOptions {
@@ -453,6 +455,8 @@ interface PuffOptions {
   within: (p: Point) => boolean;
   /** Soft shading stays in here, so it never lands on skin or background. */
   region: (p: Point) => boolean;
+  /** Loose filler coils go in here, a coil's width clear of every edge. */
+  fill: (p: Point) => boolean;
   gap: number;
   dim: number;
   /** 0 = groomed, 1 = every coil for itself. */
@@ -463,16 +467,16 @@ interface PuffOptions {
 const PUFF = 50;
 
 /** Shared soft shading: the dark pool a puff sits in, and the shadow and light on its round form. */
-function puffShading(ctx: ArtContext, layer: string): string {
+function puffShading(ctx: ArtContext, layer: string, chaos: number): string {
   const { hair } = ctx;
   const deep = deepOf(hair);
   const blob = (name: string, color: string, stops: readonly (readonly [number, number])[]): string =>
     radial(sid(ctx, layer, name), stops.map(([o, a]) => ({ o, c: color, a })));
   const circle = (name: string, x: number, y: number, r: number): string => `<circle cx="${x}" cy="${y}" r="${r}" fill="${url(sid(ctx, layer, name))}"/>`;
   return (
-    blob('dark', deep, [[0, 0.48], [0.62, 0.34], [1, 0]]) +
-    blob('core', deep, [[0, 0.4], [0.45, 0.24], [1, 0]]) +
-    blob('sun', hair.shine, [[0, 0.2], [0.5, 0.09], [1, 0]]) +
+    blob('dark', mix(deep, hair.shade, 0.35), chaos ? [[0, 0.48], [0.62, 0.34], [1, 0]] : [[0, 0.4], [0.62, 0.27], [1, 0]]) +
+    blob('core', mix(hair.shade, hair.base, 0.2), [[0, 0.46], [0.45, 0.28], [1, 0]]) +
+    blob('sun', mix(hair.light, hair.shine, 0.6), [[0, 0.15], [0.5, 0.07], [1, 0]]) +
     `<g id="${sid(ctx, layer, 'pool')}">${circle('dark', 3, 8, 62)}</g>` +
     `<g id="${sid(ctx, layer, 'form')}">${circle('core', 14, 24, 42)}${circle('sun', -14, -20, 36)}</g>`
   );
@@ -494,12 +498,7 @@ function puffField(ctx: ArtContext, kit: Kit, o: PuffOptions): string {
   };
   const place = (kind: string, tone: number, p: Point): string => kit.coil(kind, tone, p);
 
-  // Deeper coils show between the puffs.
-  const under = scatter(rand, o.box, o.chaos ? 36 : 31, 1500, o.within)
-    .filter((p) => puffs.every((q) => Math.hypot(p.x - q.x, p.y - q.y) > PUFF * 0.6 * q.k) && o.region(p))
-    .map((p) => place(rand() < 0.5 ? swirlFor(rand) : coilFor('m', rand() * TAU, rand), Kit.tone(lightAt(ctx, p.x, p.y) - o.dim - 0.17 + (rand() - 0.5) * 0.12), p))
-    .join('');
-
+  const drawnAt: Point[] = [];
   const drawn = puffs.map((puff, index) => {
     const nearer = puffs.slice(index + 1);
     const spin = rand() * TAU;
@@ -513,7 +512,9 @@ function puffField(ctx: ArtContext, kit: Kit, o: PuffOptions): string {
       if (![start, mid, tip].every(o.within)) return;
       if (nearer.some((q) => Math.hypot(q.x - mid.x, q.y - mid.y) < PUFF * (o.chaos ? 0.72 : 0.63) * q.k)) return;
       const [lx, ly] = [(root.x + Math.cos(dir) * reach) / PUFF, (root.y + Math.sin(dir) * reach) / PUFF];
-      const v = lightAt(ctx, mid.x, mid.y) - o.dim + puff.lift + (lx * LIGHT.x + ly * LIGHT.y) * 0.26 + (1 - ring / 32) * 0.07 + (rand() - 0.5) * 0.12;
+      const v = lightAt(ctx, mid.x, mid.y, o.chaos) - o.dim + puff.lift + (lx * LIGHT.x + ly * LIGHT.y) * 0.26 + (1 - ring / 32) * 0.07 - (kind === 's' ? 0 : 0.04) + (rand() - 0.5) * 0.12;
+      // A coil that sinks into the shadow of a nearer puff does not count as cover.
+      drawnAt.push(...[mid, world(reach)].filter((p) => nearer.every((q) => Math.hypot(q.x - p.x, q.y - p.y) > PUFF * 0.95 * q.k)));
       coils += place(kind === 's' ? swirlFor(rand) : coilFor(kind, dir, rand, o.chaos), Kit.tone(v), root);
     };
     // Coils point away from the middle of the puff: side-on at its edge, end-on where it faces us.
@@ -526,7 +527,12 @@ function puffField(ctx: ArtContext, kit: Kit, o: PuffOptions): string {
     const k = fit(puff, puff.k);
     return `<g transform="translate(${Math.round(puff.x)} ${Math.round(puff.y)})scale(${n(puff.k)})">${use('pool', k)}${coils}${use('form', k)}</g>`;
   });
-  return under + drawn.join('');
+  // Where puffs leave a real gap, deeper coils go on top of the shading, sparser when wild.
+  const [gap, room, below] = o.chaos ? [23, 300, 0.16] : [17, 200, 0.08];
+  const filler = scatter(rand, o.box, gap, 5000, (p) => o.fill(p) && o.within(p) && drawnAt.every((q) => (p.x - q.x) ** 2 + (p.y - q.y) ** 2 > room))
+    .map((p) => place(rand() < 0.5 ? swirlFor(rand) : coilFor('m', rand() * TAU, rand), Kit.tone(lightAt(ctx, p.x, p.y, o.chaos) - o.dim - below + (rand() - 0.5) * 0.12), p))
+    .join('');
+  return drawn.join('') + filler;
 }
 
 /** Two staggered rows of coils along the outer edge, level so the silhouette stays crisp (or not, when wild). */
@@ -537,14 +543,16 @@ function rim(ctx: ArtContext, kit: Kit, outline: readonly Point[], chaos: number
     along(ring, gap)
       .filter(({ p }) => ok(p))
       .map(({ p, dir }) => {
-        const spring = rand() < 0.3;
-        const d = depth + (spring ? 8 : 0) + rand() * 6 - (rand() < chaos * 0.35 ? 9 : 0);
+        const spring = rand() < (chaos ? 0.3 : 0.16);
+        const shape = spring ? coilFor('m', dir + (rand() - 0.5) * (0.7 + chaos), rand) : swirlFor(rand);
+        const level = chaos ? 12 + rand() * 6 - (rand() < 0.35 ? 5 : 0) + (spring ? 8 : 0) : rand() * 2 + (spring ? 20 : swirlReach(shape));
+        const d = depth + level;
         const root = { x: p.x - Math.cos(dir) * d, y: p.y - Math.sin(dir) * d };
-        const v = lightAt(ctx, p.x, p.y) - dim - shade + (Math.cos(dir) * LIGHT.x + Math.sin(dir) * LIGHT.y) * 0.12 + (rand() - 0.5) * 0.14;
-        return kit.coil(spring ? coilFor('m', dir + (rand() - 0.5) * (0.7 + chaos), rand) : swirlFor(rand), Kit.tone(v), root);
+        const v = lightAt(ctx, p.x, p.y, chaos) - dim - shade + (Math.cos(dir) * LIGHT.x + Math.sin(dir) * LIGHT.y) * 0.12 + (rand() - 0.5) * 0.14;
+        return kit.coil(shape, Kit.tone(v), root);
       })
       .join('');
-  return row(chaos ? 23 : 20, 12, 0.08) + row(chaos ? 27 : 23, 25, -0.03);
+  return row(chaos ? 23 : 16, 0, 0.08) + row(chaos ? 27 : 22, 13, -0.03);
 }
 
 /* --------------------------------------------------------------- hairline */
@@ -567,37 +575,40 @@ function babyHairs(ctx: ArtContext, win: readonly Point[], chaos: number): strin
   const { geo, hair } = ctx;
   const rand = seeded(23);
   const d = along(win, 9)
-    .filter(({ p }) => p.y < geo.hairlineY + 115 && rand() < (Math.abs(p.x - geo.cx) > 95 ? 0.75 : 0.35))
+    .filter(({ p }) => p.y < geo.hairlineY + 88 && rand() < (Math.abs(p.x - geo.cx) > 95 ? 0.75 : 0.35))
     .map(({ p, dir }) => {
       const s = p.x < geo.cx ? -1 : 1;
       const [ux, uy] = [Math.cos(dir), Math.sin(dir)];
       const [tx, ty] = [-uy * s, ux * s];
       const at = (t: number, out: number): string => `${r1(p.x + tx * t - ux * out)} ${r1(p.y + ty * t - uy * out)}`;
-      const k = 0.55 + rand() * (0.75 - chaos * 0.35);
-      const [o, w] = [(9 + rand() * 6) * k, (15 + rand() * 9) * k];
+      const k = 0.6 + rand() * (0.7 - chaos * 0.35);
+      const [o, w] = [(6 + rand() * 6) * k, (19 + rand() * 12) * k];
       const curl = rand() < 0.4 ? `C${at(w * 1.12, o * 0.2)} ${at(w * 0.8, 0)} ${at(w * 0.7, o * 0.45)}` : '';
       return `M${at(-4, -7)}C${at(0, o * 0.7)} ${at(w * 0.6, o * 1.3)} ${at(w, o * 0.7)}${curl}`;
     })
     .join('');
-  return `<path d="${d}" fill="none" stroke="${mix(hair.line, hair.shade, 0.5)}" stroke-opacity=".45" stroke-width="1.4" stroke-linecap="round"/>`;
+  return `<path d="${d}" fill="none" stroke="${mix(hair.line, hair.shade, 0.5)}" stroke-opacity=".4" stroke-width="1.4" stroke-linecap="round"/>`;
 }
 
 /** Coils that spill over the hairline in uneven little groups, so the edge is soft, not a cap. */
 function hairlineCoils(ctx: ArtContext, kit: Kit, win: readonly Point[], wild: boolean): string {
   const { geo } = ctx;
   const rand = seeded(29);
-  return along(win, 15)
+  return along(win, wild ? 15 : 13)
     .filter(({ p }) => p.y < SIDE_END - 34)
     .map(({ p, dir }) => {
       const top = clamp((geo.hairlineY + 120 - p.y) / 90, 0, 1);
       const wave = Math.sin(p.x * 0.061 + p.y * 0.034 + 0.8) + 0.6 * Math.sin(p.x * 0.137 + 2);
-      const depth = 17 - (wild ? 3 : 7) * wave * (0.4 + 0.6 * top) + (rand() - 0.5) * 14;
+      const k = wild ? 0.75 + rand() * 0.45 : 0.62 + rand() * 0.38;
+      const shape = rand() < (wild ? 0.45 : 0.6) ? swirlFor(rand) : null;
+      // The groomed fringe keeps every coil's lower edge on the line.
+      const depth = wild ? 17 - 3 * wave * (0.4 + 0.6 * top) + (rand() - 0.5) * 14 : (shape ? swirlReach(shape) : 15) * k + 2 - wave + rand() * 3;
       const at = { x: p.x + Math.cos(dir) * depth, y: p.y + Math.sin(dir) * depth };
       // Fall forward and out towards the temples.
       const side = clamp((p.x - geo.cx) / 70, -1, 1);
       const fall = top > 0 ? Math.PI / 2 - side * 0.8 : dir + Math.PI - 1.1 * side;
-      const v = lightAt(ctx, at.x, at.y) - 0.06 - (wave < 0 ? 0.1 : 0) + (rand() - 0.5) * 0.22;
-      return kit.coil(rand() < 0.45 ? swirlFor(rand) : coilFor('m', fall + (rand() - 0.5) * 1.8, rand), Kit.tone(v), at, 0.75 + rand() * 0.45);
+      const v = lightAt(ctx, at.x, at.y, wild ? 1 : 0) - 0.06 - (wave < 0 ? 0.1 : 0) + (rand() - 0.5) * 0.22;
+      return kit.coil(shape ?? coilFor('m', fall + (rand() - 0.5) * (wild ? 1.8 : 0.9), rand), Kit.tone(v), at, k);
     })
     .join('');
 }
@@ -612,7 +623,7 @@ const looseCoils = (ctx: ArtContext): Record<'antenna' | 'flop' | 'tieCoil' | 'k
   return {
     antenna: at([-46, 160], [-56, 108], [-46, 62], [-14, 36], [24, 44], [34, 72]),
     flop: at([-262, 596], [-296, 672], [-280, 750], [-302, 816], [-336, 852]),
-    tieCoil: at([290, 600], [332, 680], [310, 760], [332, 838], [325, 884]),
+    tieCoil: at([300, 632], [330, 694], [310, 760], [332, 838], [325, 884]),
     // One curl on the forehead, dropped into the gap between the two left-hand spots.
     kiss: at([gapX + 5, top - 16], [gapX - 3, top + 8], [gapX + 1, top + 28], [gapX - 4, top + 44]),
     tie: { x: cx + 324, y: 888 },
@@ -732,8 +743,8 @@ function frizz(ctx: ArtContext, outline: readonly Point[]): string {
 
 /* ------------------------------------------------------------------ layers */
 
-/** Short layer names keep hundreds of references small: coily, back or front, wild or styled. */
-const layerId = (part: 'back' | 'front', state: HairState): string => `c${part.charAt(0)}${state.charAt(0)}`;
+/** Short layer names keep hundreds of references small: c1 and c2 are the back, c3 and c4 the front. */
+const layerId = (part: 'back' | 'front', state: HairState): string => `c${(part === 'back' ? 1 : 3) + (state === 'wild' ? 0 : 1)}`;
 
 /** The front stops just past the ears; the back starts well under it and carries on behind the jaw. */
 const SIDE_END = 650;
@@ -744,8 +755,9 @@ function back(ctx: ArtContext, state: HairState): string {
   const { hair, geo } = ctx;
   const wild = state === 'wild';
   const outline = silhouette(ctx, state);
-  const core = inset(ctx, outline, 17);
+  const core = inset(ctx, outline, wild ? 13 : 10);
   const limit = inset(ctx, outline, -2);
+  const hold = inset(ctx, outline, wild ? 17 : 24);
   const fill = sid(ctx, layer, 'mass');
   const kit = new Kit(ctx, layer);
   const showing = (p: Point, pad = 0): boolean => Math.abs(p.x - geo.cx) > Math.max(72, geo.faceHalfWidthAt(Math.min(p.y, 770)) - 24) + pad;
@@ -757,12 +769,13 @@ function back(ctx: ArtContext, state: HairState): string {
     inside: (p) => pointInPoly(inset(ctx, outline, 44), p.x, p.y) && showing(p, 6),
     within: (p) => pointInPoly(limit, p.x, p.y) && showing(p, -20),
     region: (p) => p.y > BACK_TOP + 14 && pointInPoly(core, p.x, p.y),
+    fill: (p) => pointInPoly(hold, p.x, p.y),
     gap: 56,
     dim: 0.12,
     chaos: wild ? 1 : 0,
   });
   return (
-    `<defs>${linear(fill, [{ o: 0, c: hair.shade }, { o: 1, c: deepOf(hair) }])}${puffShading(ctx, layer)}${kit.defs()}</defs>` +
+    `<defs>${linear(fill, [{ o: 0, c: hair.shade }, { o: 1, c: deepOf(hair) }])}${puffShading(ctx, layer, wild ? 1 : 0)}${kit.defs()}</defs>` +
     `<path d="${polyPath(core.filter((p) => p.y > BACK_TOP + 14))}" fill="${url(fill)}"/>${edge}${field}`
   );
 }
@@ -773,16 +786,17 @@ function front(ctx: ArtContext, state: HairState): string {
   const wild = state === 'wild';
   const chaos = wild ? 1 : 0;
   const outline = silhouette(ctx, state);
-  const core = inset(ctx, outline, 17);
+  const core = inset(ctx, outline, wild ? 13 : 10);
   const deep = inset(ctx, outline, 40);
   const limit = inset(ctx, outline, wild ? -8 : -1);
+  const hold = inset(ctx, outline, wild ? 17 : 24);
   const win = faceWindow(ctx, state);
   const opening = [...win, { x: geo.cx, y: STAGE.h }];
   const kit = new Kit(ctx, layer);
 
   // The mass behind the coils: the outline's upper part closed along the face opening.
   const crown = [...core.slice(core.length / 2), ...core.slice(0, core.length / 2)].filter((p) => p.y < SIDE_END - 30);
-  const inward = win.map((p) => ({ x: p.x + Math.sign(p.x - geo.cx) * 5, y: p.y - (p.y < geo.hairlineY + 90 ? 19 : 0) }));
+  const inward = win.map((p) => ({ x: p.x + Math.sign(p.x - geo.cx) * (wild ? 5 : 9), y: p.y - (p.y < geo.hairlineY + 90 ? (wild ? 19 : 9) : 0) }));
   const mass = polyPath([...crown, ...inward.filter((p) => p.y < SIDE_END - 20).reverse()]);
 
   const edge = rim(ctx, kit, outline, chaos, 0.02, (p) => p.y < SIDE_END - 26);
@@ -794,8 +808,9 @@ function front(ctx: ArtContext, state: HairState): string {
     seed: 7,
     box: polyBounds(deep),
     inside: (p) => p.y < SIDE_END - 30 && pointInPoly(deep, p.x, p.y) && !onFace(p, -16),
-    within: (p) => p.y < SIDE_END + 14 && pointInPoly(limit, p.x, p.y) && !onFace(p, wild ? 4 : 7),
+    within: (p) => p.y < SIDE_END + 14 && pointInPoly(limit, p.x, p.y) && !onFace(p, wild ? -3 : 1),
     region: (p) => p.y < SIDE_END - 34 && pointInPoly(core, p.x, p.y) && !pointInPoly(opening, p.x, p.y),
+    fill: (p) => p.y < SIDE_END - 34 && pointInPoly(hold, p.x, p.y) && !onFace(p, -16),
     gap: wild ? 66 : 58,
     dim: 0,
     chaos,
@@ -804,12 +819,15 @@ function front(ctx: ArtContext, state: HairState): string {
   const after = wild ? mess(ctx, kit, layer) : '';
 
   const [fill, glow, dusk, shape] = ['mass', 'glow', 'dusk', 'shape'].map((k) => sid(ctx, layer, k)) as [string, string, string, string];
+  const shadow = mix(deepOf(hair), hair.shade, 0.4);
+  // A veil of light flatters dark hair but would turn light hair milky.
+  const veil = (wild ? 0.11 : 0.18) * clamp(1 - 2 * luminance(hair.base), 0.3, 1);
   const sheen = warmed(hair.shine, ctx.skin.highlight, 0.3);
   const defs =
     linear(fill, [{ o: 0, c: mix(hair.shade, hair.base, 0.3) }, { o: 1, c: deepOf(hair) }]) +
-    radial(glow, [{ o: 0, c: sheen, a: 0.13 }, { o: 0.5, c: sheen, a: 0.06 }, { o: 1, c: sheen, a: 0 }], geo.cx - 100, 190, 210, undefined, undefined, true) +
-    radial(dusk, [{ o: 0.6, c: deepOf(hair), a: 0 }, { o: 1, c: deepOf(hair), a: 0.32 }], geo.cx - 50, 290, 460, undefined, undefined, true) +
-    `<path id="${shape}" d="${mass}"/>${puffShading(ctx, layer)}${kit.defs()}`;
+    radial(glow, [{ o: 0, c: sheen, a: veil }, { o: 0.5, c: sheen, a: veil / 2 }, { o: 1, c: sheen, a: 0 }], geo.cx - 100, 190, 210, undefined, undefined, true) +
+    radial(dusk, [{ o: 0.6, c: shadow, a: 0 }, { o: 1, c: shadow, a: 0.32 }], geo.cx - 50, 290, 460, undefined, undefined, true) +
+    `<path id="${shape}" d="${mass}"/>${puffShading(ctx, layer, chaos)}${kit.defs()}`;
   return (
     `<defs>${defs}</defs>${hairlineShadow(ctx, layer, win)}${babyHairs(ctx, win, chaos)}${wild ? frizz(ctx, outline) : ''}` +
     `<use href="#${shape}" fill="${url(fill)}"/>${edge}${field}<use href="#${shape}" fill="${url(dusk)}"/><use href="#${shape}" fill="${url(glow)}"/>${fringe}${after}`

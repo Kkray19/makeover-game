@@ -14,7 +14,7 @@ Read `docs/BRIEF.md` first. Update this file before every push.
 - **Milestone 1: Art test** on branch `milestone-1-art-test` (draft PR into `main`, not merged).
   - Round 1 art is in and committed; blind critics scored it 5 to 7 out of 10, none shippable (`docs/ART_CRITIQUE_ROUND1.md`).
   - Shared fixes already in: smile in the lip outline, calmer iris, eye-spacing and brow-arch features, more varied faces, smooth jaw and ear, crop-safe preview.
-  - **Art round 2, partly done** (started December 23, 2026, on a Windows PC). Finished and pushed: face and body, eyes and brows, mouth and tools. The three hair artists (`hair/straight.ts`, `curly.ts`, `coily.ts`) were cut off when the app closed that night; their work so far is pushed and passes `npm run check`, but is not final. The shared face geometry then got a real smile, a softer jaw and more distinct noses. Still to do: finish the three hair files, then the three blind critics. See `docs/HANDOFF.md`.
+  - **Art round 2 is done and pushed** (December 24, 2026): all six artists, plus shared face geometry fixes (a real smile, a softer jaw, more distinct noses). The three blind critics have scored it. Next: play-through in a real browser, decide on a third (last) round, screenshots, verdict.
   - Fixed `npm run art:render --crop`: it copied the whole image once per output row and could take up to 30 GB of memory per run, which is the likely cause of the two Mac crashes. Same output, 2 s instead of 14 s.
 
 ## Next

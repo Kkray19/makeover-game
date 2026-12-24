@@ -64,3 +64,6 @@ export function getGirl(id: string): Girl {
   if (!girl) throw new Error(`Unknown girl: ${id}`);
   return girl;
 }
+
+/** The girl the art test shows. The demo controls can swap her skin tone and hair type. */
+export const ART_TEST_GIRL = 'anika';

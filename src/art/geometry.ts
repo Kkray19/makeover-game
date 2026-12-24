@@ -117,18 +117,18 @@ function buildBrow(side: 'left' | 'right', f: Features): Brow {
 
 /** Comic pimple spots as face-relative positions: x is a fraction of the face half-width at y. */
 const PIMPLE_SPOTS: ReadonlyArray<readonly [fx: number, y: number, r: number]> = [
-  [-0.42, 372, 10],
-  [0.3, 360, 9],
-  [0.0, 404, 8],
-  [-0.8, 590, 12],
-  [-0.6, 654, 10],
-  [0.78, 596, 11],
-  [0.58, 658, 9],
-  [0.14, 592, 7],
-  [-0.2, 748, 9],
-  [0.3, 738, 10],
-  [-0.66, 716, 8],
-  [0.62, 712, 9],
+  [-0.42, 376, 15],
+  [0.3, 362, 14],
+  [0.0, 408, 12],
+  [-0.8, 592, 17],
+  [-0.6, 656, 14],
+  [0.78, 598, 16],
+  [0.58, 660, 13],
+  [0.16, 594, 11],
+  [-0.2, 744, 13],
+  [0.3, 736, 15],
+  [-0.64, 714, 12],
+  [0.62, 710, 13],
 ];
 
 export function makeGeometry(f: Features): Geometry {

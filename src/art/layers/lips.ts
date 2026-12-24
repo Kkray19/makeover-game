@@ -489,9 +489,9 @@ function smileMap({ smile }: Geometry): SmileMap {
   const to = 0.95;
   const from = -to + 0.4 * tilt;
   const peak = 0.3 * tilt;
-  const parted = (u: number): number => gap * (u < peak ? dome((u - peak) / (peak - from), 3.1 - 0.4 * tilt, 0.78 + tilt) : dome((u - peak) / (to - peak), 3.1, 0.78));
-  const upperT = upperH * (0.88 - 0.18 * open);
-  const lowerT = lowerH * (0.98 - 0.25 * open);
+  const parted = (u: number): number => gap * (u < peak ? dome((u - peak) / (peak - from), 2.5 - 0.2 * tilt, 0.95 + tilt) : dome((u - peak) / (to - peak), 2.5, 0.95));
+  const upperT = upperH * (0.92 - 0.12 * open);
+  const lowerT = lowerH * (0.88 - 0.24 * open);
   const bow = (u: number): number => 1 + 0.07 * bell(u, 0.2, 0.2) - 0.2 * bell(u, 0, 0.12);
   const teethH = gap * (1 - 0.27 * Math.min(1, open / 0.8));
   // An open smile sinks a little in the middle, so even the upper lip bends into the U.
@@ -500,10 +500,10 @@ function smileMap({ smile }: Geometry): SmileMap {
   const inUp = (u: number): number => spine(u) + sink(u) - 0.06 * parted(u);
   const inLow = (u: number): number => spine(u) + sink(u) + 0.94 * parted(u);
   const point = (y: (u: number) => number) => (u: number): Point => ({ x: smile.cx + clampU(u) * half, y: y(u) });
-  const outUp = (u: number): number => Math.max(smile.top, inUp(u) - upperT * dome(u, 2.6, 0.76) * bow(u));
+  const outUp = (u: number): number => Math.max(smile.top, inUp(u) - upperT * dome(u, 1.9, 0.92) * bow(u));
   // On a smirk the lower lip stays full where the opening closes, so its outline is still one curve.
   const outLow = (u: number): number =>
-    inLow(u) + lowerT * dome(u, 3.3, 0.52) + 0.55 * tilt * Math.max(0, gap * dome(u, 3.1, 0.78) - parted(u));
+    inLow(u) + lowerT * dome(u, 2.4, 0.8) + 0.55 * tilt * Math.max(0, gap * dome(u, 2.5, 0.95) - parted(u));
   return {
     half,
     gap,

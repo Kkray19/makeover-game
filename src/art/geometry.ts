@@ -37,10 +37,11 @@ function buildFace(hw: number, f: Features): Shape {
   const inA = unit(jaw.x - hw, jaw.y - cheekY);
   const outA = unit(chinHW * 0.5 - jaw.x, chinY - jaw.y);
   const t = unit(inA.x + outA.x, inA.y + outA.y);
-  const reachIn = 62 + s * 26;
-  const reachOut = 26 + s * 18;
+  // Longer handles make a rounder jaw.
+  const reachIn = 62 + s * 34;
+  const reachOut = 26 + s * 46;
   const side = (m: 1 | -1): { up: Point; into: Point; at: Point; out: Point; chin: Point } => ({
-    up: { x: CX + m * hw, y: cheekY + 92 },
+    up: { x: CX + m * hw, y: cheekY + 92 + s * 16 },
     into: { x: CX + m * (jaw.x - t.x * reachIn), y: jaw.y - t.y * reachIn },
     at: { x: CX + m * jaw.x, y: jaw.y },
     out: { x: CX + m * (jaw.x + t.x * reachOut), y: jaw.y + t.y * reachOut },

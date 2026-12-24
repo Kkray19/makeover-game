@@ -144,8 +144,8 @@ function highlight(ctx: ArtContext): string {
   const { bridge, pert, long } = noseForm(geo);
   const soft = 1 - mid / 3;
   const marks =
-    both((d) => arcGlow(id, cx, d, bone, 32 + 8 * mid, 22 + 7 * mid, (0.25 + 0.12 * pearl) * soft)) +
-    both((d) => arcGlow(core, cx, d, bone, 22 + 9 * mid, 11 + 5 * mid, (0.22 + 0.15 * pearl) * soft)) +
+    both((d) => arcGlow(id, cx, d, bone, 36 + 4 * mid, 25 + 4 * mid, (0.21 + 0.04 * mid) * soft)) +
+    both((d) => arcGlow(core, cx, d, bone, 27 + 4 * mid, 14 + 2 * mid, (0.13 + 0.07 * mid) * soft)) +
     // The top of the lifted apple.
     both((d) => puff(id, cx + d * (cheek.dx - 12), cheek.y - cheek.ry * 0.16, cheek.rx * 0.46, cheek.ry * 0.34, (0.22 + 0.1 * pearl) * soft, d * -10)) +
     both((d) => puff(id, cx + d * (Math.abs(brows.right.tail.x - cx) - 34), brows.right.tail.y + 13, 46, 17, 0.22 + fair * 0.14, d * 16)) +

@@ -26,6 +26,7 @@ One line per default I picked, with the reason.
 - Eye makeup, and any later eye tool, draws from `lidsOf(eye)` in `layers/eyes.ts`: the relaxed lids sit lower than `geo.eyes.*.opening`.
 - Faces differ through data: face width, jaw shape and width, chin height and width, eye size, tilt, lid fold, eye spacing, brow arch and thickness, nose width and length, and lip fullness. No girl gets her own drawing code.
 - The finished look has its own happy eyes (`eyesHappy`) and smile (`lipsSmile`), because one face shared by both looks made the makeover fall flat (round 3). The player still paints lipstick on the resting mouth (`lipsColor`); when the step finishes, she breaks into her smile. Each girl smiles her own way (`smile` in `src/data/girls.ts`).
+- Bad-day props must be able to happen to anyone. Hair gets tangles and escaping hair ties, never a comb or a leaf that only one hair type has.
 - Each girl also has her own finished hairstyle as data (`hairStyle`: part side, length, fringe), so two girls with the same hair type never share a haircut.
 - `npm run art:render --crop` renders the whole stage and then cuts out the pixels. Cropping with a tighter SVG viewBox crashes resvg when a clipped layer falls outside the crop.
 - Texture memory is estimated at 18 to 23 MB for one girl on an iPhone (computed from layer sizes, not measured). Hair textures are sized for the bigger bad-day look, so passing the look to the hair bounds would save memory later.

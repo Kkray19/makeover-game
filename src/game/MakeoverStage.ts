@@ -518,7 +518,7 @@ export class MakeoverStage {
     this.cb.onStepDone?.(def.id);
   }
 
-  /** The reward fades in over the painted layers, then the painted layers fade out beneath it. */
+  /** The reward fades in over the painted layers, then those fade out beneath it. Lip gloss goes first, so its glints never sit on top of the smile. */
   private drawReward(): void {
     const reward = this.reward;
     if (!reward) return;
@@ -530,7 +530,7 @@ export class MakeoverStage {
       s.visible = alpha > 0;
     };
     reward.show.forEach((id) => set(id, Math.min(1, t * 2)));
-    reward.hide.forEach((id) => set(id, Math.min(1, 2 - t * 2)));
+    reward.hide.forEach((id) => set(id, Math.max(0, Math.min(1, (id === 'lipsShine' ? 1 : 2) - t * 2))));
     if (t < 1) return;
     reward.hide.forEach((id) => {
       const s = this.layers.get(id);

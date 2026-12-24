@@ -17,6 +17,9 @@ import { darken, mix } from '../../color';
 import { linear, sid, url } from '../../svg';
 import type { ArtContext, HairModule, HairPalette, HairState, Point } from '../../types';
 
+/** Jewellery gold, the same as the pins in `coily.ts`. */
+const GOLD = '#E2AE4C';
+
 const r1 = (v: number): number => Math.round(v * 10) / 10;
 
 /** Small seeded random stream: the same hair on every build. */
@@ -580,8 +583,6 @@ const BANGS: readonly Loose[] = [
 
 /** One thin curl on its own in front of the ear, on a side where the hair falls. */
 const FRAMING: Loose = [[[-252, 392], [-240, 490], [-216, 590], [-226, 680], [-188, 770], [-200, 850]], 14, 11, 84, 4, 1, 1];
-/** The one that got left out on the swept side. */
-const TENDRIL: Loose = [[[190, 336], [222, 392], [238, 456], [222, 530], [232, 600], [206, 680], [214, 730]], 12, 9, 72, 3.9, -1, 2];
 
 /** Short curls that pop up out of the outline, so it is never a helmet. The first closes the dip at the part. */
 const STRAYS: readonly Loose[] = [
@@ -658,21 +659,24 @@ function looseCurl(p: Painter, ctx: ArtContext, cut: Cut, [pts, swing, half, tur
 /** The same curl on the other side of the face, half a turn on so the two never match. */
 const mirror = ([pts, swing, half, turn, tone, hand, phase]: Loose): Loose => [pts.map(([x, y]): Xy => [-x, y + 14]), swing, half, turn * 0.9, tone, -hand as 1 | -1, phase + 2];
 
-/** The part: hair dips into soft shade on both sides of a thin line of scalp that closes towards the crown. */
-function partLine(p: Painter, ctx: ArtContext, cut: Cut, layer: string): string {
-  const place = (x: number, y: number): Xy => { const q = p.pt(...cut.at(x, y)); return [q.x, q.y]; };
-  const line = (k: number): Xy[] => ([[73, 291, 3.4], [72, 262, 2.6], [70.6, 228, 1.6], [68.6, 178, 0.3]] as const).map(([x, y, w]) => place(x + k * w, y));
-  const id = sid(ctx, layer, 'part');
-  const scalp = mix(ctx.skin.shade, ctx.hair.shade, 0.35);
-  const valley = flow(([[73, 276], [70, 236], [68, 200], [66, 172]] as const).map(([x, y]) => place(x, y)));
+/** The part: hair dips into soft shade where the two sides fall away from each other. */
+function partShade(p: Painter, ctx: ArtContext, cut: Cut): string {
+  const valley = flow(([[73, 276], [70, 236], [68, 200], [66, 172]] as const).map(([x, y]): Xy => { const q = p.pt(...cut.at(x, y)); return [q.x, q.y]; }));
+  return `<g fill="none" stroke="${toneRamp(ctx.hair)[1]?.edge ?? ctx.hair.shade}" stroke-opacity=".17" stroke-linecap="round">${[3, 8, 14, 21, 29].map((w) => `<path d="${valley}" stroke-width="${w}"/>`).join('')}</g>`;
+}
+
+/** A small gold stud in the ear that the swept-back side shows off. */
+function stud(ctx: ArtContext, cut: Cut): string {
+  const lobe = (cut.flip === 1 ? ctx.geo.ears.right : ctx.geo.ears.left).poly.reduce((a, b) => (b.y > a.y ? b : a));
+  const [x, y] = [lobe.x - cut.flip * 1, lobe.y - 11];
   return (
-    `<g fill="none" stroke="${toneRamp(ctx.hair)[1]?.edge ?? ctx.hair.shade}" stroke-opacity=".14" stroke-linecap="round">${[3, 8, 14, 21, 29].map((w) => `<path d="${valley}" stroke-width="${w}"/>`).join('')}</g>` +
-    linear(id, [{ o: 0, c: scalp, a: 0 }, { o: 0.6, c: scalp, a: 0.6 }, { o: 1, c: scalp, a: 0.9 }]) +
-    `<path d="${flow(line(-1))}${flow(line(1).reverse(), 'L')}Z" fill="${url(id)}"/>`
+    `<circle cx="${r1(x)}" cy="${r1(y + 1.6)}" r="7.4" fill="${ctx.skin.deep}" fill-opacity=".35"/>` +
+    `<circle cx="${r1(x)}" cy="${r1(y)}" r="6.6" fill="${GOLD}" stroke="${darken(GOLD, 0.4)}" stroke-opacity=".6" stroke-width="1.2"/>` +
+    `<circle cx="${r1(x - 2)}" cy="${r1(y - 2.2)}" r="2.2" fill="#fff" fill-opacity=".85"/>`
   );
 }
 
-function styledFront(p: Painter, ctx: ArtContext, layer: string): string {
+function styledFront(p: Painter, ctx: ArtContext): string {
   const h = ctx.hair;
   const cut = cutOf(ctx);
   const [side, locks] = cut.fringe ? [FALLING_SIDE, FALLING_LOCKS] : [SWEPT_SIDE, SWEPT_LOCKS];
@@ -702,9 +706,9 @@ function styledFront(p: Painter, ctx: ArtContext, layer: string): string {
     shown(locks).map((k) => styledLock(p, ctx, cut, side, k)).join('') +
     shown(FULL_LOCKS).map((k) => styledLock(p, ctx, cut, FULL_SIDE, k)).join('') +
     looseCurl(p, ctx, cut, FRAMING) +
-    looseCurl(p, ctx, cut, cut.fringe ? mirror(FRAMING) : TENDRIL) +
-    partLine(p, ctx, cut, layer) +
-    (cut.fringe ? BANGS.map((k) => looseCurl(p, ctx, cut, k, bang)).join('') : '')
+    (cut.fringe ? looseCurl(p, ctx, cut, mirror(FRAMING)) : '') +
+    // Bangs cover the part.
+    (cut.fringe ? BANGS.map((k) => looseCurl(p, ctx, cut, k, bang)).join('') : partShade(p, ctx, cut) + stud(ctx, cut))
   );
 }
 

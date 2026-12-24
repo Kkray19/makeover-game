@@ -9,7 +9,7 @@
  * @author Krish Kowli
  */
 import type { ArtContext, HairModule, HairState, Point, Rect } from '../../types';
-import { darken, hexToRgb, lighten, luminance, mix } from '../../color';
+import { darken, lighten, luminance, mix } from '../../color';
 import { STAGE } from '../../geometry';
 import { padRect, pointInPoly, polyBounds } from '../../shapes';
 import { linear, n, radial, sid, url } from '../../svg';
@@ -204,7 +204,7 @@ const LAYOUT: Record<HairState, { back: readonly Row[]; front: readonly Row[] }>
       [-292, 640, 74, 245], [252, 622, 66, 115], [-244, 730, 76, 222], [214, 706, 64, 138],
     ],
     front: [
-      [28, 126, 80, 12], [136, 176, 62, 42], [-78, 120, 100, -12], [-204, 156, 88, -46],
+      [28, 134, 90, 8], [134, 170, 76, 38], [-78, 136, 92, -14], [-200, 162, 90, -44],
       [212, 254, 70, 60], [-292, 256, 94, -62], [262, 354, 66, 86], [-330, 380, 78, -94],
       [268, 456, 72, 96], [-312, 500, 88, -104], [250, 562, 62, 118], [-286, 616, 72, -128],
       [166, 248, 54, 48], [-212, 282, 66, -58], [14, 240, 62, -30], [-98, 232, 84, -40],
@@ -509,7 +509,7 @@ function hairlineCoils(ctx: ArtContext, paint: Painter, win: readonly Point[], p
   return fine.map((d) => paint.coils(d, 0.36, 2.7, 0)).join('') + full.map((d, i) => paint.coils(d, 0.32 + i * 0.09, 5.2, 0.6)).join('');
 }
 
-/** Laid edges: neat swoops of baby hair at the temples and beside the part. */
+/** Laid edges: one neat swoop of baby hair at each temple. */
 function laidEdges(ctx: ArtContext, win: readonly Point[], partX: number): string {
   const { geo, hair } = ctx;
   const hw = geo.faceHalfWidthAt(452);
@@ -519,7 +519,7 @@ function laidEdges(ctx: ArtContext, win: readonly Point[], partX: number): strin
     return a && b ? lerp(a.y, b.y, (x - a.x) / (b.x - a.x)) : geo.hairlineY + 100;
   };
   // Each swoop: where it leaves the hairline, how far it sweeps out, how deep it dips, and how many hairs.
-  const swoops: [x: number, w: number, h: number, hairs: number][] = [[0.2, 62, 21, 5], [0.52, 66, 30, 6]];
+  const swoops: [x: number, w: number, h: number, hairs: number][] = [[0.52, 66, 30, 6]];
   let d = '';
   const swoop = (x: number, s: number, w: number, h: number, hairs: number): void => {
     for (let i = 0; i < hairs; i++) {
@@ -708,22 +708,6 @@ function failedPuff(ctx: ArtContext, paint: Painter, layer: string): string {
   );
 }
 
-/** A leaf from who knows where. */
-function leaf(ctx: ArtContext, layer: string): string {
-  const green = darken(ctx.robe.trim, 0.12);
-  const [r, g, b] = hexToRgb(green);
-  const tint = mix(green, `#${[r * 0.7, g, b * 0.55].map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`, 0.75);
-  const fill = sid(ctx, layer, 'leaf');
-  const deep = darken(tint, 0.45);
-  return (
-    `<defs>${linear(fill, [{ o: 0, c: lighten(tint, 0.35) }, { o: 0.5, c: tint }, { o: 1, c: darken(tint, 0.25) }])}</defs>` +
-    `<g transform="translate(${n(ctx.geo.cx - 176)} 226)rotate(-38)">` +
-    `<path d="M-40 10C-22 30 18 32 46 8C24 20 -10 20 -40 10Z" fill="${darken(ctx.hair.line, 0.3)}" fill-opacity=".5" stroke="none"/>` +
-    `<path d="M-42 2C-26 -26 16 -30 48 0C18 24 -22 24 -42 2Z" fill="${url(fill)}" stroke="${deep}" stroke-opacity=".4" stroke-width="1.6"/>` +
-    `<path d="M-58 6Q-50 1 -42 2Q0 -4 40 0M-24 0Q-16 -8 -8 -14M-6 -2Q4 -10 14 -14M-20 1Q-12 8 -2 12M0 -1Q10 6 22 10" stroke="${deep}" stroke-opacity=".6" stroke-width="2.2"/></g>`
-  );
-}
-
 /** Single frizzy hairs escaping the outline. */
 function frizz(paint: Painter, outline: readonly Point[], ok: (p: Point) => boolean): string {
   const rand = seeded(41);
@@ -799,7 +783,7 @@ function front(ctx: ArtContext, state: HairState): string {
   const edge = edgeSpirals(ctx, paint, outline, 0.02, (p) => p.y < 690 && clear(p));
   const line = hairlineCoils(ctx, paint, win, partX, chaos);
   const extras = wild
-    ? failedPuff(ctx, paint, layer) + leaf(ctx, layer) + limpLocks(ctx).map((l, i) => limpLock(paint, l.line, l.width, l.hairs, 80 + i)).join('')
+    ? failedPuff(ctx, paint, layer) + limpLocks(ctx).map((l, i) => limpLock(paint, l.line, l.width, l.hairs, 80 + i)).join('')
     : (hair.style.fringe ? fringe(ctx, paint) : '') + parting(ctx, paint, layer, part) + goldPins(ctx, layer);
 
   // One broad light over the whole shape: warm on the fuller side of the crown, dusk on the far side.

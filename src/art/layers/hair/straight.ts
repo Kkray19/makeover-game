@@ -689,10 +689,10 @@ function styledFront(plain: ArtContext): string {
   // Loose tips reach further out the bouncier the blowout.
   const loosen = (raw: Raw): Raw => raw.map(([dx, y]) => [Math.sign(dx) * (Math.abs(dx) > 284 ? 284 + (Math.abs(dx) - 284) * style.bounce : Math.abs(dx)), y] as const);
   const spines = (list: readonly Layered[]): (readonly [number, Pt[]])[] => list.map(([w, raw]) => [w, style.at(loosen(raw))] as const);
-  // The shortest layer follows her own jaw, so hair softens the corner where the cheek turns.
+  // The shortest layer runs alongside her own jaw without cutting into it, so the cheek stays one curve.
   const { cx, faceHalfWidthAt } = ctx.geo;
   const hugJaw = (pts: readonly Pt[]): Pt[] =>
-    pts.map(([x, y]) => (y > 560 && y < 720 ? [cx + Math.sign(x - cx) * Math.min(Math.abs(x - cx), faceHalfWidthAt(y) + 6), y] : [x, y]));
+    pts.map(([x, y]) => (y > 560 && y < 720 ? [cx + Math.sign(x - cx) * Math.min(Math.abs(x - cx), faceHalfWidthAt(y) + 22), y] : [x, y]));
   const flip = (raw: Raw): Raw => raw.map(([dx, y]) => [-dx, y] as const);
   const draw = (list: readonly (readonly [number, Pt[]])[], look?: LockLook): string => list.map(([w, spine]) => lock(g, spine, w, rnd, look)).join('');
   const [tipsHeavy, tipsLight] = [spines(TIPS_HEAVY), spines(TIPS_LIGHT)];

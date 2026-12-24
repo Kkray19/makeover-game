@@ -190,10 +190,10 @@ export interface Lids {
 
 /** Smiling lid handles as fractions of the eye's width and height: inner, two upper, outer, two lower. */
 type LidShape = readonly (readonly [number, number])[];
-const ROUND: LidShape = [[-0.5, 0.13], [-0.46, -0.6], [0.36, -0.76], [0.51, 0.11], [0.24, -0.02], [-0.22, 0]];
-const ALMOND: LidShape = [[-0.54, 0.12], [-0.43, -0.42], [0.2, -0.82], [0.56, 0], [0.28, 0.01], [-0.24, 0.02]];
-const LONG: LidShape = [[-0.56, 0.1], [-0.45, -0.49], [0.34, -0.66], [0.59, 0.1], [0.3, 0], [-0.26, 0.01]];
-const SMOOTH: LidShape = [[-0.575, 0.1], [-0.45, -0.49], [0.32, -0.72], [0.54, 0.07], [0.28, 0], [-0.26, 0.01]];
+const ROUND: LidShape = [[-0.53, 0.07], [-0.36, -0.62], [0.36, -0.77], [0.51, 0.1], [0.26, -0.04], [-0.24, -0.05]];
+const ALMOND: LidShape = [[-0.57, 0.08], [-0.33, -0.48], [0.2, -0.82], [0.56, 0], [0.28, -0.02], [-0.26, -0.02]];
+const LONG: LidShape = [[-0.59, 0.07], [-0.36, -0.53], [0.34, -0.67], [0.59, 0.1], [0.3, -0.03], [-0.28, -0.03]];
+const SMOOTH: LidShape = [[-0.6, 0.07], [-0.36, -0.52], [0.32, -0.73], [0.54, 0.07], [0.28, -0.03], [-0.28, -0.03]];
 
 /** Her own opening: a blend of round, almond, long and smooth-lidded, picked by the feature data alone. */
 function openingOf(e: Eye): { handles: Point[]; smooth: number } {

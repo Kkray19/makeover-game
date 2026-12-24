@@ -11,17 +11,17 @@ Read `docs/BRIEF.md` first. Update this file before every push.
 - Screens: the playable art test (pimple remover, then lipstick, then a finished-look toggle, art-test controls for skin tone and hair type) and `#gallery`.
 
 ## In progress
-- **Milestone 1: Art test** on branch `milestone-1-art-test`.
-  - Round 1 art is in: every layer is real art, no blockouts left. Three blind critics scored it 5 to 7 out of 10 and none called it shippable. Main complaints: a blank, stern finished face, five faces that looked like one recoloured, and stiff styled hair.
-  - Shared fixes for that are in: a smile built into the lip outline, a calmer iris, new eye-spacing and brow-arch features, more varied face data, a smoother jaw and ear.
-  - Round 2 (six artists on expression, noses, eyes and all three hair types, then the critics again) was cut off by a computer restart before any file changed, and is being run again.
-  - Then: re-test both tools, screenshots, draft PR, honest verdict on the art.
+- **Milestone 1: Art test** on branch `milestone-1-art-test` (draft PR into `main`, not merged).
+  - Round 1 art is in and committed; blind critics scored it 5 to 7 out of 10, none shippable (`docs/ART_CRITIQUE_ROUND1.md`).
+  - Shared fixes already in: smile in the lip outline, calmer iris, eye-spacing and brow-arch features, more varied faces, smooth jaw and ear, crop-safe preview.
+  - **Art round 2 has not run.** It was started three times and killed by two Mac crashes before any file changed. See `docs/HANDOFF.md` for exactly what to restart and how.
+  - The work moved to another computer because the Mac ran out of memory.
 
 ## Next
-- Show Krish milestone 1, give the verdict, and wait for the go-ahead before milestone 2 (one tiny full loop).
+- Follow `docs/HANDOFF.md`: run art round 2, re-test both tools, final screenshots, art verdict. Then show Krish milestone 1, give the verdict, and wait for the go-ahead before milestone 2 (one tiny full loop).
 
 ## Open questions
-- Krish wants a github.io link to share for testing once milestone 1 is merged. A Pages site is public even when the repo is private, so agree how to host it first.
+- Krish wants a github.io link to share for testing. Not done: it needs a decision from him (public repo, paid plan, or other hosting). Options in `docs/HANDOFF.md`.
 
 ## Known gaps / not verified
 - iOS Safari: the iOS Simulator on the dev Mac hung at boot, so the art and touch were only checked in a desktop browser at iPhone size. Check on a real phone.

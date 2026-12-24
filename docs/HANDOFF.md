@@ -6,20 +6,13 @@ Read in this order: `CLAUDE.md`, `docs/BRIEF.md`, `docs/PROGRESS.md`, this file,
 
 ## Where things stand
 - Branch `milestone-1-art-test`, draft pull request into `main`. **Nothing is merged. Krish merges.** Never push to `main`, never force-push.
-- Done and committed: toolchain, rig contract, engine (coverage maths, step state, saves, all unit tested), Pixi stage, both tools (pimple wand and lipstick), art-test screen, `#gallery`, and **art rounds 1 and 2** (every layer, three hair types, five girls).
-- Round 1 and round 2 critics (blind) scored the art 5 to 7 out of 10 and none called it shippable. Details: `docs/ART_CRITIQUE_ROUND1.md`, `docs/ART_CRITIQUE_ROUND2.md`.
-- **Art round 3 is the last one allowed.** `docs/PROGRESS.md` says how far it got.
+- **Milestone 1 is finished and waiting for Krish.** Done and committed: toolchain, rig contract, engine (coverage maths, step state, saves, all unit tested), Pixi stage, both tools (pimple wand and lipstick), art-test screen, `#gallery`, and art rounds 1, 2 and 3 (every layer, three hair types, five girls).
+- Blind critics scored all three rounds and none called the art shippable (`docs/ART_CRITIQUE_ROUND1.md`, `ROUND2`, `ROUND3`). The verdict and the options are in `docs/ART_VERDICT.md`. **Three rounds was the limit: no fourth round unless Krish asks.**
+- iOS Safari and a real iPhone are untested.
 
-## If round 3 was cut off
-1. Artists save finished steps into the real files, so look at `git status` and `git diff` first and keep what renders and passes `npm run check`.
-2. Run the missing artists again from `docs/handoff/art-round-3-workflow.txt`: six artists (one owner per file set), then three blind critics.
-   - With the Workflow tool: copy the file to a `.js` file and run it with `args: { repo: "<absolute repo path>", out: "<absolute scratch folder for PNGs>" }`.
-   - Without it: read the `ARTISTS` array and the `COMMON` prompt, start one subagent per brief, then three critics from `CRITIC_COMMON`. Never let two agents edit the same file.
-3. Then: play both tools through in a browser at iPhone size on Anika and one other hair type, reload to check the save, take new screenshots into `docs/screenshots/`, update the pull request (absolute image URLs pinned to a commit SHA), and write the honest verdict. No fourth round.
-4. iOS Safari is unverified: the simulator hung on the Mac and the Windows PC cannot run it. Test on a real iPhone.
-
-## What to tell Krish at the end of milestone 1
-What works, what to open on the phone (`npm run dev` prints a Network address; same Wi-Fi), and an honest verdict on the art with options: keep iterating code-drawn art, hire an illustrator for faces and hair on the same rig, or generated layers (risks: style drift and transparency). Then **stop and wait for his go-ahead** before milestone 2.
+## What to do next
+1. Read Krish's answer: which art option, whether to update the public test link, and whether to start milestone 2. Do none of these without it.
+2. The round 3 briefs are kept in `docs/handoff/art-round-3-workflow.txt`. They are a good template if Krish wants more code-drawn art: one owner per file set, then blind critics.
 
 ## The public test link
 https://kkray19.github.io/makeover-game/ is live. Krish chose to make the repo public for it (December 23, 2026). It serves the `gh-pages` branch, which holds only the built game, so no GitHub Actions workflow of ours is involved.

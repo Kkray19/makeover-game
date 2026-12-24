@@ -8,11 +8,11 @@ Three blind critics (art director, representation, technical) judged previews of
 | Representation | 6 | 6 | 6 | 6 | 7 | 8 | 8 | 6 |
 | Technical | 6.5 | 6 | 6.5 | 7 | 8 | 7.5 | 6 | 6 |
 | Average, round 3 | 6.2 | 6 | 6.5 | 6.5 | 7.7 | 7.7 | 7.3 | 5.8 |
-| Average, round 2 | 5.7 | 6 | 6.7 | 6.2 | 7.7 | 7.3 | 7 | 4.3 |
+| Average, round 2 | 5.7 | 6 | 6.7 | 6.2 | 7.8 | 7.3 | 7.2 | 4.3 |
 
 **Praised:** the bad-day look on every girl, its fair tuning on every skin tone, layers that line up, the lipstick swap, Imani's finished face.
 
-The scores were given **before** the finishing fixes below, and nobody has re-scored the art since. Polish has not moved in two rounds.
+The scores were given **before** the finishing fixes below, and nobody has re-scored the art since. Expression moved most (4.3 to 5.8). Polish did not move.
 
 ## Fixed after the critics (small edits, not a fourth round)
 - **Smiles.** Soft corners and a curved upper lip instead of a flat-topped bucket. Poppy's is narrower, Tessa's is nearly level and shows teeth, and Hana has an open smile.

@@ -1,38 +1,165 @@
 /**
- * Eye makeup for the finished look: eyeshadow, eyeliner and lashes. (Blockout: replace.)
+ * Eye makeup for the finished look: airbrushed eyeshadow with a shimmer, a winged liner and long
+ * curled lashes. Everything follows the geometry's lash line and crease, so it fits every eye.
  *
  * @author Krish Kowli
  */
-import { n } from '../svg';
-import type { LayerDef } from '../types';
-import { EYES_AREA } from './eyes';
+import { darken, lighten, luminance, mix } from '../color';
+import { n, radial, sid, url } from '../svg';
+import type { ArtContext, Eye, LayerDef, Point, Rect } from '../types';
+import {
+  EYES_AREA,
+  between,
+  clamp01,
+  eyeFrame,
+  hairPath,
+  lashLean,
+  lidLine,
+  lowerLid,
+  outward,
+  ribbon,
+  sampleLine,
+  seeded,
+  shift,
+  smoothstep,
+  softFocus,
+  vivid,
+  type Sample,
+} from './eyes';
+
+const SHADOW_AREA: Rect = { ...EYES_AREA, y: 414, h: 170 };
+
+const bell = (t: number, power = 0.7): number => Math.sin(Math.PI * clamp01(t)) ** power;
+
+const bothEyes = (ctx: ArtContext, draw: (ctx: ArtContext, e: Eye) => string): string =>
+  draw(ctx, ctx.geo.eyes.left) + draw(ctx, ctx.geo.eyes.right);
+
+// ---------------------------------------------------------------------------------------------
+// Eyeshadow
+// ---------------------------------------------------------------------------------------------
+
+interface Paint {
+  /** Goes inside the shared soft-focus group. */
+  soft: string;
+  /** Stays crisp on top. */
+  crisp: string;
+}
+
+function shadow(ctx: ArtContext, e: Eye): Paint {
+  const id = (name: string): string => sid(ctx, 'eyeshadow', `${name}-${e.side}`);
+  const { skin, makeup } = ctx;
+  const at = eyeFrame(e);
+  const fair = luminance(skin.base);
+  const lid = vivid(makeup.shadow, 0.12 + 0.2 * fair);
+  const crease = vivid(mix(darken(makeup.shadow, 0.12), makeup.liner, 0.34), 0.3);
+  const shimmer = lighten(mix(makeup.shadow, skin.highlight, 0.78 - 0.16 * fair), 0.24 + 0.16 * fair);
+
+  const lash = sampleLine(e.lashLine.poly, 14, e.side);
+  const creaseLine = sampleLine(e.crease.poly, 14, e.side);
+  const lower = sampleLine(lowerLid(e), 14, e.side);
+  // Hooded or smooth lids carry the colour higher above the crease so it still shows.
+  const above = 8 + 7 * (1 - e.lid);
+  const sweep = (k: number): Point[] =>
+    creaseLine.map((s) => shift(s, (above + 5 * s.t) * bell(s.t, 0.5) * k, 9 * smoothstep(0.75, 1, s.t) * k));
+  const base = lash.map((s) => shift(s, -2));
+
+  const soft =
+    `<path d="${between(base, sweep(1))}" fill="${lid}" fill-opacity="0.62"/>` +
+    `<path d="${between(base, sweep(0.1))}" fill="${lid}" fill-opacity="0.5"/>` +
+    `<path d="${ribbon(creaseLine, (t) => 1 + 9 * smoothstep(0.15, 0.85, t), (t) => 1 + 7 * smoothstep(0.25, 0.9, t))}" fill="${crease}" fill-opacity="0.62"/>` +
+    `<path d="${ribbon(lash.filter((s) => s.t > 0.62), (t) => 22 * smoothstep(0.62, 1, t), () => 2)}" fill="${crease}" fill-opacity="0.6"/>` +
+    `<path d="${ribbon(lower, () => 2, (t) => 6.5 * smoothstep(0.35, 0.85, t))}" fill="${crease}" fill-opacity="0.45"/>`;
+
+  // Shimmer: a soft glow in the middle of the lid with a fine dusting of glitter.
+  const mid = 0.52 + 0.1 * e.lid;
+  const g = at(-0.02 * e.w, -mid * e.h);
+  const reach = e.h * (0.1 + 0.1 * e.lid);
+  const rnd = seeded(e.side === 'left' ? 5 : 9);
+  const glitter = Array.from({ length: 14 }, () => {
+    const a = rnd(0, Math.PI * 2);
+    const k = Math.sqrt(rnd());
+    const p = at(-0.02 * e.w + Math.cos(a) * k * e.w * 0.24, -(mid + 0.02) * e.h + Math.sin(a) * k * reach * 0.75);
+    return `<circle cx="${n(p.x)}" cy="${n(p.y)}" r="${n(rnd(0.35, 0.8))}"/>`;
+  }).join('');
+  const inner = at(-e.w * 0.525, e.h * 0.045);
+  const crisp =
+    `<defs>${radial(id('shimmer'), [
+      { o: 0, c: shimmer, a: 0.88 },
+      { o: 0.4, c: shimmer, a: 0.5 },
+      { o: 1, c: shimmer, a: 0 },
+    ])}</defs>` +
+    `<ellipse cx="${n(g.x)}" cy="${n(g.y)}" rx="${n(e.w * 0.3)}" ry="${n(reach)}" fill="${url(id('shimmer'))}"/>` +
+    `<circle cx="${n(inner.x)}" cy="${n(inner.y)}" r="${n(e.w * 0.06)}" fill="${url(id('shimmer'))}" fill-opacity="0.45"/>` +
+    `<g fill="${lighten(shimmer, 0.6)}" fill-opacity="0.8">${glitter}</g>`;
+  return { soft, crisp };
+}
+
+function eyeshadow(ctx: ArtContext): string {
+  const blur = sid(ctx, 'eyeshadow', 'soft');
+  const paint = [shadow(ctx, ctx.geo.eyes.left), shadow(ctx, ctx.geo.eyes.right)];
+  return (
+    `<defs>${softFocus(blur, SHADOW_AREA, 4.2)}</defs>` +
+    `<g filter="${url(blur)}">${paint.map((p) => p.soft).join('')}</g>` +
+    paint.map((p) => p.crisp).join('')
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Liner and lashes
+// ---------------------------------------------------------------------------------------------
+
+const inkTone = (ctx: ArtContext): string => darken(ctx.makeup.liner, 0.34);
+
+function liner(ctx: ArtContext, e: Eye): string {
+  const ink = inkTone(ctx);
+  const wing = lidLine(e, { inner: 0.8, outer: 5.6, wing: 25, lift: 34, join: 0.8, dip: 4.6 });
+  const lower = sampleLine(lowerLid(e), 18, e.side);
+  const smudge = ribbon(lower, () => 0.4, (t) => 0.1 + 1.7 * smoothstep(0.4, 0.85, t) * (1 - 0.7 * smoothstep(0.92, 1, t)));
+  return `<path d="${smudge}" fill="${ink}" fill-opacity="0.7"/><path d="${wing}" fill="${ink}"/>`;
+}
+
+function lashes(ctx: ArtContext, e: Eye): string {
+  const s = e.side === 'right' ? 1 : -1;
+  const rnd = seeded(41);
+  const line = sampleLine(e.lashLine.poly, 100, e.side);
+  const lowLine = sampleLine(lowerLid(e), 100, e.side);
+  // A fan: short and fine at the inner corner, long and swept towards the outer corner.
+  const fan = (t: number, size: number, width: number): string => {
+    const root = shift(line[Math.round(t * 100)] as Sample, 0.8 + 1.6 * t);
+    const len = (11 + 19 * smoothstep(0.2, 0.86, t)) * size;
+    return hairPath(root, outward(e, lashLean(t) + rnd(-2, 2)), len, width * (0.5 + 0.62 * t), 0.17 * s);
+  };
+  const count = 9;
+  let upper = '';
+  for (let i = 0; i < count; i++) {
+    const t = 0.2 + (0.7 * i) / (count - 1);
+    upper += fan(t, i % 2 ? 0.94 : 1.03, 3.1);
+    if (i > 0) upper += fan(t - 0.034, 0.7, 2.3);
+  }
+  const lowerSet = Array.from({ length: 6 }, (_, i) => {
+    const t = 0.52 + 0.076 * i;
+    return hairPath(shift(lowLine[Math.round(t * 100)] as Sample, 0.4), outward(e, -76 + i * 8), 6 + 0.9 * i, 1.35, -0.13 * s);
+  }).join('');
+  return `<g fill="${inkTone(ctx)}"><path d="${upper}"/><path d="${lowerSet}" fill-opacity="0.6"/></g>`;
+}
 
 export const eyeMakeupLayers: LayerDef[] = [
   {
     id: 'eyeshadow',
     z: 50,
-    bounds: () => EYES_AREA,
-    build: ({ geo, makeup }) =>
-      [geo.eyes.left, geo.eyes.right]
-        .map((e) => `<ellipse cx="${n(e.cx)}" cy="${n(e.cy - e.h * 0.55)}" rx="${n(e.w * 0.55)}" ry="${n(e.h * 0.32)}" fill="${makeup.shadow}" fill-opacity="0.6"/>`)
-        .join(''),
+    bounds: () => SHADOW_AREA,
+    build: eyeshadow,
   },
   {
     id: 'eyeliner',
     z: 58,
     bounds: () => EYES_AREA,
-    build: ({ geo, makeup }) =>
-      [geo.eyes.left, geo.eyes.right]
-        .map((e) => `<path d="${e.lashLine.d}" fill="none" stroke="${makeup.liner}" stroke-width="7" stroke-linecap="round"/>`)
-        .join(''),
+    build: (ctx) => bothEyes(ctx, liner),
   },
   {
     id: 'lashes',
     z: 60,
     bounds: () => EYES_AREA,
-    build: ({ geo, makeup }) =>
-      [geo.eyes.left, geo.eyes.right]
-        .map((e) => `<path d="${e.lashLine.d}" fill="none" stroke="${makeup.liner}" stroke-width="3" stroke-dasharray="2 9" transform="translate(0 -6)"/>`)
-        .join(''),
+    build: (ctx) => bothEyes(ctx, lashes),
   },
 ];

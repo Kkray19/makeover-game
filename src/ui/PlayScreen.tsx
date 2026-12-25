@@ -138,10 +138,15 @@ export function PlayScreen({ girl, save, setSave, onRestart }: Props) {
     else setSave((s) => ({ ...s, choices: { ...s.choices, [key]: id } }));
   };
 
+  const back = (): void => {
+    setCoverage({ id: '', ratio: 0 });
+    setSave((s) => undoStep(s));
+  };
+
   return (
     <div className="app">
       <header className="topbar">
-        <button type="button" className="round" aria-label="Back one step" disabled={done.length === 0} onClick={() => setSave((s) => undoStep(s))}>
+        <button type="button" className="round" aria-label="Back one step" disabled={done.length === 0} onClick={back}>
           ↩︎
         </button>
         <Chapters step={step} done={done} />

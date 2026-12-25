@@ -154,11 +154,11 @@ export const STEPS: readonly StepDef[] = [
 
   // Hair
   step({ id: 'hair-cut', chapter: 'hair', scene: 'face', kind: 'pop', title: 'The chop', hint: 'Pick a cut, then snip the ends', tool: 'scissors', brushRadius: 40, targets: targets.hairEnds, choice: 'cut', fx: 'snips', popScale: 1.2 }),
-  step({ id: 'hair-color', chapter: 'hair', scene: 'face', kind: 'paint', title: 'New colour', hint: 'Pick a shade and brush it on', tool: 'dye-brush', tint: (c) => c.hair.base, view: HAIR, brushRadius: 84, targets: targets.hair, choice: 'dye' }),
+  step({ id: 'hair-color', chapter: 'hair', scene: 'face', kind: 'paint', title: 'New color', hint: 'Pick a shade and brush it on', tool: 'dye-brush', tint: (c) => c.hair.base, view: HAIR, brushRadius: 84, targets: targets.hair, choice: 'dye' }),
 
   // Makeup
   makeup({ id: 'primer', chapter: 'makeup', scene: 'face', kind: 'paint', title: 'Primer', hint: 'A smooth start', tool: 'primer', brushRadius: 74, targets: targets.face, adds: ['primerSheen'] }),
-  makeup({ id: 'corrector', chapter: 'makeup', scene: 'face', kind: 'pop', title: 'Colour corrector', hint: 'Dab green on the red spots', tool: 'corrector', brushRadius: 26, targets: targets.redSpots, adds: ['corrector'], popScale: 1.6 }),
+  makeup({ id: 'corrector', chapter: 'makeup', scene: 'face', kind: 'pop', title: 'Color corrector', hint: 'Dab green on the red spots', tool: 'corrector', brushRadius: 26, targets: targets.redSpots, adds: ['corrector'], popScale: 1.6 }),
   makeup({ id: 'foundation', chapter: 'makeup', scene: 'face', kind: 'paint', title: 'Foundation', hint: 'Both shades are her exact match', tool: 'sponge', tint: (c) => c.makeup.foundation, brushRadius: 70, targets: targets.face, adds: ['foundation'], removes: ['unevenSkin', 'corrector'], skipRemoves: ['corrector'], choice: 'foundation' }),
   makeup({ id: 'concealer', chapter: 'makeup', scene: 'face', kind: 'paint', title: 'Concealer', hint: 'Under the eyes', tool: 'concealer', tint: (c) => c.makeup.concealer, view: EYES, brushRadius: 32, targets: targets.underEyes, adds: ['concealer'], choice: 'concealer' }),
   makeup({ id: 'contour', chapter: 'makeup', scene: 'face', kind: 'paint', title: 'Contour', hint: 'Cheekbones, jaw, temples', tool: 'contour-brush', tint: (c) => c.skin.shade, brushRadius: 40, targets: targets.contour, adds: ['contour'] }),
@@ -170,7 +170,7 @@ export const STEPS: readonly StepDef[] = [
   makeup({ id: 'shadow-primer', chapter: 'makeup', scene: 'face', kind: 'paint', title: 'Eyeshadow primer', hint: 'So it stays put', tool: 'shadow-brush', tint: (c) => c.skin.light, view: EYES, brushRadius: 26, targets: targets.lids, adds: ['shadowPrimer'] }),
   makeup({ id: 'shadow-base', chapter: 'makeup', scene: 'face', kind: 'paint', title: 'Base shade', hint: 'Pick a palette, sweep it over the lids', tool: 'shadow-brush', tint: (c) => c.makeup.shadow, view: EYES, brushRadius: 26, targets: targets.lids, adds: ['shadowBase'], choice: 'shadow' }),
   makeup({ id: 'shadow-crease', chapter: 'makeup', scene: 'face', kind: 'paint', title: 'Crease', hint: 'Deeper, along the fold', tool: 'shadow-brush', tint: (c) => c.makeup.shadowCrease, view: EYES, brushRadius: 20, targets: targets.creases, adds: ['shadowCrease'] }),
-  makeup({ id: 'shadow-lid', chapter: 'makeup', scene: 'face', kind: 'paint', title: 'Lid colour', hint: 'Press it on', tool: 'shadow-brush', tint: (c) => c.makeup.shadowLid, view: EYES, brushRadius: 24, targets: targets.lidCentres, adds: ['shadowLid'] }),
+  makeup({ id: 'shadow-lid', chapter: 'makeup', scene: 'face', kind: 'paint', title: 'Lid color', hint: 'Press it on', tool: 'shadow-brush', tint: (c) => c.makeup.shadowLid, view: EYES, brushRadius: 24, targets: targets.lidCentres, adds: ['shadowLid'] }),
   makeup({ id: 'shadow-shimmer', chapter: 'makeup', scene: 'face', kind: 'pop', title: 'Shimmer', hint: 'One tap per lid', tool: 'shadow-brush', tint: (c) => c.makeup.shimmer, view: EYES, brushRadius: 22, targets: targets.lidCentres, adds: ['shadowShimmer'], fx: 'sparkle', popScale: 2.4 }),
   makeup({ id: 'eyeliner', chapter: 'makeup', scene: 'face', kind: 'paint', title: 'Eyeliner', hint: 'Steady hand', tool: 'liner-pen', tint: (c) => c.makeup.liner, view: EYES, brushRadius: 15, targets: targets.lashLines, adds: ['eyeliner'] }),
   makeup({ id: 'curler', chapter: 'makeup', scene: 'face', kind: 'pop', title: 'Curl her lashes', hint: 'Squeeze each side', tool: 'lash-curler', view: EYES, brushRadius: 32, targets: targets.lashes, adds: ['lashesCurled'], popScale: 1.6 }),

@@ -34,6 +34,12 @@ export function skipStep<P extends Progress>(p: P, step: Pick<StepRule, 'id' | '
   return { ...finishStep(p, step.id), skipped: step.skip === 'leave' ? [...p.skipped, step.id] : p.skipped };
 }
 
+/** Take back the last step. */
+export function undoStep<P extends Progress>(p: P): P {
+  const last = p.done[p.done.length - 1];
+  return last === undefined ? p : { ...p, done: p.done.slice(0, -1), skipped: p.skipped.filter((id) => id !== last) };
+}
+
 /** True when the step was really done, not skipped. */
 export const applied = (p: Progress, id: string): boolean => p.done.includes(id) && !p.skipped.includes(id);
 

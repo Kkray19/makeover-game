@@ -75,5 +75,12 @@ export function getGirl(id: string): Girl {
   return girl;
 }
 
-/** The girl the art test shows. The demo controls can swap her skin tone and hair type. */
-export const ART_TEST_GIRL = 'anika';
+/**
+ * Who can be picked today. Milestone 2 is one girl from start to finish; the art and the steps are
+ * data, so opening up the others is a matter of testing them and adding their ids here.
+ */
+export const PLAYABLE: readonly string[] = ['anika'];
+export const isPlayable = (id: string): boolean => PLAYABLE.includes(id);
+
+/** The girl the gallery uses to show one face in many looks. */
+export const GALLERY_GIRL = 'anika';

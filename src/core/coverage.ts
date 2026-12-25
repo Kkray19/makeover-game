@@ -147,6 +147,16 @@ export class CoverageGrid {
     return s;
   }
 
+  /** Mark one whole region painted: a popped pimple is gone, however little of it was touched. */
+  fillRegion(i: number): void {
+    for (let k = 0; k < this.regionOf.length; k++) {
+      if (this.regionOf[k] !== i || this.painted[k]) continue;
+      this.painted[k] = 1;
+      this.regionPainted[i] = (this.regionPainted[i] ?? 0) + 1;
+      this.paintedTotal++;
+    }
+  }
+
   /** Mark every target cell painted: the "rest finishes itself" step. */
   fillAll(): void {
     for (let k = 0; k < this.regionOf.length; k++) {

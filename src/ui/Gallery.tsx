@@ -7,7 +7,7 @@
 import { useEffect, useState } from 'react';
 import { composeSvg, makeContext, PRESET_LAYERS, type RigOptions } from '../art/rig';
 import type { Girl, HairType, RigPreset } from '../art/types';
-import { ART_TEST_GIRL, getGirl, GIRLS } from '../data/girls';
+import { GALLERY_GIRL, getGirl, GIRLS } from '../data/girls';
 import { SKIN_TONES } from '../data/skinTones';
 
 function Portrait({ girl, preset, options, label }: { girl: Girl; preset: RigPreset; options?: RigOptions; label: string }) {
@@ -32,17 +32,17 @@ const HAIR: HairType[] = ['straight', 'curly', 'coily'];
 const PRESETS: RigPreset[] = ['messy', 'finished'];
 
 export function Gallery() {
-  const girl = getGirl(ART_TEST_GIRL);
+  const girl = getGirl(GALLERY_GIRL);
   return (
     <div className="gallery">
       <header className="topbar">
         <div>
           <span className="badge">Art gallery</span>
           <h1>Judge the art</h1>
-          <p>Every picture is drawn live from the same rig.</p>
+          <p>Every face is drawn live from the same rig.</p>
         </div>
-        <a className="chip" href="#play">
-          Back to the test
+        <a className="chip" href="#">
+          Back to the game
         </a>
       </header>
 

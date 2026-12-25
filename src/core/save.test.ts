@@ -4,7 +4,7 @@
  * @author Krish Kowli
  */
 import { describe, expect, it } from 'vitest';
-import { clearSave, defaultSave, loadSave, parseSave, SAVE_KEY, writeSave, type StorageLike } from './save';
+import { clearSave, defaultSave, loadSave, parseSave, SAVE_KEY, writeSave, type SaveData, type StorageLike } from './save';
 
 function memoryStorage(initial: Record<string, string> = {}): StorageLike & { data: Record<string, string> } {
   const data = { ...initial };
@@ -39,7 +39,7 @@ describe('save', () => {
 
   it('round trips a save', () => {
     const s = memoryStorage();
-    const data = { ...defaultSave(), completed: ['pimples'], lipstickId: 'plum-velvet', toneId: 'black', hairType: 'coily' as const, look: 'finished' as const };
+    const data: SaveData = { ...defaultSave(), girlId: 'anika', done: ['mess', 'primer'], skipped: ['primer'], choices: { lipstick: 'plum-velvet' }, ending: 'meet' };
     expect(writeSave(s, data)).toBe(true);
     expect(loadSave(s)).toEqual(data);
   });
@@ -48,17 +48,16 @@ describe('save', () => {
     expect(loadSave(memoryStorage({ [SAVE_KEY]: '{not json' }))).toEqual(defaultSave());
   });
 
-  it('ignores a save from another version', () => {
-    expect(loadSave(memoryStorage({ [SAVE_KEY]: JSON.stringify({ v: 99, completed: ['pimples'] }) }))).toEqual(defaultSave());
+  it('starts fresh from another version, the old art test included', () => {
+    const artTest = { v: 1, completed: ['pimples'], lipstickId: 'cherry-pop', toneId: 'brown', hairType: 'curly', look: 'play' };
+    for (const old of [artTest, { v: 99, girlId: 'anika', done: ['mess'] }]) expect(loadSave(memoryStorage({ [SAVE_KEY]: JSON.stringify(old) }))).toEqual(defaultSave());
   });
 
-  it('repairs wrong field types and unknown enum values', () => {
-    const repaired = parseSave({ v: 1, completed: ['pimples', 7, 'pimples'], lipstickId: 5, toneId: 'asian', hairType: 'spiky', look: 'finished' });
-    expect(repaired.completed).toEqual(['pimples']);
-    expect(repaired.lipstickId).toBe(defaultSave().lipstickId);
-    expect(repaired.toneId).toBe('asian');
-    expect(repaired.hairType).toBe(defaultSave().hairType);
-    expect(repaired.look).toBe('finished');
+  it('repairs wrong field types and unknown values', () => {
+    const repaired = parseSave({ v: 2, girlId: 7, done: ['mess', 7, 'mess'], skipped: 'all', choices: { lipstick: 'rosewater', cut: 4 }, ending: 'sequel' });
+    expect(repaired).toEqual({ ...defaultSave(), done: ['mess'], choices: { lipstick: 'rosewater' } });
+    expect(parseSave({ v: 2, choices: ['a'] })).toEqual(defaultSave());
+    expect(parseSave(null)).toEqual(defaultSave());
   });
 
   it('never throws when storage refuses (private mode, quota)', () => {

@@ -642,8 +642,8 @@ function buildSmile(ctx: ArtContext): string {
 }
 
 export const lipLayers: LayerDef[] = [
-  { id: 'lipsBare', z: 70, bounds: lipsBounds, build: buildBare },
-  { id: 'lipsColor', z: 72, bounds: lipsBounds, build: buildColor },
-  { id: 'lipsShine', z: 74, bounds: lipsBounds, build: buildShine },
-  { id: 'lipsSmile', z: 75, bounds: smileBounds, build: buildSmile },
+  { id: 'lipsBare', z: 70, bounds: lipsBounds, build: buildBare, detail: 2.2 },
+  { id: 'lipsColor', z: 72, bounds: lipsBounds, build: buildColor, uses: (c) => c.lipstick, detail: 2.2 },
+  { id: 'lipsShine', z: 74, bounds: lipsBounds, build: buildShine, uses: (c) => c.lipstick, detail: 2.2 },
+  { id: 'lipsSmile', z: 75, bounds: smileBounds, build: buildSmile, uses: (c) => c.lipstick, detail: 2.2 },
 ];

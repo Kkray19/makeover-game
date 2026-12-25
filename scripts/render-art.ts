@@ -9,6 +9,11 @@
  *   npm run art:render -- --sheet layers --preset messy --out /tmp/layers.png   each layer alone
  *   npm run art:render -- --layers eyes,eyeliner --crop 250,430,400,170 --width 1200 --out /tmp/eyes.png
  *
+ *   npm run art:render -- --before arms-shave --out /tmp/x.png   the scene as that step starts (--after: once it is done)
+ *   npm run art:render -- --after outfit --choice outfit=picnic-pop,dye=raspberry-fizz --out /tmp/x.png
+ *   npm run art:render -- --sheet tools --out /tmp/tools.png     every finger tool (--layers razor,shower to pick)
+ *   npm run art:render -- --sheet steps --scene face --out /tmp/s.png   a scene after each of its steps
+ *
  * Flags: --girl id, --tone id, --hair straight|curly|coily, --lipstick id, --preset messy|finished,
  * --layers a,b (explicit layer ids), --crop x,y,w,h (stage px), --width px, --bg #hex, --out path.
  *
@@ -22,6 +27,10 @@ import { STAGE } from '../src/art/geometry';
 import type { HairType, LayerId, Rect, RigPreset } from '../src/art/types';
 import { GIRLS, getGirl } from '../src/data/girls';
 import { SKIN_TONES } from '../src/data/skinTones';
+import type { Choices } from '../src/data/choices';
+import { getStep, STEPS } from '../src/data/steps';
+import { contextFor, layersIn, playedUntil } from '../src/game/look';
+import { TOOL_ARTS } from '../src/art/tools';
 
 function parseArgs(argv: string[]): Record<string, string> {
   const out: Record<string, string> = {};
@@ -139,7 +148,36 @@ const full: Rect = { x: 0, y: 0, w: STAGE.w, h: STAGE.h };
 const sheetName = args.sheet;
 const ids = (p: RigPreset): readonly LayerId[] => (args.layers ? (args.layers.split(',') as LayerId[]) : PRESET_LAYERS[p]);
 
-if (sheetName === 'tones') {
+const choices: Choices = Object.fromEntries((args.choice ?? '').split(',').filter(Boolean).map((c) => c.split('=')));
+/** The scene of a step, before or after it, with every earlier step done. */
+function moment(stepId: string, after: boolean, uid: string): { inner: string } {
+  const m = playedUntil(stepId, after, choices);
+  const scene = getStep(stepId).scene;
+  return { inner: composeInner(contextFor(girl, m, uid), args.layers ? (args.layers.split(',') as LayerId[]) : layersIn(scene, m)) };
+}
+
+if (args.before || args.after) {
+  const w = width || (crop ?? full).w;
+  renderSheet([moment(args.before ?? args.after ?? '', !args.before, 'm')], 1, w, w);
+} else if (sheetName === 'steps') {
+  const scene = args.scene ?? 'face';
+  const cells = STEPS.filter((s) => s.scene === scene).map((s, i) => moment(s.id, true, `k${i}`));
+  renderSheet(cells, Math.min(8, cells.length), 260, width || 260 * Math.min(8, cells.length));
+} else if (sheetName === 'tools') {
+  const wanted = args.layers?.split(',');
+  const list = TOOL_ARTS.filter((t) => !wanted || wanted.includes(t.id));
+  const cols = Math.min(6, list.length);
+  const cw = 300;
+  const parts = list.map((t, i) => {
+    const k = Math.min((cw - 20) / t.bounds.w, (cw - 20) / t.bounds.h);
+    return `<g transform="translate(${(i % cols) * cw + 10} ${Math.floor(i / cols) * cw + 10}) scale(${k}) translate(${-t.bounds.x} ${-t.bounds.y})">${t.build(`t${i}`, args.tint)}</g>`;
+  });
+  const W = cols * cw;
+  const H = Math.ceil(list.length / cols) * cw;
+  const png = new Resvg(`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 ${W} ${H}"><rect width="${W}" height="${H}" fill="${bg}"/>${parts.join('')}</svg>`, { fitTo: { mode: 'width', value: width || W }, font: { loadSystemFonts: false } }).render().asPng();
+  writeFileSync(out, png);
+  console.log(`wrote ${out}: ${list.map((t) => t.id).join(', ')}`);
+} else if (sheetName === 'tones') {
   const presets: RigPreset[] = preset ? [preset] : ['messy', 'finished'];
   const cells = presets.flatMap((p) =>
     GIRLS.map((g, i) => ({ inner: composeInner(makeContext(g, { uid: `${p}${i}`, hairType }), ids(p)) })),

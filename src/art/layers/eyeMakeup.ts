@@ -150,21 +150,25 @@ function lashes(ctx: ArtContext, e: Eye): string {
 }
 
 export const eyeMakeupLayers: LayerDef[] = [
-  {
-    id: 'eyeshadow',
-    z: 50,
-    bounds: () => SHADOW_AREA,
-    build: eyeshadow,
-  },
+  // Placeholder split: one layer per eyeshadow step.
+  { id: 'shadowPrimer', z: 49, bounds: () => SHADOW_AREA, build: () => '', detail: 2 },
+  { id: 'shadowBase', z: 50, bounds: () => SHADOW_AREA, build: () => '', uses: (c) => c.makeup, detail: 2 },
+  { id: 'shadowCrease', z: 51, bounds: () => SHADOW_AREA, build: () => '', uses: (c) => c.makeup, detail: 2 },
+  { id: 'shadowLid', z: 52, bounds: () => SHADOW_AREA, build: eyeshadow, uses: (c) => c.makeup, detail: 2 },
+  { id: 'shadowShimmer', z: 53, bounds: () => SHADOW_AREA, build: () => '', uses: (c) => c.makeup, detail: 2 },
+  { id: 'lashesCurled', z: 59, bounds: () => EYES_AREA, build: () => '', detail: 2 },
+  { id: 'lashesMascara', z: 60, bounds: () => EYES_AREA, build: () => '', detail: 2 },
   {
     id: 'eyeliner',
     z: 58,
+    detail: 2,
     bounds: () => EYES_AREA,
     build: (ctx) => bothEyes(ctx, liner),
   },
   {
     id: 'lashes',
-    z: 60,
+    z: 61,
+    detail: 2,
     bounds: () => EYES_AREA,
     build: (ctx) => bothEyes(ctx, lashes),
   },

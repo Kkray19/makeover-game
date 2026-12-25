@@ -164,6 +164,6 @@ const band = (ctx: ArtContext, top: number, bottom: number): Rect => {
 
 export const faceMakeupLayers: LayerDef[] = [
   { id: 'contour', z: 30, bounds: (ctx) => band(ctx, ctx.geo.hairlineY - 12, Infinity), build: contour },
-  { id: 'blush', z: 32, bounds: (ctx) => band(ctx, ctx.geo.cheeks.left.y - 116, ctx.geo.cheeks.left.y + 64), build: blush },
+  { id: 'blush', z: 32, bounds: (ctx) => band(ctx, ctx.geo.cheeks.left.y - 116, ctx.geo.cheeks.left.y + 64), build: blush, uses: (c) => c.makeup.blush },
   { id: 'highlight', z: 34, bounds: (ctx) => band(ctx, ctx.geo.brows.left.peak.y, Infinity), build: highlight },
 ];

@@ -222,15 +222,25 @@ function unibrow(ctx: ArtContext): string {
 }
 
 export const browLayers: LayerDef[] = [
+  // Placeholder: plucked but not yet filled in.
+  {
+    id: 'browsBare',
+    z: 64,
+    detail: 2,
+    bounds: () => BROWS_AREA,
+    build: (ctx) => `<g opacity="0.5">${cleanBrow(ctx, ctx.geo.brows.left, ctx.geo.eyes.left.tilt) + cleanBrow(ctx, ctx.geo.brows.right, ctx.geo.eyes.right.tilt)}</g>`,
+  },
   {
     id: 'browsMessy',
     z: 62,
+    detail: 2,
     bounds: () => BROWS_AREA,
     build: unibrow,
   },
   {
     id: 'browsClean',
     z: 63,
+    detail: 2,
     bounds: () => BROWS_AREA,
     build: (ctx) => cleanBrow(ctx, ctx.geo.brows.left, ctx.geo.eyes.left.tilt) + cleanBrow(ctx, ctx.geo.brows.right, ctx.geo.eyes.right.tilt),
   },

@@ -5,10 +5,10 @@
  *
  * @author Krish Kowli
  */
-import { darken, lighten, luminance, mix } from './color';
-import { linear, n, radial, url } from './svg';
-import type { Stop } from './svg';
-import type { Point, ToolArt } from './types';
+import { darken, lighten, luminance, mix } from '../color';
+import { linear, n, radial, url } from '../svg';
+import type { Stop } from '../svg';
+import type { Point, ToolArt } from '../types';
 
 const LEAN = 30;
 

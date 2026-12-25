@@ -41,7 +41,6 @@ export type LayerId =
   | 'eyebags'
   | 'pimples'
   | 'mustache'
-  | 'eyeshadow'
   | 'eyes'
   | 'eyesHappy'
   | 'eyeliner'
@@ -53,7 +52,88 @@ export type LayerId =
   | 'lipsShine'
   | 'lipsSmile'
   | 'hairFrontWild'
-  | 'hairFrontStyled';
+  | 'hairFrontStyled'
+  // Spa, on the face
+  | 'smudges'
+  | 'unevenSkin'
+  | 'foamFace'
+  | 'patches'
+  | 'browsBare'
+  | 'hairBackWet'
+  | 'hairFrontWet'
+  | 'hairFoam'
+  | 'hairCream'
+  // Makeup, one layer per step
+  | 'primerSheen'
+  | 'corrector'
+  | 'foundation'
+  | 'concealer'
+  | 'bronzer'
+  | 'powder'
+  | 'dew'
+  | 'shadowPrimer'
+  | 'shadowBase'
+  | 'shadowCrease'
+  | 'shadowLid'
+  | 'shadowShimmer'
+  | 'lashesCurled'
+  | 'lashesMascara'
+  | 'lipsLiner'
+  // Arms and legs
+  | 'armsBg'
+  | 'armsSkin'
+  | 'armsHair'
+  | 'armsFoam'
+  | 'legsBg'
+  | 'legsSkin'
+  | 'legsHair'
+  | 'legsFoam'
+  // Fingernails and toenails
+  | 'handsBg'
+  | 'handsSkin'
+  | 'nailsBare'
+  | 'nailsShaped'
+  | 'nailsOld'
+  | 'nailsCuticles'
+  | 'nailsBase'
+  | 'nailsColor'
+  | 'nailsArt'
+  | 'nailsTop'
+  | 'feetBg'
+  | 'feetSkin'
+  | 'toesBare'
+  | 'toesShaped'
+  | 'toesOld'
+  | 'toesCuticles'
+  | 'toesBase'
+  | 'toesColor'
+  | 'toesArt'
+  | 'toesTop'
+  // Dressing room: the whole figure
+  | 'roomBg'
+  | 'figHairBack'
+  | 'figBody'
+  | 'figSlippers'
+  | 'figShoes'
+  | 'figRobe'
+  | 'figOutfit'
+  | 'figHead'
+  | 'figJewelry'
+  | 'figBag'
+  // Garage
+  | 'garageBg'
+  | 'carBack'
+  | 'carFront'
+  | 'garageDoor'
+  | 'garageFront'
+  // The meeting
+  | 'meetBg'
+  | 'loveWaiting'
+  | 'loveSmitten'
+  | 'meetFront';
+
+/** A place the camera can be. Each has its own stack of layers on the same 900 x 1200 stage. */
+export type SceneId = 'face' | 'arms' | 'legs' | 'hands' | 'feet' | 'figure' | 'garage' | 'meet';
 
 /** Face proportions. All are gentle multipliers so every girl reads as a cute adult, no caricature. */
 export interface Features {
@@ -276,8 +356,73 @@ export interface ArtContext {
   robe: RobePalette;
   /** Default lipstick colour for the finished look. */
   lipstick: string;
-  /** Default blush / shadow / liner colours for the finished look. */
-  makeup: { blush: string; shadow: string; liner: string };
+  makeup: MakeupPalette;
+  nails: NailLook;
+  outfit: Outfit;
+  shoes: Accessory;
+  bag: Accessory;
+  jewelry: Accessory;
+  car: CarLook;
+  /** The face layers showing right now, so the full figure and the driver wear exactly the face the player made. */
+  headLayers: readonly LayerId[];
+}
+
+/** Every makeup colour, already matched to her skin tone. */
+export interface MakeupPalette {
+  /** Even, matching base: the skin tone itself with the chosen undertone. */
+  foundation: string;
+  /** One step lighter than the foundation, for under the eyes. */
+  concealer: string;
+  bronzer: string;
+  blush: string;
+  /** Main eyeshadow colour (base shade). */
+  shadow: string;
+  /** Deeper shade for the crease. */
+  shadowCrease: string;
+  /** Colour pressed onto the lid. */
+  shadowLid: string;
+  /** Sparkle on the middle of the lid. */
+  shimmer: string;
+  liner: string;
+}
+
+export interface NailLook {
+  color: string;
+  /** Second colour for the nail art. */
+  accent: string;
+  art: 'hearts' | 'daisies';
+}
+
+/** Clothes as data: the cut picks the drawing, the colours tint it. */
+export interface Outfit {
+  id: string;
+  name: string;
+  /** A one-piece dress, or a top with a skirt. */
+  cut: 'dress' | 'set';
+  /** Main fabric. */
+  main: string;
+  /** Second fabric: the skirt of a set, the sash of a dress. */
+  second: string;
+  /** Trim, buttons and pattern. */
+  accent: string;
+}
+
+/** Shoes, a bag or jewelry. `style` picks the drawing. */
+export interface Accessory {
+  id: string;
+  name: string;
+  style: string;
+  color: string;
+  accent: string;
+}
+
+/** Her car. Its style and colours come from the outfit, so they always match. */
+export interface CarLook {
+  style: 'convertible' | 'bubble';
+  body: string;
+  /** Roof, stripes, seats. */
+  second: string;
+  accent: string;
 }
 
 export interface LayerDef {
@@ -288,6 +433,13 @@ export interface LayerDef {
   bounds: (ctx: ArtContext) => Rect;
   /** Inner SVG markup in stage coordinates (no `<svg>` wrapper). */
   build: (ctx: ArtContext) => string;
+  /**
+   * Everything the player can change that alters this drawing (a shade, a haircut). The game redraws
+   * a layer only when this changes, so leaving something out shows a stale picture. The art gate checks it.
+   */
+  uses?: (ctx: ArtContext) => unknown;
+  /** Texture sharpness multiplier for layers seen zoomed in. Default 1. */
+  detail?: number;
 }
 
 /** A hair type's art, for both the messy ("wild") and the finished ("styled") looks. */

@@ -44,3 +44,19 @@ One line per default I picked, with the reason.
 - Lipstick shade names are original: Cherry Pop, Rosewater, Coral Sunday, Berry Bliss, Plum Velvet, Honey Nude.
 - Saves go to `localStorage` with a version number. Finished steps, the shade and the art-test choices are saved; a half-painted step is not, because steps take seconds.
 - `#gallery` in the app shows every look side by side, for judging the art on a real phone.
+
+## Milestone 2: the full loop
+- Only Anika can be picked. The others are on the pick screen marked "Soon". The milestone asks for one girl, and `PLAYABLE` in `src/data/girls.ts` is the one line to change. The step tests already run for all five.
+- Every step is a row of data in `src/data/steps.ts`: the layers it adds and removes, the tool, the target, the camera framing. The engine compares the picture before and after a step and paints between them, so most new steps need no engine code.
+- Five kinds of touch cover the whole game: paint, pop, place (drag it on), lift (the garage door) and look (just enjoy it).
+- The camera zooms in for eyes and lips. It answers the "lips are too small for a finger" problem from the milestone 1 verdict.
+- Makeup can be skipped and is then left off, as the brief says. Everywhere else the button says "Do it for me", because the story needs clean hair and a dress.
+- There is a back button that undoes one step, and "Start over" in the menu.
+- The save is version 2. Saves from the art test open the pick screen, because there was nothing in them to keep.
+- A half-done step is not saved. Reloading restarts only that step.
+- The unibrow and mustache share the tweezers, and both polishes share the brush, so 64 steps need 34 tools or so, not 64.
+- The love of her life is called Theo, and his day was worse than hers (`src/data/love.ts`). Easy to change: his name and line are data, and the drawing is one file.
+- The date, the drive and the photo are plain web pages with canvases, not the makeover engine. They only move finished pictures, so they stay light.
+- "Save the photo" opens the phone's share sheet when the page is on https (the public link). Over the home Wi-Fi address the browser hides that feature, so it downloads instead, and you can also press and hold the photo.
+- The photo is 1080 x 1350, before and after on two polaroids. It never leaves the phone unless the player shares it.
+- No sound yet. That is milestone 6.

@@ -15,7 +15,7 @@ npm run check      # typecheck + lint + tests: run before every push
 npm run build
 ```
 
-On the phone (same Wi-Fi): pick Anika and fix her day. A full makeover takes about ten minutes, and progress is saved after every step. Add `#gallery` to the address to see the faces side by side.
+On the phone (same Wi-Fi): pick Anika and fix her day. It is 64 short steps, and progress is saved after every one. Add `#gallery` to the address to see the faces side by side.
 
 ## Stack
 

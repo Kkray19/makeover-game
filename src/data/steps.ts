@@ -6,8 +6,8 @@
  * @author Krish Kowli
  */
 import { armsTargets } from '../art/scenes/arms';
-import { toeTargets } from '../art/scenes/feet';
-import { nailTargets } from '../art/scenes/hands';
+import { bareToeTargets, toeTargets } from '../art/scenes/feet';
+import { bareNailTargets, nailTargets } from '../art/scenes/hands';
 import { legsTargets } from '../art/scenes/legs';
 import type { ArtContext, LayerId, Point, Rect, SceneId } from '../art/types';
 import type { TargetShape } from '../core/coverage';
@@ -108,13 +108,15 @@ const manicure = (scene: 'hands' | 'feet'): StepDef[] => {
   const toes = scene === 'feet';
   const p = toes ? 'toes' : 'nails';
   const at = toes ? toeTargets : nailTargets;
+  /** Old nails are longer than filed ones, so the first two steps reach to the ragged tips. */
+  const bare = toes ? bareToeTargets : bareNailTargets;
   const brushRadius = toes ? 34 : 40;
   const nail = (s: Omit<Parameters<typeof step>[0], 'id' | 'chapter' | 'scene' | 'kind'> & { id: string; kind?: StepKind }): StepDef =>
     step({ kind: 'paint', brushRadius, targets: at, ...s, id: `${p}-${s.id}`, chapter: 'nails', scene });
   const word = toes ? 'toe' : 'nail';
   return [
-    nail({ id: 'remove', title: toes ? 'Now the toes' : 'Bye, old polish', hint: 'Wipe off the chipped polish', tool: 'cotton-pad', removes: [`${p}Old`] }),
-    nail({ id: 'shape', kind: 'pop', title: 'File them down', hint: `Rub each ${word} into shape`, tool: 'nail-file', removes: [`${p}Bare`], adds: [`${p}Shaped`], fx: 'dust', popScale: 1.25 }),
+    nail({ id: 'remove', title: toes ? 'Now the toes' : 'Bye, old polish', hint: 'Wipe off the chipped polish', tool: 'cotton-pad', targets: bare, removes: [`${p}Old`] }),
+    nail({ id: 'shape', kind: 'pop', title: 'File them down', hint: `Rub each ${word} into shape`, tool: 'nail-file', targets: bare, removes: [`${p}Bare`], adds: [`${p}Shaped`], fx: 'dust', popScale: 1.25 }),
     nail({ id: 'cuticles', kind: 'pop', title: 'Tidy the cuticles', hint: 'Push each one back', tool: 'cuticle-stick', removes: [`${p}Cuticles`], popScale: 1.25 }),
     nail({ id: 'base', title: 'Base coat', hint: 'A thin clear coat first', tool: 'polish-brush', tint: () => '#FFF1F4', adds: [`${p}Base`] }),
     nail({ id: 'color', title: 'Pick a polish', hint: `Paint every ${word}`, tool: 'polish-brush', tint: (c) => c.nails.color, adds: [`${p}Color`], choice: 'polish' }),

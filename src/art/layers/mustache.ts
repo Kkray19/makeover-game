@@ -273,5 +273,6 @@ export const mustacheLayers: LayerDef[] = [
     z: 47,
     bounds: ({ geo }) => padRect(hairZone(geo), 24),
     build: buildMustache,
+    uses: ({ hair }) => hair,
   },
 ];

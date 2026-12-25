@@ -506,7 +506,7 @@ function lidSkin(ctx: ArtContext, e: Eye, lids: Lids, id: (name: string) => stri
   const mid = (line: readonly Sample[]): Point => (line[Math.round(line.length * 0.5)] as Sample).p;
   const rise = Math.hypot(mid(foldLine).x - mid(upper).x, mid(foldLine).y - mid(upper).y);
   const glow = shift(upper[6] as Sample, smooth ? rise * 0.5 + 9 * smooth : rise * 0.52);
-  let art = softRibbon(softFold, (t) => (10 + 9 * smooth) * arch(t), (t) => (7 - 3 * smooth) * arch(t), skin.shade, 0.24 + 0.24 * def, 8);
+  let art = softRibbon(softFold, (t) => (10 + 9 * smooth) * arch(t), (t) => (7 - 3 * smooth) * arch(t), skin.shade, (0.24 + 0.24 * def) * (happy ? 0.5 : 1), 8);
   if (!happy) {
     // The heavy lid itself: shaded down to the lashes, with a sleepy second crease above the fold.
     const drape = foldLine.filter((s) => s.t > 0.16 && s.t < 0.86).map((s): Sample => ({ ...s, t: (s.t - 0.16) / 0.7, p: shift(s, 6.5 + 1.5 * s.t) }));
@@ -615,11 +615,13 @@ export const eyeLayers: LayerDef[] = [
     z: 55,
     bounds: () => EYES_AREA,
     build: (ctx) => eye(ctx, ctx.geo.eyes.left, 'tired') + eye(ctx, ctx.geo.eyes.right, 'tired'),
+    uses: ({ hair }) => hair.line,
   },
   {
     id: 'eyesHappy',
     z: 56,
     bounds: () => EYES_AREA,
     build: (ctx) => eye(ctx, ctx.geo.eyes.left, 'happy') + eye(ctx, ctx.geo.eyes.right, 'happy'),
+    uses: ({ hair }) => hair.line,
   },
 ];

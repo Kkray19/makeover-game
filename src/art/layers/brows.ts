@@ -1,6 +1,6 @@
 /**
- * Brows: the comic caterpillar unibrow (messy) and a pair of groomed, arched brows (finished).
- * Both are built from individual tapered hairs over a soft base, tinted from the hair palette.
+ * Brows: the comic caterpillar unibrow (messy), the slim pair left after plucking (bare) and a pair
+ * of groomed, arched brows (finished). All are built from individual tapered hairs over a soft base, tinted from the hair palette.
  *
  * @author Krish Kowli
  */
@@ -162,6 +162,56 @@ function cleanBrow(ctx: ArtContext, b: Brow, tilt: number): string {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Plucked brows
+// ---------------------------------------------------------------------------------------------
+
+/** Fresh from the tweezers: her own arch, but slim, soft and a little see-through, waiting for the pencil. */
+function bareBrow(ctx: ArtContext, b: Brow, tilt: number): string {
+  const id = (name: string): string => sid(ctx, 'browsBare', `${name}-${b.side}`);
+  const tones = browTones(ctx);
+  const line = groomedLine(b, tilt);
+  const { above, below } = browShape(b);
+  const s = b.side === 'right' ? 1 : -1;
+  const rnd = seeded(b.side === 'right' ? 23 : 58);
+  // Slim brows grow from the lower edge: the arch is trimmed from above.
+  const up = (t: number): number => above(t) * (0.66 - 0.08 * smoothstep(0.5, 1, t));
+  const dn = (t: number): number => below(t) * 0.8;
+
+  const paths = { base: '', light: '' };
+  const rows = 52;
+  for (let i = 0; i < rows; i++) {
+    const t = clamp01(0.02 + 0.92 * (i / (rows - 1)) + rnd(-0.012, 0.012));
+    const at = line[Math.round(t * 60)] as Sample;
+    const stand = 1 - smoothstep(0, 0.4, t);
+    const len = b.thickness * (0.66 - 0.12 * stand - 0.26 * smoothstep(0.6, 0.95, t)) * rnd(0.75, 1.15);
+    const angle = heading(at) - s * (0.16 + 0.5 * stand + rnd(-0.16, 0.16));
+    const width = 1.15 - 0.3 * smoothstep(0.6, 1, t);
+    // Every so often a hair is missing.
+    if (rnd() > 0.14) paths[rnd() < 0.72 ? 'base' : 'light'] += strandPath(shift(at, -dn(t) * rnd(0.35, 1), rnd(-2, 2)), angle, len, width, 0.1 * s);
+    if (rnd() > 0.3) paths[rnd() < 0.6 ? 'base' : 'light'] += strandPath(shift(at, up(t) * rnd(-0.5, 0.5), rnd(-2, 2)), angle + s * 0.2, len * 0.85, width * 0.9, 0.07 * s);
+  }
+
+  // Thinned with her own warm shadow tone: skin colour alone turns dark hair grey.
+  const warm = (tone: string, k: number): string => vivid(mix(tone, ctx.skin.deep, k), 0.2);
+  const fade = (name: string, color: string, a: number): string =>
+    linear(
+      id(name),
+      [{ o: 0, c: color, a: 0 }, { o: 0.1, c: color, a: 0.35 * a }, { o: 0.3, c: color, a: 0.85 * a }, { o: 0.65, c: color, a }, { o: 1, c: color, a: 0.7 * a }],
+      b.inner.x - s,
+      0,
+      b.inner.x + (b.tail.x - b.inner.x) * 0.92,
+      0,
+      true,
+    );
+  return (
+    `<defs>${fade('wash', warm(tones.base, 0.42), 0.7)}${fade('base', warm(tones.base, 0.16), 0.82)}${fade('light', warm(tones.light, 0.2), 0.7)}</defs>` +
+    softRibbon(line.filter((_, i) => i % 3 === 0), (t) => up(t) * 1.25, (t) => dn(t) * 1.2, url(id('wash')), 0.86, 5) +
+    `<path d="${paths.base}" fill="${url(id('base'))}"/>` +
+    `<path d="${paths.light}" fill="${url(id('light'))}"/>`
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
 // The unibrow
 // ---------------------------------------------------------------------------------------------
 
@@ -222,13 +272,13 @@ function unibrow(ctx: ArtContext): string {
 }
 
 export const browLayers: LayerDef[] = [
-  // Placeholder: plucked but not yet filled in.
   {
     id: 'browsBare',
     z: 64,
     detail: 2,
     bounds: () => BROWS_AREA,
-    build: (ctx) => `<g opacity="0.5">${cleanBrow(ctx, ctx.geo.brows.left, ctx.geo.eyes.left.tilt) + cleanBrow(ctx, ctx.geo.brows.right, ctx.geo.eyes.right.tilt)}</g>`,
+    build: (ctx) => bareBrow(ctx, ctx.geo.brows.left, ctx.geo.eyes.left.tilt) + bareBrow(ctx, ctx.geo.brows.right, ctx.geo.eyes.right.tilt),
+    uses: ({ hair }) => [hair.base, hair.shade, hair.light, hair.line],
   },
   {
     id: 'browsMessy',
@@ -236,6 +286,7 @@ export const browLayers: LayerDef[] = [
     detail: 2,
     bounds: () => BROWS_AREA,
     build: unibrow,
+    uses: ({ hair }) => [hair.base, hair.shade, hair.light, hair.line],
   },
   {
     id: 'browsClean',
@@ -243,5 +294,6 @@ export const browLayers: LayerDef[] = [
     detail: 2,
     bounds: () => BROWS_AREA,
     build: (ctx) => cleanBrow(ctx, ctx.geo.brows.left, ctx.geo.eyes.left.tilt) + cleanBrow(ctx, ctx.geo.brows.right, ctx.geo.eyes.right.tilt),
+    uses: ({ hair }) => [hair.base, hair.shade, hair.light, hair.line],
   },
 ];

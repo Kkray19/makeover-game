@@ -43,7 +43,7 @@ export const targets = {
     circle(geo.cheeks.right.x, geo.cheeks.right.y, 34),
     circle(geo.cx, 748, 24),
     circle(geo.cx, geo.nose.tipY - 8, 22),
-    circle(geo.cx, 390, 30),
+    circle(geo.cx, 400, 30),
   ],
   cheeks: ({ geo }: ArtContext): TargetShape[] => [circle(geo.cheeks.left.x, geo.cheeks.left.y, 44), circle(geo.cheeks.right.x, geo.cheeks.right.y, 44)],
   contour: ({ geo }: ArtContext): TargetShape[] =>

@@ -11,7 +11,7 @@ import type { Girl } from '../art/types';
 import type { EndingPart, SaveData } from '../core/save';
 import { LOVE } from '../data/love';
 import type { Makeover } from '../game/look';
-import { drivingArt, figureArt, layerArt, stripArt, takePhoto } from '../game/portraits';
+import { drivingArt, figureArt, layerArt, stripArt, takePhoto, wheelArt } from '../game/portraits';
 import { Picture, useRasters } from './Picture';
 import { savePhoto } from './savePhoto';
 
@@ -50,13 +50,8 @@ function Drive({ girl, makeover, onNext }: PartProps) {
   const [leaving, setLeaving] = useState(false);
   const held = useRef(false);
   const sceneRef = useRef<HTMLDivElement>(null);
-  const pictures = useRasters(
-    useMemo(() => {
-      const car = drivingArt(girl, makeover);
-      const onRoad = { ...car, box: { ...car.box, y: car.box.y + ROAD_Y - CAR_BOX.y - CAR_BOX.h } };
-      return { ...Object.fromEntries(DRIVE_STRIPS.map((s) => [s.id, stripArt(girl, makeover, s)])), car: onRoad };
-    }, [girl, makeover]),
-  );
+  const wheel = useMemo(() => wheelArt(girl, makeover), [girl, makeover]);
+  const pictures = useRasters<string>(useMemo(() => ({ ...Object.fromEntries(DRIVE_STRIPS.map((s) => [s.id, stripArt(girl, makeover, s)])), car: drivingArt(girl, makeover), wheel: wheel.art }), [girl, makeover, wheel]));
 
   useEffect(() => {
     let raf = 0;
@@ -79,6 +74,7 @@ function Drive({ girl, makeover, onNext }: PartProps) {
           el.style.transform = `translate3d(${-((road * Number(el.dataset.speed)) % w) * k}px, 0, 0)`;
         });
         scene.style.setProperty('--speed', speed.toFixed(3));
+        scene.style.setProperty('--turn', `${((road / wheel.r) % (Math.PI * 2)).toFixed(3)}rad`);
       }
       setPart(Math.round(gone * 100) / 100);
       if (gone >= 1 && !there) {
@@ -100,7 +96,7 @@ function Drive({ girl, makeover, onNext }: PartProps) {
       window.removeEventListener('pointercancel', release);
       window.removeEventListener('blur', release);
     };
-  }, []);
+  }, [wheel]);
 
   const hold = (): void => {
     held.current = true;
@@ -118,14 +114,15 @@ function Drive({ girl, makeover, onNext }: PartProps) {
                 <div key={s.id} data-strip data-w={s.w} data-speed={s.speed} className="strip">
                   {Array.from({ length: Math.ceil(900 / s.w) + 1 }, (_, i) => (
                     <div key={i} className="fill" style={{ left: `${(i * s.w) / 9}%` }}>
-                      {pictures[s.id as keyof typeof pictures] && <Picture raster={pictures[s.id as keyof typeof pictures]} />}
+                      {pictures[s.id] && <Picture raster={pictures[s.id]!} bleed />}
                     </div>
                   ))}
                 </div>
               ))}
               <div className={leaving ? 'car leaving' : 'car'} onAnimationEnd={(e) => e.animationName === 'drive-off' && onNext()}>
-                <div className="car-bob">
-                  <Picture raster={pictures.car} />
+                <div className="car-bob" style={{ top: `${(ROAD_Y - CAR_BOX.y - CAR_BOX.h) / 12}%` }}>
+                  {pictures.car && <Picture raster={pictures.car} />}
+                  {pictures.wheel && wheel.at.map((p) => <Picture key={p.x} raster={{ ...pictures.wheel!, box: { ...wheel.art.box, x: wheel.art.box.x + p.x, y: wheel.art.box.y + p.y } }} className="hub" />)}
                 </div>
               </div>
             </>

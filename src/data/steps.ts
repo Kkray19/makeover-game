@@ -207,7 +207,7 @@ export const STEPS: readonly StepDef[] = [
   }),
   step({
     id: 'jewelry', chapter: 'outfit', scene: 'figure', kind: 'place', title: 'Jewelry', hint: 'The finishing touch', adds: ['figJewelry'], choice: 'jewelry', view: { x: 180, y: 20, w: 540, h: 720 },
-    items: [{ layer: 'figJewelry', home: { x: 275, y: 590 }, homeScale: 1 }, { layer: 'figJewelry', home: { x: 625, y: 590 }, homeScale: 1 }],
+    items: [{ layer: 'figJewelry', home: { x: 262, y: 170 }, homeScale: 0.75 }, { layer: 'figJewelry', home: { x: 638, y: 170 }, homeScale: 0.75 }],
   }),
   look({ id: 'dressed', chapter: 'outfit', scene: 'figure', title: 'Oh, she is READY.', hint: 'One thing missing: a ride.', button: 'To the garage' }),
 

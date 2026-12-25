@@ -37,7 +37,8 @@ export function useRasters<K extends string>(arts: Record<K, Art>): Record<K, Ra
   return ready?.from === arts ? ready.rasters : null;
 }
 
-export function Picture({ raster, className = '' }: { raster: Raster; className?: string }) {
+/** `bleed` adds a hair of width, so tiles that scroll at odd positions never show a gap. */
+export function Picture({ raster, className = '', bleed = false }: { raster: Raster; className?: string; bleed?: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const { box, image } = raster;
   useEffect(() => {
@@ -47,5 +48,5 @@ export function Picture({ raster, className = '' }: { raster: Raster; className?
     canvas.height = image.height;
     canvas.getContext('2d')?.drawImage(image, 0, 0);
   }, [image]);
-  return <canvas ref={ref} className={`picture ${className}`} style={{ left: `${box.x / 9}%`, top: `${box.y / 12}%`, width: `${box.w / 9}%`, height: `${box.h / 12}%` }} />;
+  return <canvas ref={ref} className={`picture ${className}`} style={{ left: `${box.x / 9}%`, top: `${box.y / 12}%`, width: bleed ? `calc(${box.w / 9}% + 1px)` : `${box.w / 9}%`, height: `${box.h / 12}%` }} />;
 }

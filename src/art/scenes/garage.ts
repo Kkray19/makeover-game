@@ -876,12 +876,12 @@ function garageFront(ctx: ArtContext): string {
 /* Assembly ---------------------------------------------------------------------------------- */
 
 /** The hub as its own picture round (0, 0), and where it goes: the drive can spin it over the painted one. */
-export function spinningHub(ctx: ArtContext): { at: readonly Point[]; box: Rect; markup: string } {
+export function spinningHub(ctx: ArtContext): { at: readonly Point[]; r: number; box: Rect; markup: string } {
   const { style } = ctx.car;
   const { r, at } = WHEELS[style];
   const car = makeCar(ctx, 'hub');
   const half = Math.ceil(r * 0.54) + 1;
-  return { at, box: { x: -half, y: -half, w: half * 2, h: half * 2 }, markup: `<defs>${linear(car.id('metal'), metalStops(car.metal))}${wheelDefs(car)}</defs>${hub(car, style, { x: 0, y: 0 }, r)}` };
+  return { at, r, box: { x: -half, y: -half, w: half * 2, h: half * 2 }, markup: `<defs>${linear(car.id('metal'), metalStops(car.metal))}${wheelDefs(car)}</defs>${hub(car, style, { x: 0, y: 0 }, r)}` };
 }
 
 const carLayer = (ctx: ArtContext, layer: string, art: Record<CarLook['style'], (car: Car) => string>): string => art[ctx.car.style](makeCar(ctx, layer));

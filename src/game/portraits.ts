@@ -6,9 +6,9 @@
  */
 import { composeInner, getLayerDef } from '../art/rig';
 import type { Strip } from '../art/scenes/drive';
-import { CAR_BOX, DRIVER } from '../art/scenes/garage';
+import { CAR_BOX, DRIVER, spinningHub } from '../art/scenes/garage';
 import { svgDocument } from '../art/svg';
-import type { Girl, LayerId, Rect } from '../art/types';
+import type { Girl, LayerId, Point, Rect } from '../art/types';
 import { SCENE_BASE } from '../data/steps';
 import { contextFor, layersIn, type Makeover } from './look';
 import { rasterizeSvg } from './rasterize';
@@ -35,6 +35,12 @@ export function drivingArt(girl: Girl, m: Makeover): Art {
   const box = { x: CAR_BOX.x, y: top, w: CAR_BOX.w, h: CAR_BOX.y + CAR_BOX.h - top };
   const inner = getLayerDef('carBack').build(ctx) + head + getLayerDef('carFront').build(ctx);
   return { box, svg: (w) => svgDocument(inner, box, w) };
+}
+
+/** The turning middle of a wheel, where the two wheels are, and their radius. */
+export function wheelArt(girl: Girl, m: Makeover): { art: Art; at: readonly Point[]; r: number } {
+  const { box, markup, at, r } = spinningHub(contextFor(girl, m, 'w'));
+  return { art: { box, svg: (w) => svgDocument(markup, box, w) }, at, r };
 }
 
 /** Her, dressed, on nothing. */

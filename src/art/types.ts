@@ -121,7 +121,7 @@ export type LayerId =
   | 'figHead'
   | 'figJewelry'
   | 'figBag'
-  | 'figGrip'
+  | 'figFront'
   | 'jewelryCard'
   // Garage
   | 'garageBg'
@@ -348,6 +348,8 @@ export interface Geometry {
   hairlineY: number;
 }
 
+export type Pose = 'stand' | 'drive' | 'meet';
+
 /** Everything a layer's `build` needs. */
 export interface ArtContext {
   /** Prefix for every SVG id, so layers composed into one document never collide. */
@@ -371,6 +373,8 @@ export interface ArtContext {
   bag: Accessory;
   jewelry: Accessory;
   car: CarLook;
+  /** `stand` in the dressing room, `drive` at the wheel and `meet` when she sees him: he and the road are to our right, so she looks that way. */
+  pose: Pose;
   /** The face layers showing right now, so the full figure and the driver wear exactly the face the player made. */
   headLayers: readonly LayerId[];
 }

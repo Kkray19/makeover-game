@@ -1324,6 +1324,6 @@ export const figureLayers: LayerDef[] = [
     },
   },
   { id: 'figRobe', z: 40, bounds: () => ({ x: 282, y: 274, w: 336, h: 728 }), build: robe, detail: 1.3 },
-  // Her fingers in front of whatever she holds.
-  { id: 'figGrip', z: 85, bounds: () => ({ x: 560, y: 640, w: 60, h: 90 }), build: () => '', uses: (c) => c.nails.color, detail: 1.6 },
+  // Whatever of her is in front of her clothes and her bag: her fingers, and in the `meet` pose her arm.
+  { id: 'figFront', z: 85, bounds: () => ({ x: 560, y: 640, w: 60, h: 90 }), build: () => '', uses: (c) => c.nails.color, detail: 1.6 },
 ];

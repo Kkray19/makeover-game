@@ -31,7 +31,7 @@ import { handsLayers } from './scenes/hands';
 import { legsLayers } from './scenes/legs';
 import { meetLayers } from './scenes/meet';
 import { svgDocument } from './svg';
-import type { Accessory, ArtContext, CarLook, Girl, HairPalette, HairStyle, HairType, LayerDef, LayerId, NailLook, Outfit, Rect, RigPreset, SceneId } from './types';
+import type { Accessory, ArtContext, CarLook, Girl, HairPalette, HairStyle, HairType, LayerDef, LayerId, NailLook, Outfit, Pose, Rect, RigPreset, SceneId } from './types';
 import { getHairColor } from '../data/hairColors';
 import { getLipstick } from '../data/lipsticks';
 import { getBlush, getConcealer, getFoundation, getShadowPalette } from '../data/makeup';
@@ -67,6 +67,7 @@ export interface RigOptions {
   bag?: Accessory;
   jewelry?: Accessory;
   headLayers?: readonly LayerId[];
+  pose?: Pose;
   /** SVG id prefix; give each rig in one document its own. */
   uid?: string;
 }
@@ -108,6 +109,7 @@ export function makeContext(girl: Girl, opts: RigOptions = {}): ArtContext {
     bag: opts.bag ?? getBag(),
     jewelry: opts.jewelry ?? getJewelry(),
     car,
+    pose: opts.pose ?? 'stand',
     headLayers: opts.headLayers ?? PRESET_LAYERS.finished.filter((l) => l !== 'bg' && l !== 'body'),
   };
 }

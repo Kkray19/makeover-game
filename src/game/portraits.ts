@@ -8,7 +8,7 @@ import { composeInner, getLayerDef } from '../art/rig';
 import type { Strip } from '../art/scenes/drive';
 import { CAR_BOX, DRIVER, spinningHub } from '../art/scenes/garage';
 import { svgDocument } from '../art/svg';
-import type { Girl, LayerId, Point, Rect } from '../art/types';
+import type { ArtContext, Girl, LayerId, Point, Pose, Rect } from '../art/types';
 import { SCENE_BASE } from '../data/steps';
 import { contextFor, layersIn, type Makeover } from './look';
 
@@ -27,7 +27,7 @@ export const badDaySvg = (girl: Girl, widthPx: number, view: Rect = STAGE_BOX): 
 
 /** Her car with her in it. */
 export function drivingArt(girl: Girl, m: Makeover): Art {
-  const ctx = contextFor(girl, m, 'd');
+  const ctx: ArtContext = { ...contextFor(girl, m, 'd'), pose: 'drive' };
   const { chin, scale } = DRIVER[ctx.car.style];
   const head = `<g transform="translate(${chin.x - RIG_CHIN.x * scale} ${chin.y - RIG_CHIN.y * scale}) scale(${scale})">${composeInner({ ...ctx, uid: 'dh' }, ctx.headLayers)}</g>`;
   const top = Math.min(CAR_BOX.y, Math.floor(chin.y - 800 * scale));
@@ -43,8 +43,8 @@ export function wheelArt(girl: Girl, m: Makeover): { art: Art; at: readonly Poin
 }
 
 /** Her, dressed, on nothing. */
-export function figureArt(girl: Girl, m: Makeover): Art {
-  const inner = composeInner(contextFor(girl, m, 'f'), layersIn('figure', m).filter((l) => l !== 'roomBg'));
+export function figureArt(girl: Girl, m: Makeover, pose: Pose = 'stand'): Art {
+  const inner = composeInner({ ...contextFor(girl, m, `f${pose}`), pose }, layersIn('figure', m).filter((l) => l !== 'roomBg'));
   return { box: STAGE_BOX, svg: (w) => svgDocument(inner, STAGE_BOX, w) };
 }
 

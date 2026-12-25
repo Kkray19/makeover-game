@@ -176,6 +176,7 @@ function Meet({ girl, makeover, onNext }: PartProps) {
         smitten: layerArt(girl, makeover, 'loveSmitten'),
         front: layerArt(girl, makeover, 'meetFront'),
         her: figureArt(girl, makeover),
+        herSmitten: figureArt(girl, makeover, 'meet'),
       }),
       [girl, makeover],
     ),
@@ -228,7 +229,8 @@ function Meet({ girl, makeover, onNext }: PartProps) {
               <i className="her-shadow" style={{ left: `${(HER_SPOT.x + 450 * HER_SPOT.scale - away) / 9}%`, top: `${(HER_SPOT.y + 1136 * HER_SPOT.scale) / 12}%` }} />
               <div className="her" style={{ transform: `translate(${(HER_SPOT.x - away) / 9}%, ${HER_SPOT.y / 12}%) scale(${HER_SPOT.scale})` }}>
                 <div className="walk" style={{ transform: `translateY(${-Math.abs(Math.sin(away / 17)) * 0.9}%) rotate(${Math.sin(away / 17) * 0.8}deg)` }}>
-                  <Picture raster={pictures.her} />
+                  <Picture raster={pictures.her} className="waiting" />
+                  <Picture raster={pictures.herSmitten} className="smitten" />
                 </div>
               </div>
               <Picture raster={pictures.front} />

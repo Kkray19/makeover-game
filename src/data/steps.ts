@@ -245,7 +245,7 @@ export const SCENE_BASE: Record<SceneId, readonly LayerId[]> = {
   legs: ['legsBg', 'legsSkin', 'legsHair'],
   hands: ['handsBg', 'handsSkin', 'nailsBare', 'nailsOld', 'nailsCuticles'],
   feet: ['feetBg', 'feetSkin', 'toesBare', 'toesOld', 'toesCuticles'],
-  figure: ['roomBg', 'figHairBack', 'figBody', 'figSlippers', 'figRobe', 'figHead', 'figGrip'],
+  figure: ['roomBg', 'figHairBack', 'figBody', 'figSlippers', 'figRobe', 'figHead', 'figFront'],
   garage: ['garageBg', 'carBack', 'carFront', 'garageDoor', 'garageFront'],
   meet: ['meetBg', 'loveWaiting', 'meetFront'],
 };

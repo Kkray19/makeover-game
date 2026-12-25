@@ -48,6 +48,8 @@ export interface PlaceItem {
   /** Where it waits (its centre) and how big it is there, compared to its real size. */
   home: Point;
   homeScale: number;
+  /** Small things wait on a little tray, so they show against anything: pale for dark ones, velvet for pearls. */
+  tray?: 'pale' | 'velvet';
 }
 
 export interface StepDef {
@@ -139,8 +141,8 @@ export const STEPS: readonly StepDef[] = [
   step({
     id: 'patches-on', chapter: 'spa', scene: 'face', kind: 'place', title: 'Eye patches on', hint: 'Drag one under each eye', view: FACE, adds: ['patches'],
     items: [
-      { layer: 'patches', half: 'left', home: { x: 250, y: 890 }, homeScale: 1.1 },
-      { layer: 'patches', half: 'right', home: { x: 650, y: 890 }, homeScale: 1.1 },
+      { layer: 'patches', half: 'left', home: { x: 250, y: 885 }, homeScale: 1.1, tray: 'pale' },
+      { layer: 'patches', half: 'right', home: { x: 650, y: 885 }, homeScale: 1.1, tray: 'pale' },
     ],
   }),
   step({ id: 'patches-off', chapter: 'spa', scene: 'face', kind: 'pop', title: 'And peel', hint: 'Swipe each patch away', view: FACE, brushRadius: 34, targets: targets.underEyes, removes: ['patches', 'eyebags', 'eyes'], adds: ['eyesHappy'], fx: 'sparkle', popScale: 2.3 }),
@@ -180,8 +182,8 @@ export const STEPS: readonly StepDef[] = [
   makeup({
     id: 'false-lashes', chapter: 'makeup', scene: 'face', kind: 'place', title: 'False lashes', hint: 'Drag one onto each eye', view: EYES, removes: ['lashesCurled', 'lashesMascara'], adds: ['lashes'],
     items: [
-      { layer: 'lashes', half: 'left', home: { x: 300, y: 770 }, homeScale: 1 },
-      { layer: 'lashes', half: 'right', home: { x: 600, y: 770 }, homeScale: 1 },
+      { layer: 'lashes', half: 'left', home: { x: 285, y: 765 }, homeScale: 1, tray: 'pale' },
+      { layer: 'lashes', half: 'right', home: { x: 615, y: 765 }, homeScale: 1, tray: 'pale' },
     ],
   }),
   makeup({ id: 'lip-liner', chapter: 'makeup', scene: 'face', kind: 'paint', title: 'Lip liner', hint: 'Trace the edge', tool: 'lip-pencil', tint: (c) => c.lipstick, view: LIPS, brushRadius: 13, threshold: 0.8, targets: targets.lipEdge, adds: ['lipsLiner'], choice: 'lipstick' }),
@@ -209,7 +211,7 @@ export const STEPS: readonly StepDef[] = [
   }),
   step({
     id: 'jewelry', chapter: 'outfit', scene: 'figure', kind: 'place', title: 'Jewelry', hint: 'The finishing touch', adds: ['figJewelry'], choice: 'jewelry', view: { x: 180, y: 20, w: 540, h: 720 },
-    items: [{ layer: 'figJewelry', home: { x: 262, y: 170 }, homeScale: 0.75 }, { layer: 'figJewelry', home: { x: 638, y: 170 }, homeScale: 0.75 }],
+    items: [{ layer: 'figJewelry', home: { x: 272, y: 150 }, homeScale: 0.78, tray: 'velvet' }, { layer: 'figJewelry', home: { x: 628, y: 150 }, homeScale: 0.78, tray: 'velvet' }],
   }),
   look({ id: 'dressed', chapter: 'outfit', scene: 'figure', title: 'Oh, she is READY.', hint: 'One thing missing: a ride.', button: 'To the garage' }),
 

@@ -51,7 +51,7 @@ export class Particles {
     let spread = 26;
     switch (kind) {
       case 'foam': {
-        const r = rand(5, 15);
+        const r = rand(4, 11);
         g.circle(0, 0, r).fill({ color: 0xffffff, alpha: 0.95 }).stroke({ color: 0xc9b9e4, width: 1.5, alpha: 0.7 });
         g.circle(-r * 0.3, -r * 0.35, r * 0.22).fill({ color: 0xffffff });
         Object.assign(bit, { vy: rand(-0.12, -0.03), pull: -0.00006, life: rand(500, 900) });
@@ -64,7 +64,7 @@ export class Particles {
         spread = 40;
         break;
       case 'hairs':
-        g.moveTo(-9, 0).quadraticCurveTo(0, rand(-8, 8), 9, 0).stroke({ color: hairColor, width: 2.4, cap: 'round' });
+        g.moveTo(-7, 0).quadraticCurveTo(0, rand(-7, 7), 7, 0).stroke({ color: hairColor, width: 1.7, cap: 'round' });
         Object.assign(bit, { vx: rand(-0.14, 0.14), vy: rand(-0.18, -0.02), pull: 0.0008, spin: rand(-0.01, 0.01), life: 750 });
         break;
       case 'snips':
@@ -73,7 +73,7 @@ export class Particles {
         spread = 40;
         break;
       case 'dust':
-        g.circle(0, 0, rand(7, 16)).fill({ color: 0xfff3ea, alpha: 0.5 });
+        g.circle(0, 0, rand(4, 9)).fill({ color: 0xfff3ea, alpha: 0.42 });
         Object.assign(bit, { vy: rand(-0.06, 0), grow: 0.0014, life: rand(420, 700) });
         spread = 40;
         break;
@@ -88,7 +88,7 @@ export class Particles {
         spread = 50;
         break;
       case 'sparkle':
-        star(g, rand(7, 15), Math.random() < 0.5 ? 0xffffff : 0xffe39a);
+        star(g, rand(4, 9), Math.random() < 0.5 ? 0xffffff : 0xffe39a);
         Object.assign(bit, { vy: rand(-0.09, -0.02), spin: rand(-0.004, 0.004), life: rand(450, 800) });
         spread = 40;
         break;

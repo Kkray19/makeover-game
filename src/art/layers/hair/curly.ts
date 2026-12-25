@@ -584,6 +584,12 @@ const BANGS: readonly Loose[] = [
 /** One thin curl on its own in front of the ear, on a side where the hair falls. */
 const FRAMING: Loose = [[[-252, 392], [-240, 490], [-216, 590], [-226, 680], [-188, 770], [-200, 850]], 14, 11, 84, 4, 1, 1];
 
+/** Shaded curls beside the cheek, where a falling side would otherwise show bare filling. */
+const LINING: readonly Loose[] = [
+  [[[-232, 330], [-244, 440], [-236, 560], [-232, 670], [-208, 780], [-212, 850]], 15, 25, 112, 2, 1, 4],
+  [[[-214, 320], [-228, 420], [-222, 520], [-216, 620], [-192, 720], [-196, 810]], 10, 17, 90, 2.5, 1, 0],
+];
+
 /** Short curls that pop up out of the outline, so it is never a helmet. The first closes the dip at the part. */
 const STRAYS: readonly Loose[] = [
   [[[176, 134], [110, 112], [44, 98], [-40, 94], [-116, 116]], 6, 22, 130, 2.5, 1, 2],
@@ -703,6 +709,7 @@ function styledFront(p: Painter, ctx: ArtContext): string {
     `<g fill="${under}" stroke="${under}" stroke-width="34" stroke-linejoin="round">${[base(FULL_SIDE), base(side), p.shape(placed(PART_TOP))].map((d) => `<path d="${d}"/>`).join('')}</g>` +
     `<path d="${STRAYS.slice(1).map(([pts]) => bed(pts)).join('')}" fill="none" stroke="${under}" stroke-width="26" stroke-linecap="round"/>` +
     STRAYS.map((k) => looseCurl(p, ctx, cut, k, cut.at, 0)).join('') +
+    LINING.flatMap((k) => (cut.fringe ? [k, mirror(k)] : [k])).map((k) => looseCurl(p, ctx, cut, k)).join('') +
     shown(locks).map((k) => styledLock(p, ctx, cut, side, k)).join('') +
     shown(FULL_LOCKS).map((k) => styledLock(p, ctx, cut, FULL_SIDE, k)).join('') +
     looseCurl(p, ctx, cut, FRAMING) +
@@ -713,7 +720,7 @@ function styledFront(p: Painter, ctx: ArtContext): string {
 }
 
 /** Shaded hair between the crown and the shoulder, on a side where it falls. */
-const SIDE_PANEL: readonly Xy[] = [[-170, 420], [-330, 430], [-346, 600], [-338, 740], [-300, 830], [-220, 810], [-150, 720], [-160, 570]];
+const SIDE_PANEL: readonly Xy[] = [[-194, 420], [-330, 430], [-346, 600], [-338, 740], [-300, 830], [-226, 810], [-190, 720], [-192, 570]];
 
 const STYLED_BACK_MASS: readonly Xy[] = [
   [66, 128], [-60, 124], [-186, 184], [-262, 280], [-306, 400], [-322, 520], [-326, 660], [-310, 760], [-250, 830], [-150, 850],

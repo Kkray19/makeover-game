@@ -13,7 +13,7 @@ import { getHairColor } from '../data/hairColors';
 import { getCut, getDye, grownOut } from '../data/hairStyles';
 import type { NailLook } from '../art/types';
 import { getBag, getJewelry, getOutfit, getShoes } from '../data/outfits';
-import { SCENE_BASE, STEPS, type StepDef } from '../data/steps';
+import { SCENE_BASE, STEPS, type PlaceItem, type StepDef } from '../data/steps';
 
 export interface Makeover extends Progress {
   choices: Choices;
@@ -71,6 +71,7 @@ export interface Draggable {
   half?: 'left' | 'right';
   home: { x: number; y: number };
   homeScale: number;
+  tray?: PlaceItem['tray'];
 }
 
 export interface Frame {
@@ -92,7 +93,7 @@ export function frameFor(girl: Girl, m: Makeover, step: StepDef | null, idleScen
   const items = (step.items ?? []).map((item, i): Draggable => {
     const option = step.choice ? optionsFor(step.choice, girl)[i]?.id : undefined;
     const wearing = step.choice && option ? { ...after, choices: { ...after.choices, [step.choice]: option } } : after;
-    return { option, layer: drawn(item.layer, contextFor(girl, wearing), girl), half: item.half, home: item.home, homeScale: item.homeScale };
+    return { option, layer: drawn(item.layer, contextFor(girl, wearing), girl), half: item.half, home: item.home, homeScale: item.homeScale, tray: item.tray };
   });
   return { scene, step, ctx: contextFor(girl, after), from, to: sceneLayers(girl, after, scene), items };
 }

@@ -32,6 +32,7 @@ const TOUCH_LIFT: Point = { x: -4, y: -30 };
 /** Left alone this long, the tool shows where to go. */
 const HINT_AFTER_MS = 1500;
 const FADE_MS = 200;
+const TRAYS = { pale: { fill: 0xfff8fb, rim: 0xf3b9cf }, velvet: { fill: 0x7a5fa8, rim: 0xf0cf8a } };
 const FULL: Rect = { x: 0, y: 0, w: STAGE.w, h: STAGE.h };
 
 export interface StageCallbacks {
@@ -49,6 +50,7 @@ interface Piece {
 interface Item {
   data: Draggable;
   sprite: Sprite;
+  tray: Graphics | null;
   home: Point;
   goal: Point;
   /** Texture pixels to stage pixels at worn size. */
@@ -354,7 +356,10 @@ export class MakeoverStage {
     const step = this.step;
     if (!step) return;
     this.unbind();
-    step.items.forEach((i) => i.sprite.destroy());
+    step.items.forEach((i) => {
+      i.sprite.destroy();
+      i.tray?.destroy();
+    });
     step.mask?.destroy(true);
     this.step = null;
     this.held = null;
@@ -393,10 +398,19 @@ export class MakeoverStage {
     const sprite = new Sprite(tex);
     sprite.anchor.set(0.5);
     sprite.position.set(data.home.x, data.home.y);
+    let tray: Graphics | null = null;
+    if (data.tray) {
+      const [w, h] = [area.w * data.homeScale + 28, area.h * data.homeScale + 28];
+      const look = TRAYS[data.tray];
+      tray = new Graphics().roundRect(-w / 2, -h / 2, w, h, Math.min(w, h) * 0.32).fill({ color: look.fill, alpha: 0.94 }).stroke({ color: look.rim, width: 3 });
+      tray.position.set(data.home.x, data.home.y);
+      this.itemRoot.addChildAt(tray, 0);
+    }
     this.itemRoot.addChild(sprite);
     return {
       data,
       sprite,
+      tray,
       home: data.home,
       goal: { x: area.x + area.w / 2, y: area.y + area.h / 2 },
       unit: area.w / tex.width,
@@ -730,6 +744,10 @@ export class MakeoverStage {
       }
       s.rotation = waiting ? Math.sin(this.clock / 640 + i) * 0.03 : s.rotation * (1 - k);
       if (picked && waiting) s.alpha = Math.max(0, s.alpha - dt / 200);
+      if (item.tray) {
+        const here = waiting && !picked;
+        item.tray.alpha += ((here ? 1 : item.state === 'held' ? 0.45 : 0) - item.tray.alpha) * k;
+      }
     });
   }
 

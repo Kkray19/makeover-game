@@ -270,6 +270,7 @@ function buildMustache(ctx: ArtContext): string {
 export const mustacheLayers: LayerDef[] = [
   {
     id: 'mustache',
+    detail: 2.6,
     z: 47,
     bounds: ({ geo }) => padRect(hairZone(geo), 24),
     build: buildMustache,

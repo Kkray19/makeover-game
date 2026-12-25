@@ -775,5 +775,7 @@ export const garmentLayers: LayerDef[] = [
   { id: 'figShoes', z: 32, bounds: () => ({ x: 379, y: 1055, w: 142, h: 100 }), build: shoes, uses: (c) => c.shoes, detail: 1.8 },
   { id: 'figOutfit', z: 45, bounds: () => ({ x: 245, y: 309, w: 394, h: 623 }), build: outfit, uses: (c) => c.outfit, detail: 1.2 },
   { id: 'figJewelry', z: 65, bounds: () => ({ x: 354, y: 186, w: 192, h: 184 }), build: jewelry, uses: (c) => c.jewelry, detail: 2 },
+  // The set on a little card, while it waits to be picked.
+  { id: 'jewelryCard', z: 66, bounds: () => ({ x: 390, y: 500, w: 120, h: 150 }), build: () => '<rect x="394" y="504" width="112" height="142" rx="16" fill="#fff8fb"/>', uses: (c) => c.jewelry, detail: 1.8 },
   { id: 'figBag', z: 80, bounds: () => ({ x: 520, y: 642, w: 144, h: 236 }), build: bag, uses: (c) => c.bag, detail: 1.4 },
 ];

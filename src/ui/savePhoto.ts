@@ -13,6 +13,8 @@ export async function savePhoto(blob: Blob, name: string): Promise<string> {
       return 'A keeper.';
     } catch (e) {
       if (e instanceof DOMException && e.name === 'AbortError') return 'Changed your mind? It is still here.';
+      // The share sheet is still opening from the first tap.
+      if (e instanceof DOMException && e.name === 'InvalidStateError') return 'One moment, it is on its way.';
     }
   }
   const url = URL.createObjectURL(blob);

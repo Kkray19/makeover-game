@@ -13,7 +13,7 @@ import { getHairColor } from '../data/hairColors';
 import { getCut, getDye, grownOut } from '../data/hairStyles';
 import type { NailLook } from '../art/types';
 import { getBag, getJewelry, getOutfit, getShoes } from '../data/outfits';
-import { SCENE_BASE, STEPS, type PlaceItem, type StepDef } from '../data/steps';
+import { SCENE_BASE, STEPS, type StepDef } from '../data/steps';
 
 export interface Makeover extends Progress {
   choices: Choices;
@@ -28,18 +28,20 @@ export interface DrawnLayer {
 
 export const layersIn = (scene: SceneId, m: Progress): LayerId[] => visibleLayers(STEPS, SCENE_BASE[scene], scene, m);
 
-/** Her head without the room and the robe: what the full figure and the driver wear. */
-const headOf = (m: Progress): LayerId[] => layersIn('face', m).filter((l) => l !== 'bg' && l !== 'body');
+/** Her head without the room, the robe and the wet spray: what the full figure and the driver wear. */
+const headOf = (m: Progress): LayerId[] => layersIn('face', m).filter((l) => l !== 'bg' && l !== 'body' && l !== 'dew');
 
 /** Everything the art needs to know about her right now. */
 export function contextFor(girl: Girl, m: Makeover, uid = 'g'): ArtContext {
   const pick = (key: ChoiceKey): string => chosen(key, m.choices, girl);
   return makeContext(girl, {
     uid,
-    hairStyle: applied(m, 'hair-cut') ? getCut(pick('cut')).style : grownOut(girl.hairStyle),
+    hairStyle: applied(m, 'hair-cut') ? { ...getCut(pick('cut')).style, part: girl.hairStyle.part } : grownOut(girl.hairStyle),
     hairPalette: applied(m, 'hair-color') ? getDye(pick('dye')).palette : getHairColor(girl.hairColorId).palette,
     lipstickId: pick('lipstick'),
     bareLips: m.done.includes('lipstick') && m.skipped.includes('lipstick'),
+    lined: applied(m, 'lip-liner'),
+    glossy: applied(m, 'gloss'),
     foundationId: pick('foundation'),
     concealerId: pick('concealer'),
     blushId: pick('blush'),
@@ -64,14 +66,15 @@ export function sceneLayers(girl: Girl, m: Makeover, scene: SceneId): DrawnLayer
   return layersIn(scene, m).map((id) => drawn(id, ctx, girl));
 }
 
-/** Something waiting to be dragged onto her, drawn exactly as it will look when worn. */
+/** Something waiting to be dragged onto her, drawn as it will look when worn unless `waits` says otherwise. */
 export interface Draggable {
   option?: string;
   layer: DrawnLayer;
+  waits?: DrawnLayer;
   half?: 'left' | 'right';
   home: { x: number; y: number };
   homeScale: number;
-  tray?: PlaceItem['tray'];
+  tray?: boolean;
 }
 
 export interface Frame {
@@ -84,6 +87,9 @@ export interface Frame {
   items: Draggable[];
 }
 
+/** Every layer a frame needs drawn before it can go on screen. */
+export const layersOf = (f: Frame): DrawnLayer[] => [...f.from, ...f.to, ...f.items.flatMap((i) => (i.waits ? [i.layer, i.waits] : [i.layer]))];
+
 /** The picture for a step: before, after, and anything to drag. */
 export function frameFor(girl: Girl, m: Makeover, step: StepDef | null, idleScene: SceneId = 'face'): Frame {
   const scene = step?.scene ?? idleScene;
@@ -93,7 +99,8 @@ export function frameFor(girl: Girl, m: Makeover, step: StepDef | null, idleScen
   const items = (step.items ?? []).map((item, i): Draggable => {
     const option = step.choice ? optionsFor(step.choice, girl)[i]?.id : undefined;
     const wearing = step.choice && option ? { ...after, choices: { ...after.choices, [step.choice]: option } } : after;
-    return { option, layer: drawn(item.layer, contextFor(girl, wearing), girl), half: item.half, home: item.home, homeScale: item.homeScale, tray: item.tray };
+    const ctx = contextFor(girl, wearing);
+    return { option, layer: drawn(item.layer, ctx, girl), waits: item.waits && drawn(item.waits, ctx, girl), half: item.half, home: item.home, homeScale: item.homeScale, tray: item.tray };
   });
   return { scene, step, ctx: contextFor(girl, after), from, to: sceneLayers(girl, after, scene), items };
 }

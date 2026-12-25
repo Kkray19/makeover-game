@@ -612,6 +612,7 @@ function eye(ctx: ArtContext, e: Eye, mood: Mood): string {
 export const eyeLayers: LayerDef[] = [
   {
     id: 'eyes',
+    detail: 2.1,
     z: 55,
     bounds: () => EYES_AREA,
     build: (ctx) => eye(ctx, ctx.geo.eyes.left, 'tired') + eye(ctx, ctx.geo.eyes.right, 'tired'),
@@ -619,6 +620,7 @@ export const eyeLayers: LayerDef[] = [
   },
   {
     id: 'eyesHappy',
+    detail: 2.1,
     z: 56,
     bounds: () => EYES_AREA,
     build: (ctx) => eye(ctx, ctx.geo.eyes.left, 'happy') + eye(ctx, ctx.geo.eyes.right, 'happy'),

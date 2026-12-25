@@ -48,6 +48,7 @@ export type LayerId =
   | 'browsMessy'
   | 'browsClean'
   | 'lipsBare'
+  | 'lipsSoft'
   | 'lipsColor'
   | 'lipsShine'
   | 'lipsSmile'
@@ -120,6 +121,8 @@ export type LayerId =
   | 'figHead'
   | 'figJewelry'
   | 'figBag'
+  | 'figGrip'
+  | 'jewelryCard'
   // Garage
   | 'garageBg'
   | 'carBack'
@@ -354,8 +357,13 @@ export interface ArtContext {
   hair: HairPalette & { type: HairType; style: HairStyle };
   eye: EyePalette;
   robe: RobePalette;
-  /** Default lipstick colour for the finished look. */
+  /** Lipstick for the finished look, or her own lip colour when she goes without. */
   lipstick: string;
+  /** The lipstick shade she picked, worn or not: her lip liner matches it. */
+  lipLiner: string;
+  /** Her smile has a pencil line, and a shine, only when those steps were really done. */
+  lined: boolean;
+  glossy: boolean;
   makeup: MakeupPalette;
   nails: NailLook;
   outfit: Outfit;

@@ -10,6 +10,16 @@ Read `ART_GUIDE.md` first: the look, the rules for every layer, and why she is a
 - Most of these layers are seen for a few seconds by a thumb. One clear idea per layer, readable at phone size, beats fine detail.
 - Every visible change must be **obvious at phone size** (the stage is about 350 px wide on a phone). A step that changes nothing feels broken.
 
+## Steps that work in a special way
+- **Shampoo** swaps her wild hair for wet hair with foam on top. **Rinse** only takes the foam off. So the foam and the wet hair must fit each other: no gap of background between them.
+- **The haircut** changes the ends, and the bangs if the cut has them. The part and the top stay exactly as they were. Each snip clears the area in `hairLocks` (`src/data/targets.ts`), and the old lock drops out of the picture.
+- **Jewelry** waits as `jewelryCard` (the set on a little card, drawn at the size it is shown) and becomes `figJewelry` when it is dropped on her.
+- **The bag** (`figBag`) sits in front of her palm and behind `figGrip`, which is only her fingers and is always on screen. Without a bag the hand must look relaxed, with one it must look like it is holding the handle.
+- **Her smile** has a pencil line only if `ctx.lined`, and a shine only if `ctx.glossy`. `ctx.lipLiner` is the shade she picked even when she skipped the lipstick.
+- **Toes** wear the same polish and art as the fingers.
+- **At the wheel** she is drawn by `drivingArt` (`src/game/portraits.ts`): far side of the car, her, near side of the car.
+- **At the meeting** the screen draws the shadow under her feet, because she walks. The background must not have one for her.
+
 ## Layer rules, on top of the old ones
 - `uses: (ctx) => ...` returns everything the player can change that alters the drawing (`c.lipstick`, `c.nails`, `c.outfit`...). The game redraws a layer only when this changes. `src/art/scenes.test.ts` fails if something is missing.
 - `detail` is the sharpness multiplier for layers seen zoomed in (eyes and lips use about 2). Leave big layers at 1.

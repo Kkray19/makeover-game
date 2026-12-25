@@ -38,23 +38,27 @@ export const BLUSHES: readonly Shade[] = [
   { id: 'apricot-hour', name: 'Apricot Hour', color: (t) => (deep(t) ? mix(t.makeup.blush, '#F0803C', 0.55) : mix(t.makeup.blush, '#FFA873', 0.55)) },
 ];
 
+const roseLid = (t: SkinTone): string => mix(t.makeup.shadow, deep(t) ? '#E8A46C' : '#EFB08C', 0.6);
+const plumLid = (t: SkinTone): string => (deep(t) ? '#A565C4' : '#B48ACB');
+
+/** A palette's button shows the lid colour, which is the one she ends up wearing most of. */
 export const SHADOW_PALETTES: readonly ShadowPalette[] = [
   {
     id: 'rose-gold',
     name: 'Rose Gold',
-    color: () => '#D99A7E',
+    color: (t) => roseLid(t),
     base: (t) => t.makeup.shadow,
     crease: (t) => mix(t.makeup.shadow, t.makeup.liner, 0.42),
-    lid: (t) => mix(t.makeup.shadow, deep(t) ? '#E8A46C' : '#EFB08C', 0.6),
+    lid: roseLid,
     shimmer: (t) => (deep(t) ? '#FFD8A0' : lighten('#FFD9BE', 0.3)),
   },
   {
     id: 'midnight-plum',
     name: 'Midnight Plum',
-    color: () => '#8A5AA8',
+    color: (t) => plumLid(t),
     base: (t) => mix(t.makeup.shadow, '#A06AA8', 0.5),
     crease: (t) => mix('#5A2F70', t.makeup.liner, deep(t) ? 0.1 : 0.25),
-    lid: (t) => (deep(t) ? '#A565C4' : '#B48ACB'),
+    lid: plumLid,
     shimmer: () => '#F1D6FF',
   },
 ];

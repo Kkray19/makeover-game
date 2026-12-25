@@ -29,7 +29,7 @@ const BEHIND: readonly LayerId[] = ['hairBackWild', 'hairBackWet', 'hairBackStyl
 export function headLayers(draw: (ctx: ArtContext, ids: readonly LayerId[]) => string): LayerDef[] {
   const placed = (ctx: ArtContext, ids: readonly LayerId[], uid: string): string =>
     `<g transform="translate(${HEAD.dx} ${HEAD.dy}) scale(${HEAD.scale})">${draw({ ...ctx, uid: `${ctx.uid}-${uid}` }, ids)}</g>`;
-  const uses = (c: ArtContext): unknown => [c.headLayers, c.hair, c.lipstick, c.makeup];
+  const uses = (c: ArtContext): unknown => [c.headLayers, c.hair, c.lipstick, c.lipLiner, c.lined, c.glossy, c.makeup];
   // The whole face stage, shrunk, plus room below for the longest hair.
   const bounds = (): Rect => ({ x: 304, y: 8, w: 292, h: 416 });
   return [
@@ -1324,4 +1324,6 @@ export const figureLayers: LayerDef[] = [
     },
   },
   { id: 'figRobe', z: 40, bounds: () => ({ x: 282, y: 274, w: 336, h: 728 }), build: robe, detail: 1.3 },
+  // Her fingers in front of whatever she holds.
+  { id: 'figGrip', z: 85, bounds: () => ({ x: 560, y: 640, w: 60, h: 90 }), build: () => '', uses: (c) => c.nails.color, detail: 1.6 },
 ];

@@ -6,14 +6,16 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { DRIVE_STRIPS, ROAD_Y } from '../art/scenes/drive';
 import { CAR_BOX } from '../art/scenes/garage';
-import { HER_SPOT } from '../art/scenes/meet';
+import { HER_SPOT, WALK } from '../art/scenes/meet';
 import type { Girl } from '../art/types';
 import type { EndingPart, SaveData } from '../core/save';
 import { LOVE } from '../data/love';
 import type { Makeover } from '../game/look';
-import { drivingArt, figureArt, layerArt, stripArt, takePhoto, wheelArt } from '../game/portraits';
+import { takePhoto } from '../game/photo';
+import { drivingArt, figureArt, layerArt, stripArt, wheelArt } from '../game/portraits';
 import { Picture, useRasters } from './Picture';
 import { savePhoto } from './savePhoto';
+import { Sheet } from './Sheet';
 
 interface PartProps {
   girl: Girl;
@@ -21,16 +23,28 @@ interface PartProps {
   onNext: () => void;
 }
 
-function Frame({ scene, title, hint, children }: { scene: ReactNode; title: string; hint: string; children?: ReactNode }) {
+/** True once `on` has held for a moment: a second tap from the last screen lands before that. */
+function useSettled(on: boolean, ms: number): boolean {
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    if (!on) return;
+    const t = window.setTimeout(() => setSettled(true), ms);
+    return () => window.clearTimeout(t);
+  }, [on, ms]);
+  return settled;
+}
+
+function Frame({ scene, title, hint, action, roomy, children }: { scene: ReactNode; title: string; hint: string; action?: ReactNode; roomy?: boolean; children?: ReactNode }) {
   return (
     <div className="app">
       <main className="stage-wrap">{scene}</main>
-      <section className="card">
+      <section className={roomy ? 'card roomy' : 'card'}>
         <div className="card-head">
           <div>
             <h2>{title}</h2>
             <p>{hint}</p>
           </div>
+          {action}
         </div>
         {children}
       </section>
@@ -48,7 +62,8 @@ const ROAD_SPEED = 900;
 function Drive({ girl, makeover, onNext }: PartProps) {
   const [part, setPart] = useState(0);
   const [leaving, setLeaving] = useState(false);
-  const held = useRef(false);
+  /** The finger (or key) that is down. */
+  const held = useRef<number | null>(null);
   const sceneRef = useRef<HTMLDivElement>(null);
   const wheel = useMemo(() => wheelArt(girl, makeover), [girl, makeover]);
   const pictures = useRasters<string>(useMemo(() => ({ ...Object.fromEntries(DRIVE_STRIPS.map((s) => [s.id, stripArt(girl, makeover, s)])), car: drivingArt(girl, makeover), wheel: wheel.art }), [girl, makeover, wheel]));
@@ -63,7 +78,7 @@ function Drive({ girl, makeover, onNext }: PartProps) {
     const tick = (now: number): void => {
       const dt = Math.min(0.05, last ? (now - last) / 1000 : 0);
       last = now;
-      speed += ((held.current || there ? 1 : 0) - speed) * (1 - Math.exp(-dt / 0.35));
+      speed += ((held.current !== null || there ? 1 : 0) - speed) * (1 - Math.exp(-dt / 0.35));
       road += speed * ROAD_SPEED * dt;
       gone = Math.min(1, gone + (speed * dt) / DRIVE_S);
       const scene = sceneRef.current;
@@ -84,22 +99,25 @@ function Drive({ girl, makeover, onNext }: PartProps) {
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
-    const release = (): void => {
-      held.current = false;
+    const release = (e: PointerEvent): void => {
+      if (e.pointerId === held.current) held.current = null;
+    };
+    const stop = (): void => {
+      held.current = null;
     };
     window.addEventListener('pointerup', release);
     window.addEventListener('pointercancel', release);
-    window.addEventListener('blur', release);
+    window.addEventListener('blur', stop);
     return () => {
       cancelAnimationFrame(raf);
       window.removeEventListener('pointerup', release);
       window.removeEventListener('pointercancel', release);
-      window.removeEventListener('blur', release);
+      window.removeEventListener('blur', stop);
     };
   }, [wheel]);
 
-  const hold = (): void => {
-    held.current = true;
+  const hold = (e: React.PointerEvent): void => {
+    held.current = e.pointerId;
   };
   return (
     <Frame
@@ -134,9 +152,9 @@ function Drive({ girl, makeover, onNext }: PartProps) {
         <div className="meter">
           <div style={{ width: `${part * 100}%` }} />
         </div>
-        <span className="goal">💕</span>
+        <span className="goal" aria-hidden="true">💕</span>
       </div>
-      <button type="button" className="primary" onPointerDown={hold} onKeyDown={hold} onKeyUp={() => (held.current = false)} onContextMenu={(e) => e.preventDefault()}>
+      <button type="button" className="primary hold" onPointerDown={hold} onKeyDown={() => (held.current = -1)} onKeyUp={() => (held.current = null)} onContextMenu={(e) => e.preventDefault()}>
         Hold to drive
       </button>
     </Frame>
@@ -145,12 +163,10 @@ function Drive({ girl, makeover, onNext }: PartProps) {
 
 // The meeting --------------------------------------------------------------------------------------
 
-/** How far away she starts, in stage px. */
-const WALK = 300;
-
 function Meet({ girl, makeover, onNext }: PartProps) {
   const [away, setAway] = useState(WALK);
   const [met, setMet] = useState(false);
+  const ready = useSettled(met, 1500);
   const drag = useRef<number | null>(null);
   const pictures = useRasters(
     useMemo(
@@ -184,6 +200,14 @@ function Meet({ girl, makeover, onNext }: PartProps) {
     <Frame
       title={met ? `Oh. It’s ${LOVE.name}.` : 'Someone is waiting…'}
       hint={met ? LOVE.line : 'Drag her over to him'}
+      roomy={!met}
+      action={
+        !met && (
+          <button type="button" className="quiet" onClick={arrive}>
+            Do it for me
+          </button>
+        )
+      }
       scene={
         <div
           className={met ? 'scene meet met' : 'scene meet'}
@@ -201,6 +225,7 @@ function Meet({ girl, makeover, onNext }: PartProps) {
               <Picture raster={pictures.bg} />
               <Picture raster={pictures.waiting} className="waiting" />
               <Picture raster={pictures.smitten} className="smitten" />
+              <i className="her-shadow" style={{ left: `${(HER_SPOT.x + 450 * HER_SPOT.scale - away) / 9}%`, top: `${(HER_SPOT.y + 1136 * HER_SPOT.scale) / 12}%` }} />
               <div className="her" style={{ transform: `translate(${(HER_SPOT.x - away) / 9}%, ${HER_SPOT.y / 12}%) scale(${HER_SPOT.scale})` }}>
                 <div className="walk" style={{ transform: `translateY(${-Math.abs(Math.sin(away / 17)) * 0.9}%) rotate(${Math.sin(away / 17) * 0.8}deg)` }}>
                   <Picture raster={pictures.her} />
@@ -208,6 +233,13 @@ function Meet({ girl, makeover, onNext }: PartProps) {
               </div>
               <Picture raster={pictures.front} />
             </>
+          )}
+          {pictures && !met && (
+            <div className="this-way" aria-hidden="true">
+              <i>♥</i>
+              <i>♥</i>
+              <i>♥</i>
+            </div>
           )}
           {met && (
             <div className="hearts" aria-hidden="true">
@@ -221,9 +253,15 @@ function Meet({ girl, makeover, onNext }: PartProps) {
         </div>
       }
     >
-      <button type="button" className="primary" onClick={met ? onNext : arrive}>
-        {met ? 'Say cheese!' : 'Go on, say hi'}
-      </button>
+      {met ? (
+        <button type="button" className="primary" disabled={!ready} onClick={onNext}>
+          Say cheese!
+        </button>
+      ) : (
+        <div className="meter" role="progressbar" aria-label="How close they are" aria-valuenow={Math.round((1 - away / WALK) * 100)} aria-valuemin={0} aria-valuemax={100}>
+          <div style={{ width: `${(1 - away / WALK) * 100}%` }} />
+        </div>
+      )}
     </Frame>
   );
 }
@@ -233,6 +271,8 @@ function Meet({ girl, makeover, onNext }: PartProps) {
 function Photo({ girl, makeover, onNext }: PartProps) {
   const [photo, setPhoto] = useState<{ url: string; blob: Blob } | null>(null);
   const [note, setNote] = useState('Press and hold the photo to keep it, or use the button.');
+  const [sure, setSure] = useState(false);
+  const ready = useSettled(photo !== null, 1200);
   useEffect(() => {
     let live = true;
     let url = '';
@@ -259,13 +299,14 @@ function Photo({ girl, makeover, onNext }: PartProps) {
       <div className="photo-wrap">{photo ? <img className="photo" src={photo.url} alt={`${girl.name}, before and after`} /> : <div className="loading">Developing the photo…</div>}</div>
       <p>{note}</p>
       <div className="end-buttons">
-        <button type="button" className="primary" disabled={!photo} onClick={() => void save()}>
+        <button type="button" className="primary" disabled={!ready} onClick={() => void save()}>
           Save the photo
         </button>
-        <button type="button" className="plain" onClick={onNext}>
+        <button type="button" className="plain" disabled={!ready} onClick={() => setSure(true)}>
           Play again
         </button>
       </div>
+      {sure && <Sheet title="Start a new makeover?" text="This one goes away, so save the photo first if you want it." safe="Not yet" risky="Play again" onSafe={() => setSure(false)} onRisky={onNext} />}
       <div className="flash" aria-hidden="true" />
     </div>
   );

@@ -53,6 +53,9 @@ export interface RigOptions {
   lipstickId?: string;
   /** No lipstick yet: her smile keeps its natural colour. */
   bareLips?: boolean;
+  /** Lip liner and gloss: on by default, off when the player skipped them. */
+  lined?: boolean;
+  glossy?: boolean;
   foundationId?: string;
   concealerId?: string;
   blushId?: string;
@@ -85,6 +88,9 @@ export function makeContext(girl: Girl, opts: RigOptions = {}): ArtContext {
     eye: girl.eye,
     robe: { ...ROBE },
     lipstick: opts.bareLips ? tone.palette.lip : lipstick.color,
+    lipLiner: lipstick.color,
+    lined: opts.lined ?? true,
+    glossy: opts.glossy ?? true,
     makeup: {
       foundation: getFoundation(opts.foundationId).color(tone),
       concealer: getConcealer(opts.concealerId).color(tone),

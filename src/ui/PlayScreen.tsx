@@ -10,17 +10,19 @@ import { finishStep, nextStep, skipStep, undoStep } from '../core/progress';
 import type { SaveData } from '../core/save';
 import { chosen, optionsFor } from '../data/choices';
 import { CHAPTERS, STEPS, type StepDef } from '../data/steps';
-import { frameFor, type Makeover } from '../game/look';
+import { frameFor, layersOf, type Makeover } from '../game/look';
 import { MakeoverStage } from '../game/MakeoverStage';
+import { Sheet } from './Sheet';
 
-const CHEERS = ['Yes!', 'So good', 'Gorgeous', 'Chef’s kiss', 'Oh, hello', 'Obsessed', 'Smooth', 'Stunning'];
+/** A new step ignores taps for this long, so a double tap never does two of them. */
+const SETTLE_MS = 400;
 
 /** A word of praise now and then, not after every step. */
 function cheerFor(id: string): string | null {
   const at = STEPS.findIndex((s) => s.id === id);
   const chapter = CHAPTERS.find((c) => c.id === STEPS[at]?.chapter);
   if (chapter && STEPS[at + 1]?.chapter !== chapter.id) return `${chapter.title}: done!`;
-  return at % 4 === 3 ? (CHEERS[((at - 3) / 4) % CHEERS.length] ?? null) : null;
+  return STEPS[at]?.cheer ?? null;
 }
 
 interface Props {
@@ -30,13 +32,20 @@ interface Props {
   onRestart: () => void;
 }
 
-function Chapters({ step, done }: { step: StepDef; done: readonly string[] }) {
+/** Where we are in the story. Praise takes over the title for a moment, where it covers nothing. */
+function Chapters({ step, done, cheer }: { step: StepDef; done: readonly string[]; cheer: { id: string; text: string } | null }) {
   const now = CHAPTERS.find((c) => c.id === step.chapter);
   return (
     <div className="chapters">
-      <strong>
-        {now?.icon} {now?.title}
-      </strong>
+      {cheer ? (
+        <strong key={cheer.id} className="cheer">
+          {cheer.text}
+        </strong>
+      ) : (
+        <strong>
+          {now?.icon} {now?.title}
+        </strong>
+      )}
       <div className="chapter-track" aria-hidden="true">
         {CHAPTERS.map((c) => {
           const steps = STEPS.filter((s) => s.chapter === c.id);
@@ -60,7 +69,7 @@ export function PlayScreen({ girl, save, setSave, onRestart }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [coverage, setCoverage] = useState<{ id: string; ratio: number }>({ id: '', ratio: 0 });
   const [cheer, setCheer] = useState<{ id: string; text: string } | null>(null);
-  const [menu, setMenu] = useState(false);
+  const [menu, setMenu] = useState<'closed' | 'open' | 'sure'>('closed');
   const hostRef = useRef<HTMLDivElement>(null);
 
   const step = nextStep(STEPS, { done });
@@ -70,7 +79,7 @@ export function PlayScreen({ girl, save, setSave, onRestart }: Props) {
     const after = current ? finishStep(now, current.id) : now;
     const next = nextStep(STEPS, after);
     const soon = next ? frameFor(girl, after, next) : null;
-    return { frame: frameFor(girl, now, current), upcoming: soon ? [...soon.from, ...soon.to, ...soon.items.map((i) => i.layer)] : [] };
+    return { frame: frameFor(girl, now, current), upcoming: soon ? layersOf(soon) : [] };
   }, [girl, done, skipped, choices]);
 
   const onDone = useCallback(
@@ -78,6 +87,8 @@ export function PlayScreen({ girl, save, setSave, onRestart }: Props) {
       const text = cheerFor(id);
       setCheer(text ? { id, text } : null);
       setSave((s) => {
+        // Stepping back while a step finishes itself wins.
+        if (nextStep(STEPS, s)?.id !== id) return s;
         const key = STEPS.find((d) => d.id === id)?.choice;
         return finishStep(key && option ? { ...s, choices: { ...s.choices, [key]: option } } : s, id);
       });
@@ -120,9 +131,16 @@ export function PlayScreen({ girl, save, setSave, onRestart }: Props) {
 
   useEffect(() => {
     if (!cheer) return;
-    const t = window.setTimeout(() => setCheer(null), 1100);
+    const t = window.setTimeout(() => setCheer(null), 1500);
     return () => window.clearTimeout(t);
   }, [cheer]);
+
+  const stepId = step?.id;
+  const shownAt = useRef(0);
+  useEffect(() => {
+    shownAt.current = performance.now();
+  }, [stepId]);
+  const settled = (): boolean => performance.now() - shownAt.current > SETTLE_MS;
 
   if (!step) return null;
   const options = step.choice ? optionsFor(step.choice, girl) : [];
@@ -134,8 +152,14 @@ export function PlayScreen({ girl, save, setSave, onRestart }: Props) {
   const choose = (id: string): void => {
     const key = step.choice;
     if (!key) return;
-    if (drags) stage?.finishNow(id);
+    if (drags) stage?.finishNow(step.id, id);
     else setSave((s) => ({ ...s, choices: { ...s.choices, [key]: id } }));
+  };
+
+  const help = (): void => {
+    if (!settled()) return;
+    if (step.skip === 'leave') setSave((s) => skipStep(s, step));
+    else stage?.finishNow(step.id);
   };
 
   const back = (): void => {
@@ -149,8 +173,8 @@ export function PlayScreen({ girl, save, setSave, onRestart }: Props) {
         <button type="button" className="round" aria-label="Back one step" disabled={done.length === 0} onClick={back}>
           ↩︎
         </button>
-        <Chapters step={step} done={done} />
-        <button type="button" className="round" aria-label="Menu" onClick={() => setMenu(true)}>
+        <Chapters step={step} done={done} cheer={cheer} />
+        <button type="button" className="round" aria-label="Menu" onClick={() => setMenu('open')}>
           ⋯
         </button>
       </header>
@@ -159,11 +183,6 @@ export function PlayScreen({ girl, save, setSave, onRestart }: Props) {
         <div ref={hostRef} className="stage-host" />
         {!shown && !error && <div className="loading">Getting {girl.name} ready…</div>}
         {error && <div className="loading error">Something broke: {error}</div>}
-        {cheer && (
-          <div key={cheer.id} className="cheer" aria-hidden="true">
-            {cheer.text}
-          </div>
-        )}
       </main>
 
       <section className={isLook || options.length > 0 ? 'card' : 'card roomy'} data-step={step.id}>
@@ -173,13 +192,13 @@ export function PlayScreen({ girl, save, setSave, onRestart }: Props) {
             <p>{step.hint}</p>
           </div>
           {!isLook && (
-            <button type="button" className="quiet" onClick={() => (step.skip === 'leave' ? setSave((s) => skipStep(s, step)) : stage?.finishNow())}>
+            <button type="button" className="quiet" onClick={help}>
               {step.skip === 'leave' ? 'Skip' : 'Do it for me'}
             </button>
           )}
         </div>
         {isLook ? (
-          <button type="button" className="primary" onClick={() => setSave((s) => finishStep(s, step.id))}>
+          <button type="button" className="primary" onClick={() => settled() && setSave((s) => finishStep(s, step.id))}>
             {step.button ?? 'Next'}
           </button>
         ) : (
@@ -203,19 +222,11 @@ export function PlayScreen({ girl, save, setSave, onRestart }: Props) {
         )}
       </section>
 
-      {menu && (
-        <div className="sheet" role="dialog" aria-label="Menu" onClick={() => setMenu(false)}>
-          <div onClick={(e) => e.stopPropagation()}>
-            <h2>{girl.name} is waiting</h2>
-            <p>Your progress is saved on this phone.</p>
-            <button type="button" className="primary" onClick={() => setMenu(false)}>
-              Keep going
-            </button>
-            <button type="button" className="plain" onClick={onRestart}>
-              Start over
-            </button>
-          </div>
-        </div>
+      {menu === 'open' && (
+        <Sheet title={`${girl.name} is waiting`} text="Your progress is saved on this phone." safe="Keep going" risky="Start over" onSafe={() => setMenu('closed')} onRisky={() => setMenu('sure')} />
+      )}
+      {menu === 'sure' && (
+        <Sheet title="Start over?" text={`${girl.name} goes back to her very bad day.`} safe="Keep going" risky="Yes, start over" onSafe={() => setMenu('closed')} onRisky={onRestart} />
       )}
     </div>
   );

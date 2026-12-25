@@ -39,10 +39,18 @@ describe('the step table', () => {
     let p: Progress = start;
     for (const s of STEPS) {
       const on = visibleLayers(STEPS, SCENE_BASE[s.scene], s.scene, p);
-      const optional = ['lashesCurled', 'lashesMascara', 'lipsBare', 'lipsLiner'];
+      const optional = ['lashesCurled', 'lashesMascara', 'lipsSoft', 'lipsLiner'];
       for (const l of s.removes) if (!optional.includes(l)) expect(on, `${s.id} removes ${l}`).toContain(l);
       for (const l of s.adds) expect(on, `${s.id} adds ${l}`).not.toContain(l);
       p = finishStep(p, s.id);
+    }
+  });
+
+  it('gives every spot of a haircut its own lock to take off', () => {
+    const cut = STEPS.find((s) => s.id === 'hair-cut')!;
+    for (const o of optionsFor('cut', GIRLS[0]!)) {
+      const ctx = contextFor(GIRLS[0]!, playedUntil('hair-cut', true, { cut: o.id }));
+      expect(cut.clears?.(ctx)).toHaveLength(cut.targets(ctx).length);
     }
   });
 
@@ -89,6 +97,9 @@ describe.each(GIRLS.map((g) => [g.id, g] as const))('playing as %s', (_, girl) =
       expect(layersIn('figure', p)).toEqual(expect.arrayContaining(['figBody', 'figOutfit', 'figShoes', 'figBag', 'figJewelry', 'figHead']));
       expect(layersIn('figure', p)).not.toContain('figRobe');
     }
+    // Only the liner and the gloss she really wore show in her smile.
+    expect([contextFor(girl, all).lined, contextFor(girl, all).glossy]).toEqual([true, true]);
+    expect([contextFor(girl, lazy).lined, contextFor(girl, lazy).glossy]).toEqual([false, false]);
     // She still smiles without lipstick, in her own lip colour.
     expect(contextFor(girl, lazy).lipstick).not.toBe(contextFor(girl, all).lipstick);
   });

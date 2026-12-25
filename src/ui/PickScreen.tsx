@@ -1,5 +1,6 @@
 /**
- * The pick screen: five girls, five very bad days, in a new order every launch.
+ * The pick screen: five girls, five very bad days. Whoever can be played comes first and biggest;
+ * everyone else is in a new order every launch.
  *
  * @author Krish Kowli
  */
@@ -23,12 +24,12 @@ function BadDay({ girl }: { girl: Girl }) {
 }
 
 export function PickScreen({ onPick }: { onPick: (girlId: string) => void }) {
-  const [girls] = useState(() => shuffle(GIRLS));
+  const [girls] = useState(() => shuffle(GIRLS).sort((a, b) => Number(isPlayable(b.id)) - Number(isPlayable(a.id))));
   return (
     <div className="pick">
       <header>
-        <h1>Who needs you today?</h1>
-        <p>Five very bad days. Pick one to fix.</p>
+        <h1>Someone needs you</h1>
+        <p>Five very bad days. Start with this one.</p>
       </header>
       <div className="pick-grid">
         {girls.map((g) => {
@@ -42,6 +43,7 @@ export function PickScreen({ onPick }: { onPick: (girlId: string) => void }) {
               <span className="pick-text">
                 <strong>{g.name}</strong>
                 <span>{g.blurb}</span>
+                {open && <span className="pick-go">Fix her day</span>}
               </span>
             </button>
           );

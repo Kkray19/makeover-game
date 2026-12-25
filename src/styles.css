@@ -5,7 +5,7 @@
  */
 :root {
   --ink: #3b2a44;
-  --soft: #75617f;
+  --soft: #65516f;
   --pink: #d93f6c;
   --rose: #ff9fb8;
   --card: rgba(255, 255, 255, 0.9);
@@ -23,10 +23,10 @@ body,
 #root {
   height: 100%;
   margin: 0;
+  overscroll-behavior: none;
 }
 
 body {
-  overscroll-behavior: none;
   background: linear-gradient(#fbeef4, #e2d2ef) fixed;
 }
 
@@ -77,9 +77,16 @@ p {
   width: 100%;
   min-height: 44px;
   border-radius: 999px;
-  background: transparent;
-  color: var(--soft);
+  background: rgba(120, 90, 130, 0.12);
   font-weight: 600;
+}
+
+.plain:disabled {
+  opacity: 0.5;
+}
+
+.hold {
+  touch-action: none;
 }
 
 .quiet {
@@ -87,9 +94,9 @@ p {
   min-height: 40px;
   padding: 0 14px;
   border-radius: 999px;
-  background: rgba(120, 90, 130, 0.12);
-  color: var(--soft);
-  font-size: 13px;
+  background: rgba(120, 90, 130, 0.16);
+  color: var(--ink);
+  font-size: 14px;
   font-weight: 700;
 }
 
@@ -205,14 +212,36 @@ p {
   color: var(--soft);
 }
 
-.pick-card:last-child {
+/* Whoever can be played gets the top of the page to herself. */
+.pick-card:not(:disabled) {
   grid-column: 1 / -1;
-  flex-direction: row;
-  align-items: center;
 }
 
-.pick-card:last-child .pick-face {
-  flex: 0 0 48%;
+.pick-card:not(:disabled) .pick-face {
+  aspect-ratio: 780 / 620;
+}
+
+.pick-card:not(:disabled) .pick-text {
+  padding: 12px 16px 16px;
+}
+
+.pick-card:not(:disabled) strong {
+  font-size: 24px;
+}
+
+.pick-card:not(:disabled) .pick-text span {
+  font-size: 15px;
+}
+
+.pick-card:not(:disabled) .pick-go {
+  margin-top: 12px;
+  padding: 13px;
+  border-radius: 999px;
+  background: linear-gradient(#e9547f, var(--pink));
+  color: white;
+  font-size: 17px;
+  font-weight: 700;
+  text-align: center;
 }
 
 /* Play screen ------------------------------------------------------------------------------- */
@@ -225,6 +254,7 @@ p {
   flex-direction: column;
   padding: calc(env(safe-area-inset-top) + 6px) 8px calc(env(safe-area-inset-bottom) + 8px);
   gap: 6px;
+  touch-action: none;
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
@@ -302,40 +332,36 @@ p {
   color: #a3123f;
 }
 
-.cheer {
-  position: absolute;
-  left: 50%;
-  top: 3%;
-  transform: translateX(-50%);
-  padding: 7px 18px;
-  border-radius: 999px;
-  background: white;
-  box-shadow: 0 8px 22px rgba(90, 50, 110, 0.28);
-  color: var(--pink);
-  font-size: 19px;
-  font-weight: 800;
+.chapters strong {
+  display: block;
+  height: 24px;
+  line-height: 24px;
   white-space: nowrap;
-  pointer-events: none;
-  animation: cheer 1.1s both;
+}
+
+.cheer {
+  color: #c02a58;
+  font-size: 20px;
+  font-weight: 800;
+  animation: cheer 1.5s both;
 }
 
 @keyframes cheer {
   0% {
     opacity: 0;
-    transform: translate(-50%, 24px) scale(0.6);
+    transform: scale(0.6);
   }
-  18% {
+  14% {
     opacity: 1;
-    transform: translate(-50%, 0) scale(1.08);
+    transform: scale(1.12);
   }
-  30%,
-  70% {
+  24%,
+  84% {
     opacity: 1;
-    transform: translate(-50%, 0) scale(1);
+    transform: scale(1);
   }
   100% {
     opacity: 0;
-    transform: translate(-50%, -22px) scale(1);
   }
 }
 
@@ -499,7 +525,12 @@ p {
 
 .sheet p {
   margin: 4px 0 16px;
+  font-size: 15px;
   color: var(--soft);
+}
+
+.sheet .plain {
+  margin-bottom: 12px;
 }
 
 /* The ending -------------------------------------------------------------------------------- */
@@ -591,8 +622,50 @@ p {
   cursor: grab;
 }
 
-.met .her {
-  transition: transform 0.35s ease-out;
+.her-shadow {
+  position: absolute;
+  width: 30%;
+  height: 3.6%;
+  translate: -50% -50%;
+  background: radial-gradient(closest-side, rgba(62, 34, 84, 0.5), rgba(62, 34, 84, 0));
+}
+
+.this-way i {
+  position: absolute;
+  left: 33%;
+  top: 72%;
+  font-style: normal;
+  font-size: 22px;
+  color: #ff5f8d;
+  text-shadow: 0 2px 6px rgba(120, 20, 60, 0.35);
+  animation: this-way 1.8s ease-in-out infinite both;
+}
+
+.this-way i:nth-child(2) {
+  animation-delay: 0.25s;
+}
+
+.this-way i:nth-child(3) {
+  animation-delay: 0.5s;
+}
+
+@keyframes this-way {
+  0% {
+    opacity: 0;
+    transform: translateX(-20px) scale(0.6);
+  }
+  40% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(90px) scale(1.1);
+  }
+}
+
+.met .her,
+.met .her-shadow {
+  transition: transform 0.35s ease-out, left 0.35s ease-out;
 }
 
 .smitten {
@@ -673,6 +746,8 @@ p {
 
 .end-buttons {
   width: 100%;
+  display: grid;
+  gap: 14px;
 }
 
 .flash {

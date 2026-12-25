@@ -34,8 +34,8 @@ function pencil(poly: readonly Point[], out: number, weight: (p: Point) => numbe
 }
 
 /** A shade deeper than the lipstick; more, or none at all, when that would melt into her lips or skin. */
-function lineTone({ lipstick, skin }: ArtContext): string {
-  const shades = [0.2, 0.32, 0, 0.45].map((k) => vivid(darken(lipstick, k), 0.12));
+function lineTone({ lipLiner, skin }: ArtContext): string {
+  const shades = [0.2, 0.32, 0, 0.45].map((k) => vivid(darken(lipLiner, k), 0.12));
   const shows = (c: string): number => Math.min(apart(c, skin.lip), apart(c, skin.base));
   return shades.find((c) => shows(c) >= 0.19) ?? shades.reduce((a, b) => (shows(b) > shows(a) ? b : a));
 }
@@ -45,7 +45,7 @@ function build(ctx: ArtContext): string {
   const id = (name: string): string => sid(ctx, 'lipsLiner', name);
   const box = polyBounds(mouth.whole.poly);
   const line = lineTone(ctx);
-  const wash = mix(line, ctx.lipstick, 0.6);
+  const wash = mix(line, ctx.lipLiner, 0.6);
   // Heavier under the lower lip and at the bow, finer at the corners, like a real pencil.
   const weight = (p: Point): number => 1.2 + 1.7 * (1 - (Math.abs(p.x - mouth.cx) / (mouth.w / 2)) ** 3);
   const steps = 9;
@@ -63,5 +63,5 @@ function build(ctx: ArtContext): string {
 }
 
 export const lipLinerLayers: LayerDef[] = [
-  { id: 'lipsLiner', z: 71, bounds: ({ geo }) => padRect(polyBounds(geo.mouth.whole.poly), 6), build, uses: (c) => c.lipstick, detail: 2.2 },
+  { id: 'lipsLiner', z: 71, bounds: ({ geo }) => padRect(polyBounds(geo.mouth.whole.poly), 6), build, uses: (c) => c.lipLiner, detail: 2.6 },
 ];

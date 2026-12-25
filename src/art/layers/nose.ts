@@ -177,6 +177,7 @@ function build(ctx: ArtContext): string {
 export const noseLayers: LayerDef[] = [
   {
     id: 'nose',
+    detail: 2.2,
     z: 22,
     bounds: ({ geo }) => {
       const half = Math.ceil(geo.nose.wingHalf) + 26;

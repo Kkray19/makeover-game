@@ -16,14 +16,31 @@ const eyes = (g: Geometry): Eye[] => [g.eyes.left, g.eyes.right];
 /** Shrink the face outline towards its middle, so nobody has to paint right up to the ears. */
 const innerFace = (g: Geometry, k: number): Point[] => g.face.poly.map((p) => ({ x: g.cx + (p.x - g.cx) * k, y: 540 + (p.y - 540) * k }));
 
+/** The locks a haircut goes through, from one side of her hair to the other. */
+const snips = (length: number): { from: number; to: number; y: number }[] => {
+  const y = 520 + 300 * length;
+  return [{ from: 40, to: 190, y }, { from: 190, to: 330, y: y + 20 }, { from: 570, to: 710, y: y + 20 }, { from: 710, to: 860, y }];
+};
+
+/** An area one spot clears. `falls` = what was there drops out of the picture. */
+export interface Cleared {
+  area: Point[];
+  falls: boolean;
+}
+
+/** What each of the `hairEnds` snips takes off, in the same order: everything below it. */
+export const hairLocks = ({ hair }: ArtContext): Cleared[] => [
+  ...snips(hair.style.length).map((l) => ({ area: [{ x: l.from, y: l.y }, { x: l.to, y: l.y }, { x: l.to, y: 1200 }, { x: l.from, y: 1200 }], falls: true })),
+  ...(hair.style.fringe ? [{ area: [{ x: 250, y: 150 }, { x: 650, y: 150 }, { x: 680, y: 420 }, { x: 220, y: 420 }], falls: false }] : []),
+];
+
 export const targets = {
   face: ({ geo }: ArtContext): TargetShape[] => [{ type: 'poly', poly: innerFace(geo, 0.84) }],
   /** Big soft zones over the crown and down both sides. */
   hair: (): TargetShape[] =>
     ([[450, 175, 78], [320, 200, 74], [580, 200, 74], [225, 300, 70], [675, 300, 70], [190, 430, 64], [710, 430, 64], [185, 570, 62], [715, 570, 62]] as const).map(([x, y, r]) => circle(x, y, r)),
-  /** Along the ends, where scissors go. */
-  hairEnds: (): TargetShape[] =>
-    ([[165, 790, 54], [235, 860, 54], [735, 790, 54], [665, 860, 54], [720, 950, 54]] as const).map(([x, y, r]) => circle(x, y, r)),
+  /** Where the scissors go: one snip per lock, at the height this cut ends, then her bangs if it has them. */
+  hairEnds: ({ hair }: ArtContext): TargetShape[] => snips(hair.style.length).map((l) => circle((l.from + l.to) / 2, l.y, 44)).concat(hair.style.fringe ? [circle(450, 330, 48)] : []),
   pimples: ({ geo }: ArtContext): TargetShape[] => geo.pimples.map((p) => circle(p.x, p.y, p.r + 5)),
   /** Clumps of unibrow: the bridge, then the fuzz under each brow. */
   unibrow: ({ geo }: ArtContext): TargetShape[] => {
@@ -69,6 +86,15 @@ export const targets = {
   /** Dots around the lip outline. */
   lipEdge: ({ geo }: ArtContext): TargetShape[] => {
     const poly = geo.mouth.whole.poly;
-    return Array.from({ length: 12 }, (_, i) => poly[Math.floor((i / 12) * poly.length)] ?? { x: geo.mouth.cx, y: geo.mouth.cy }).map((p) => circle(p.x, p.y, 8));
+    // Evenly spaced along the line itself: its points bunch up at the bow and the corners.
+    const sides = poly.map((a, i) => ({ a, b: poly[(i + 1) % poly.length] ?? a })).map(({ a, b }) => ({ a, b, len: Math.hypot(b.x - a.x, b.y - a.y) }));
+    const all = sides.reduce((sum, s) => sum + s.len, 0);
+    return Array.from({ length: 14 }, (_, i) => {
+      let left = (i / 14) * all;
+      const side = sides.find((s) => (left -= s.len) < 0) ?? sides[0];
+      if (!side) return circle(geo.mouth.cx, geo.mouth.cy, 8);
+      const t = 1 + left / (side.len || 1);
+      return circle(side.a.x + (side.b.x - side.a.x) * t, side.a.y + (side.b.y - side.a.y) * t, 8);
+    });
   },
 } satisfies Record<string, (ctx: ArtContext) => TargetShape[]>;

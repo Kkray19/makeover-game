@@ -14,8 +14,10 @@ import { FULL_STAGE } from '../layers/common';
 import { linear, radial, sid, url, type Stop } from '../svg';
 import type { ArtContext, LayerDef, LayerId, Rect } from '../types';
 
-/** Where her full figure (the 900 x 1200 figure stage) is placed in this scene. */
+/** Where her full figure (the 900 x 1200 figure stage) is placed in this scene once they meet. */
 export const HER_SPOT: { x: number; y: number; scale: number } = { x: -164, y: 125, scale: 0.88 };
+/** How far to the left of that she starts, in stage px: a real walk, but with her whole face in the picture. */
+export const WALK = 150;
 
 /** Where he stands: his middle, and the ground both of them stand on. */
 const THEO = { x: 670, ground: 1130 } as const;

@@ -1,17 +1,18 @@
 /**
- * Little things that fly off the tools: foam, water, plucked hairs, powder, sparkles. Each is one
- * small vector drawing with a speed, a pull and a lifetime.
+ * Little things that fly off the tools: foam, water, plucked hairs, powder, sparkles, and whole locks
+ * of hair. All of them are small and thin, so they show that something is happening without covering
+ * it. Sizes are in CSS pixels, so they look the same however close the camera is.
  *
  * @author Krish Kowli
  */
-import { Container, Graphics } from 'pixi.js';
-import type { Point } from '../art/types';
+import { Container, Graphics, Sprite, type Texture } from 'pixi.js';
+import type { HairPalette, Point } from '../art/types';
 import type { FxId } from '../data/steps';
 
-const MAX = 80;
+const MAX = 70;
 
 interface Bit {
-  node: Graphics;
+  node: Container;
   vx: number;
   vy: number;
   pull: number;
@@ -20,83 +21,110 @@ interface Bit {
   size: number;
   age: number;
   life: number;
+  /** A texture made just for this one, thrown away with it. */
+  texture?: Texture;
 }
 
 const rand = (lo: number, hi: number): number => lo + Math.random() * (hi - lo);
+
+const HOW_MANY: Partial<Record<FxId, number>> = { water: 3, dust: 5, mist: 6, hairs: 2, snips: 2 };
 
 const star = (g: Graphics, r: number, color: number): Graphics => {
   const pts: number[] = [];
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * Math.PI * 2;
-    const q = i % 2 ? r * 0.28 : r;
+    const q = i % 2 ? r * 0.26 : r;
     pts.push(Math.cos(a) * q, Math.sin(a) * q);
   }
   return g.poly(pts).fill({ color });
 };
 
+/** A strand that is thick in the middle and comes to a point at both ends. */
+const strand = (g: Graphics, len: number, bend: number, thick: number, color: string, alpha = 1): Graphics =>
+  g
+    .moveTo(-len / 2, 0)
+    .quadraticCurveTo(0, bend - thick, len / 2, 0)
+    .quadraticCurveTo(0, bend + thick, -len / 2, 0)
+    .fill({ color, alpha });
+
 export class Particles {
   readonly root = new Container();
   private readonly bits: Bit[] = [];
 
-  /** `scale` keeps particles the same size on screen when the camera is zoomed in. */
-  emit(kind: FxId, at: Point, scale: number, hairColor: string): void {
-    const n = kind === 'mist' ? 5 : kind === 'foam' || kind === 'water' || kind === 'dust' ? 2 : 1;
-    for (let i = 0; i < n; i++) this.add(kind, at, scale, hairColor);
+  /** `css` is one CSS pixel in stage pixels. */
+  emit(kind: FxId, at: Point, css: number, hair?: HairPalette): void {
+    const n = HOW_MANY[kind] ?? 1;
+    for (let i = 0; i < n; i++) this.add(kind, at, css, hair);
   }
 
-  private add(kind: FxId, at: Point, scale: number, hairColor: string): void {
+  private add(kind: FxId, at: Point, css: number, hair?: HairPalette): void {
     if (this.bits.length >= MAX) return;
     const g = new Graphics();
-    const bit: Bit = { node: g, vx: rand(-0.06, 0.06), vy: rand(-0.05, 0.05), pull: 0, spin: 0, grow: 0, size: scale, age: 0, life: 600 };
-    let spread = 26;
+    const bit: Bit = { node: g, vx: rand(-0.04, 0.04), vy: rand(-0.04, 0.04), pull: 0, spin: 0, grow: 0, size: css, age: 0, life: 600 };
+    let near = 0;
+    let far = 30;
+    let turn = rand(0, 6.28);
     switch (kind) {
       case 'foam': {
-        const r = rand(4, 11);
-        g.circle(0, 0, r).fill({ color: 0xffffff, alpha: 0.95 }).stroke({ color: 0xc9b9e4, width: 1.5, alpha: 0.7 });
-        g.circle(-r * 0.3, -r * 0.35, r * 0.22).fill({ color: 0xffffff });
-        Object.assign(bit, { vy: rand(-0.12, -0.03), pull: -0.00006, life: rand(500, 900) });
-        spread = 46;
+        const r = rand(2.5, 6);
+        g.circle(0, 0, r).fill({ color: 0xffffff, alpha: 0.92 }).stroke({ color: 0xc9b9e4, width: 0.8, alpha: 0.6 });
+        g.circle(-r * 0.3, -r * 0.35, r * 0.2).fill({ color: 0xffffff });
+        Object.assign(bit, { vy: rand(-0.09, -0.03), life: rand(450, 800) });
+        [near, far] = [14, 40];
         break;
       }
-      case 'water':
-        g.ellipse(0, 0, rand(2.5, 4.5), rand(6, 11)).fill({ color: 0xa8dcf2, alpha: 0.9 });
-        Object.assign(bit, { vx: rand(-0.12, 0.08), vy: rand(0.05, 0.2), pull: 0.0011, life: rand(420, 650) });
-        spread = 40;
+      case 'water': {
+        const r = rand(1, 1.9);
+        g.moveTo(0, -r * 4.2).quadraticCurveTo(r * 1.3, -r * 0.6, r, r * 0.4).arc(0, r * 0.4, r, 0, Math.PI).quadraticCurveTo(-r * 1.3, -r * 0.6, 0, -r * 4.2).fill({ color: 0xc4ecfa, alpha: 0.95 });
+        g.circle(-r * 0.3, r * 0.3, r * 0.35).fill({ color: 0xffffff });
+        Object.assign(bit, { vx: rand(-0.05, 0.05), vy: rand(0.08, 0.2), pull: 0.0008, life: rand(320, 560) });
+        far = 34;
+        turn = 0;
         break;
+      }
       case 'hairs':
-        g.moveTo(-7, 0).quadraticCurveTo(0, rand(-7, 7), 7, 0).stroke({ color: hairColor, width: 1.7, cap: 'round' });
-        Object.assign(bit, { vx: rand(-0.14, 0.14), vy: rand(-0.18, -0.02), pull: 0.0008, spin: rand(-0.01, 0.01), life: 750 });
+        strand(g, rand(5, 9), rand(-3, 3), 0.55, hair?.shade ?? '#3a2219');
+        Object.assign(bit, { vx: rand(-0.09, 0.09), vy: rand(-0.12, -0.02), pull: 0.0005, spin: rand(-0.008, 0.008), life: 700 });
+        far = 14;
         break;
       case 'snips':
-        g.moveTo(0, -12).bezierCurveTo(10, -6, -9, 4, 3, 13).stroke({ color: hairColor, width: 4.5, cap: 'round' });
-        Object.assign(bit, { vx: rand(-0.12, 0.12), vy: rand(-0.12, 0.02), pull: 0.0009, spin: rand(-0.006, 0.006), life: 950 });
-        spread = 40;
+        strand(g, rand(8, 14), rand(3, 6), 1.5, hair?.base ?? '#5a3a28');
+        strand(g, 7, 3, 0.4, hair?.light ?? '#8a5a3c', 0.9);
+        Object.assign(bit, { vx: rand(-0.08, 0.08), vy: rand(-0.08, 0.02), pull: 0.0007, spin: rand(-0.007, 0.007), life: 850 });
+        far = 18;
         break;
       case 'dust':
-        g.circle(0, 0, rand(4, 9)).fill({ color: 0xfff3ea, alpha: 0.42 });
-        Object.assign(bit, { vy: rand(-0.06, 0), grow: 0.0014, life: rand(420, 700) });
-        spread = 40;
+        g.circle(0, 0, rand(0.7, 1.7)).fill({ color: 0xfff1e6, alpha: 0.85 });
+        Object.assign(bit, { vx: rand(-0.05, 0.05), vy: rand(-0.06, 0.01), life: rand(420, 760) });
+        [near, far] = [8, 34];
         break;
       case 'mist':
-        g.circle(0, 0, rand(1.6, 3.4)).fill({ color: 0xffffff, alpha: 0.95 });
-        Object.assign(bit, { vx: rand(-0.18, 0.02), vy: rand(-0.02, 0.16), life: rand(300, 620) });
-        spread = 90;
+        g.circle(0, 0, rand(0.6, 1.5)).fill({ color: 0xffffff, alpha: 0.9 });
+        Object.assign(bit, { vx: rand(-0.12, 0.02), vy: rand(-0.02, 0.1), life: rand(280, 560) });
+        far = 46;
         break;
       case 'air':
-        g.moveTo(24, -10).bezierCurveTo(8, -16, -4, 4, -26, 0).stroke({ color: 0xffffff, width: 3.5, alpha: 0.75, cap: 'round' });
-        Object.assign(bit, { vx: rand(-0.4, -0.22), vy: rand(0.06, 0.2), life: 420 });
-        spread = 50;
+        strand(g, rand(22, 38), rand(-5, 5), 0.7, '#ffffff', 0.75);
+        Object.assign(bit, { vx: rand(-0.24, -0.14), vy: rand(0.03, 0.1), life: 380 });
+        [near, far] = [16, 36];
+        turn = -0.25;
         break;
       case 'sparkle':
-        star(g, rand(4, 9), Math.random() < 0.5 ? 0xffffff : 0xffe39a);
-        Object.assign(bit, { vy: rand(-0.09, -0.02), spin: rand(-0.004, 0.004), life: rand(450, 800) });
-        spread = 40;
+        star(g, rand(2.5, 5.5), Math.random() < 0.5 ? 0xffffff : 0xffe39a);
+        Object.assign(bit, { vy: rand(-0.07, -0.02), spin: rand(-0.004, 0.004), life: rand(450, 800) });
+        [near, far] = [22, 44];
         break;
     }
-    g.position.set(at.x + rand(-spread, spread) * scale, at.y + rand(-spread, spread) * scale);
-    g.scale.set(scale);
-    if (kind !== 'water' && kind !== 'air') g.rotation = rand(0, 6.28);
-    this.root.addChild(g);
+    const a = rand(0, 6.28);
+    const d = rand(near, far) * css;
+    g.position.set(at.x + Math.cos(a) * d, at.y + Math.sin(a) * d);
+    g.scale.set(css);
+    g.rotation = turn;
+    this.push(bit);
+  }
+
+  private push(bit: Bit): void {
+    this.root.addChild(bit.node);
     this.bits.push(bit);
   }
 
@@ -106,14 +134,21 @@ export class Particles {
     const g = new Graphics();
     for (let i = 0; i < 9; i++) {
       const a = (i / 9) * Math.PI * 2 + 0.3;
-      g.circle(Math.cos(a) * 50, Math.sin(a) * 50, 8 - (i % 3) * 2).fill({ color: colors[i % colors.length] ?? 0xffffff });
+      g.circle(Math.cos(a) * 50, Math.sin(a) * 50, 6 - (i % 3) * 1.5).fill({ color: colors[i % colors.length] ?? 0xffffff });
     }
-    g.circle(0, 0, 36).stroke({ color: 0xffffff, width: 5, alpha: 0.8 });
+    g.circle(0, 0, 36).stroke({ color: 0xffffff, width: 3, alpha: 0.7 });
     g.position.set(at.x, at.y);
     const start = size / 320;
     g.scale.set(start);
-    this.root.addChild(g);
-    this.bits.push({ node: g, vx: 0, vy: 0, pull: 0, spin: 0, grow: 0.0058, size: start, age: 0, life: 380 });
+    this.push({ node: g, vx: 0, vy: 0, pull: 0, spin: 0, grow: 0.0058, size: start, age: 0, life: 380 });
+  }
+
+  /** Something cut off, dropping out of the picture. It owns its texture. */
+  fall(texture: Texture, centre: Point): void {
+    const s = new Sprite(texture);
+    s.anchor.set(0.5);
+    s.position.set(centre.x, centre.y);
+    this.push({ node: s, vx: rand(-0.05, 0.05), vy: 0.02, pull: 0.0016, spin: rand(-0.0006, 0.0006), grow: 0, size: 1, age: 0, life: 900, texture });
   }
 
   tick(dt: number): void {
@@ -126,12 +161,12 @@ export class Particles {
       b.node.y += b.vy * dt * b.size;
       b.node.rotation += b.spin * dt;
       const t = Math.min(1, b.age / b.life);
-      b.node.scale.set(b.size * (1 + b.grow * b.age));
-      b.node.alpha = 1 - t * t;
-      if (t >= 1) {
-        b.node.destroy();
-        this.bits.splice(i, 1);
-      }
+      if (b.grow) b.node.scale.set(b.size * (1 + b.grow * b.age));
+      b.node.alpha = 1 - t * t * t;
+      if (t < 1) continue;
+      b.node.destroy();
+      b.texture?.destroy(true);
+      this.bits.splice(i, 1);
     }
   }
 }

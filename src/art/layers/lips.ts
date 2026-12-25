@@ -328,6 +328,31 @@ function buildBare(ctx: ArtContext): string {
   );
 }
 
+/** After a wash: the same mouth in her own healthy colour, no cracks and no flakes. */
+function buildSoft(ctx: ArtContext): string {
+  const { skin } = ctx;
+  const map = lipMap(ctx.geo);
+  const { lip, lipDeep } = skin;
+  return paintLips(
+    ctx,
+    'lipsSoft',
+    map,
+    {
+      upper: [mix(lip, lipDeep, 0.04), mix(lip, lipDeep, 0.16), mix(lip, lipDeep, 0.4)],
+      lower: [mix(lip, lipDeep, 0.24), mix(lip, lipDeep, 0.04), lighten(lip, 0.1), lip, mix(lip, lipDeep, 0.2)],
+      shadow: lipDeep,
+      shadowAlpha: 0.36,
+      corner: darken(lipDeep, 0.1),
+      cornerAlpha: 0.4,
+      rim: lipDeep,
+      rimAlpha: 0.24,
+      seam: darken(lipDeep, 0.3),
+      seamWeight: 1.7,
+    },
+    '',
+  );
+}
+
 // ---- Lipstick (painted on the resting mouth) ----
 
 interface StickTones {
@@ -526,7 +551,7 @@ function smileBounds({ geo }: ArtContext): Rect {
 }
 
 function buildSmile(ctx: ArtContext): string {
-  const { geo, skin, lipstick } = ctx;
+  const { geo, skin, lipstick, lipLiner, lined, glossy } = ctx;
   const { open, lowerH, upperH } = geo.smile;
   const id = (name: string): string => sid(ctx, 'lipsSmile', name);
   const map = smileMap(geo);
@@ -629,7 +654,11 @@ function buildSmile(ctx: ArtContext): string {
   const rims =
     `<path d="${ribbon(along((u) => ({ x: map.upperIn(u).x, y: map.upperIn(u).y - 0.8 })), along((u) => ({ x: map.upperIn(u).x, y: map.upperIn(u).y + (map.gap > 0 ? 0.3 : 1) })))}" fill="${darken(dark(0.75), 0.25 - 0.05 * nude)}"/>`;
 
-  const gloss =
+  // A pencil line in the shade she picked, when she wore liner.
+  const line = lined ? `<path d="${outer}" fill="none" stroke="${darken(lipLiner, 0.18)}" stroke-width="2.6" stroke-linejoin="round" stroke-opacity="0.8"/>` : '';
+  const gloss = !glossy
+    ? ''
+    :
     softBand('lower', -0.6, 0.5, 0.4, 0.5, tint, 0.55, 5) +
     `<path d="${band('lower', -0.56, -0.08, 0.4, 0.2)}" fill="${url(id('gloss'))}"/>` +
     `<path d="${band('lower', 0.0, 0.1, 0.4, 0.18)}" fill="${url(id('gloss'))}"/>` +
@@ -638,12 +667,13 @@ function buildSmile(ctx: ArtContext): string {
     `<path d="${band('upper', -0.36, -0.13, 0.66, 0.17)}" fill="${WHITE}" fill-opacity="0.72"/>` +
     `<path d="${band('upper', 0.15, 0.32, 0.66, 0.14)}" fill="${WHITE}" fill-opacity="0.5"/>`;
 
-  return `<defs>${defs}</defs>${underLip}${corners}<path d="${wholeD}" fill="${dark(0.7)}"/>${inside()}${upper}${lower}${rims}${gloss}`;
+  return `<defs>${defs}</defs>${underLip}${corners}<path d="${wholeD}" fill="${dark(0.7)}"/>${inside()}${upper}${lower}${rims}${line}${gloss}`;
 }
 
 export const lipLayers: LayerDef[] = [
-  { id: 'lipsBare', z: 70, bounds: lipsBounds, build: buildBare, detail: 2.2 },
-  { id: 'lipsColor', z: 72, bounds: lipsBounds, build: buildColor, uses: (c) => c.lipstick, detail: 2.2 },
-  { id: 'lipsShine', z: 74, bounds: lipsBounds, build: buildShine, uses: (c) => c.lipstick, detail: 2.2 },
-  { id: 'lipsSmile', z: 75, bounds: smileBounds, build: buildSmile, uses: (c) => c.lipstick, detail: 2.2 },
+  { id: 'lipsBare', z: 70, bounds: lipsBounds, build: buildBare, detail: 2.6 },
+  { id: 'lipsSoft', z: 70.5, bounds: lipsBounds, build: buildSoft, detail: 2.6 },
+  { id: 'lipsColor', z: 72, bounds: lipsBounds, build: buildColor, uses: (c) => c.lipstick, detail: 2.6 },
+  { id: 'lipsShine', z: 74, bounds: lipsBounds, build: buildShine, uses: (c) => c.lipstick, detail: 2.6 },
+  { id: 'lipsSmile', z: 75, bounds: smileBounds, build: buildSmile, uses: (c) => [c.lipstick, c.lined && c.lipLiner, c.glossy], detail: 2.2 },
 ];

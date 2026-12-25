@@ -10,15 +10,16 @@ export interface Cut {
   id: string;
   name: string;
   icon: string;
-  style: HairStyle;
+  /** The part stays where her own is, so a cut only changes what scissors can change. */
+  style: Omit<HairStyle, 'part'>;
 }
 
 /** What the blow-dryer reveals: healthy but overgrown, begging for scissors. */
 export const grownOut = (own: HairStyle): HairStyle => ({ part: own.part, length: 1.3, fringe: false });
 
 export const CUTS: readonly Cut[] = [
-  { id: 'fringe', name: 'Fringe and layers', icon: '✂︎', style: { part: 'left', length: 1, fringe: true } },
-  { id: 'shoulder', name: 'Shoulder swing', icon: '✂︎', style: { part: 'right', length: 0.84, fringe: false } },
+  { id: 'fringe', name: 'Bangs and layers', icon: '✂︎', style: { length: 1, fringe: true } },
+  { id: 'shoulder', name: 'Shoulder swing', icon: '✂︎', style: { length: 0.84, fringe: false } },
 ];
 
 export interface Dye {

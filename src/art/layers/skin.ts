@@ -259,7 +259,7 @@ export function paintFace(ctx: ArtContext, layer: string, skin: SkinPalette, flu
       { o: 0.84, c: skin.base },
       { o: 1, c: mix(skin.base, skin.shade, 0.24) },
     ]) +
-    `<path id="${id('around')}" d="M-1800 -1800H2700V3000H-1800Z${outline}" fill-rule="evenodd"/>` +
+    `<path id="${id('around')}" d="M-300 -400H1200V1700H-300Z${outline}" fill-rule="evenodd"/>` +
     `<clipPath id="${id('face-clip')}"><path d="${outline}"/></clipPath>`;
 
   // The turning edge: everything outside her outline, slid inwards in fading copies. A thin even turn

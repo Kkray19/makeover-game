@@ -34,11 +34,29 @@ const snips = (ctx: ArtContext): Snip[] => {
   return [section(115, 0, 190, 40), section(260, 20, 330, 190), section(640, 20, 570, 710), section(785, 0, 710, 860), ...(style.fringe ? [bangs] : [])];
 };
 
+/** The middle of each clump of the unibrow: three over the nose, then three along each brow. */
+const tufts = (geo: Geometry): Point[] => {
+  const cy = geo.unibrow.y + geo.unibrow.h / 2;
+  const along = (b: Geometry['brows']['left']): Point[] => [0.22, 0.54, 0.86].map((t) => b.line.poly[Math.round(t * (b.line.poly.length - 1))] ?? b.peak);
+  return [{ x: geo.cx - 36, y: cy }, { x: geo.cx, y: cy }, { x: geo.cx + 36, y: cy }, ...along(geo.brows.left), ...along(geo.brows.right)];
+};
+
 /** An area one spot clears. `falls` = what was there drops out of the picture. */
 export interface Cleared {
   area: Point[];
   falls: boolean;
 }
+
+/** What each tug of the tweezers takes out: the whole height of the brow, halfway to the next clump. */
+export const browClumps = ({ geo }: ArtContext): Cleared[] => {
+  const spots = tufts(geo);
+  const xs = spots.map((p) => p.x).sort((a, b) => a - b);
+  return spots.map(({ x, y }) => {
+    const i = xs.indexOf(x);
+    const [from, to] = [i > 0 ? (x + (xs[i - 1] ?? x)) / 2 : x - 90, i < xs.length - 1 ? (x + (xs[i + 1] ?? x)) / 2 : x + 90];
+    return { area: [{ x: from, y: y - 90 }, { x: to, y: y - 90 }, { x: to, y: y + 90 }, { x: from, y: y + 90 }], falls: false };
+  });
+};
 
 /** What each of the `hairEnds` snips takes off, in the same order. */
 export const hairLocks = (ctx: ArtContext): Cleared[] => snips(ctx).map(({ area, falls }) => ({ area, falls }));
@@ -51,13 +69,8 @@ export const targets = {
   /** Where the scissors go: one ring per snip, at the height the new ends begin. */
   hairEnds: (ctx: ArtContext): TargetShape[] => snips(ctx).map(({ at }) => circle(at.x, at.y, 41)),
   pimples: ({ geo }: ArtContext): TargetShape[] => geo.pimples.map((p) => circle(p.x, p.y, p.r + 5)),
-  /** Clumps of unibrow: the bridge, then the fuzz under each brow. */
-  unibrow: ({ geo }: ArtContext): TargetShape[] => {
-    const u = geo.unibrow;
-    const cy = u.y + u.h / 2;
-    const stray = (e: Eye, b: { peak: Point; tail: Point }): TargetShape[] => [circle((b.peak.x + e.cx) / 2, b.peak.y + 26, 17), circle((b.peak.x + b.tail.x) / 2, (b.peak.y + b.tail.y) / 2 + 12, 17)];
-    return [circle(geo.cx - 24, cy, 17), circle(geo.cx + 4, cy - 2, 17), circle(geo.cx + 30, cy, 17), ...stray(geo.eyes.left, geo.brows.left), ...stray(geo.eyes.right, geo.brows.right)];
-  },
+  /** Clumps of unibrow, middle first: that is the gap everyone is waiting for. */
+  unibrow: ({ geo }: ArtContext): TargetShape[] => tufts(geo).map((p) => circle(p.x, p.y, 19)),
   mustache: ({ geo }: ArtContext): TargetShape[] => {
     const m = geo.mustache;
     return [-0.42, -0.21, 0, 0.21, 0.42].map((k) => circle(geo.cx + k * m.w * 1.05, m.y + m.h * (0.42 + Math.abs(k) * 0.25), 15));

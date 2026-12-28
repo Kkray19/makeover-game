@@ -12,7 +12,7 @@ import { legsTargets } from '../art/scenes/legs';
 import type { ArtContext, LayerId, Point, Rect, SceneId } from '../art/types';
 import type { TargetShape } from '../core/coverage';
 import type { ChoiceKey } from './choices';
-import { hairLocks, targets, type Cleared } from './targets';
+import { browClumps, hairLocks, targets, type Cleared } from './targets';
 
 export type ChapterId = 'mess' | 'spa' | 'hair' | 'makeup' | 'nails' | 'outfit' | 'car' | 'ending';
 
@@ -143,7 +143,7 @@ export const STEPS: readonly StepDef[] = [
   step({ id: 'face-foam', chapter: 'spa', scene: 'face', kind: 'paint', title: 'Wash her face', hint: 'Rub foam all over her face', tool: 'foam-brush', view: FACE, brushRadius: 66, targets: targets.face, adds: ['foamFace'], fx: 'foam' }),
   step({ id: 'face-rinse', chapter: 'spa', scene: 'face', kind: 'paint', title: 'Rinse it off', hint: 'Wipe off every bit of foam', tool: 'washcloth', view: FACE, brushRadius: 66, targets: targets.face, removes: ['foamFace', 'smudges', 'lipsBare'], adds: ['lipsSoft'], fx: 'water', cheer: 'There she is!' }),
   step({ id: 'pimples', chapter: 'spa', scene: 'face', kind: 'pop', title: 'Pop the pimples', hint: 'Swipe the wand over every pimple', tool: 'pimple-remover', view: FACE, brushRadius: 30, targets: targets.pimples, removes: ['pimples'], popScale: 1.9, cheer: 'Gone. All of them.' }),
-  step({ id: 'unibrow', chapter: 'spa', scene: 'face', kind: 'pop', title: 'Pluck the unibrow', hint: 'Rub out the hairs in the rings', tool: 'tweezers', view: EYES, brushRadius: 18, targets: targets.unibrow, removes: ['browsMessy'], adds: ['browsBare'], fx: 'hairs', popScale: 1.3, cheer: 'There are two!' }),
+  step({ id: 'unibrow', chapter: 'spa', scene: 'face', kind: 'pop', title: 'Pluck the unibrow', hint: 'Pluck the hair in every ring', tool: 'tweezers', view: EYES, brushRadius: 18, targets: targets.unibrow, clears: browClumps, removes: ['browsMessy'], adds: ['browsBare'], fx: 'hairs', cheer: 'There are two!' }),
   step({ id: 'mustache', chapter: 'spa', scene: 'face', kind: 'pop', title: 'Pluck the mustache', hint: 'Rub along her top lip', tool: 'tweezers', view: LIPS, brushRadius: 15, targets: targets.mustache, removes: ['mustache'], fx: 'hairs', popScale: 1.4, cheer: 'Goodbye, sir.' }),
   step({
     id: 'patches-on', chapter: 'spa', scene: 'face', kind: 'place', title: 'Eye patches on', hint: 'Drag one under each eye', view: FACE, adds: ['patches'],

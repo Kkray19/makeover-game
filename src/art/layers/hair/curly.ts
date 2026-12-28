@@ -209,6 +209,8 @@ interface Coil {
   phase?: number;
   /** Opacity of the soft shadow on the hair behind. */
   shadow?: number;
+  /** How far down it starts: along the hairline it would fall on her forehead. */
+  shadowFrom?: number;
   /** 1 = a small or far-off curl, 2 = one in front. */
   detail?: 1 | 2;
 }
@@ -387,7 +389,7 @@ class Painter {
     if (loose > 5 && detail > 1) nearLines += [0.55, 0.06, -0.5].map((o, j) => flow(run(0.4 + (j % 2) * 0.7, loose - (j % 3) * 0.8, o, Math.round(loose * 0.55)), 'M', 1)).join('');
 
     return (
-      this.dropShadow(c, steps.filter((q, i) => i % 2 === 0 && q.s < Math.max(len * 0.6, len - 120)).map((q): Xy => [q.x, q.y])) +
+      this.dropShadow(c, steps.filter((q, i) => i % 2 === 0 && q.s >= (c.shadowFrom ?? 0) && q.s < Math.max(len * 0.6, len - 120)).map((q): Xy => [q.x, q.y])) +
       far.join('') +
       near.join('') +
       paint(under, 0.42) +
@@ -685,6 +687,7 @@ function styledLock(p: Painter, ctx: ArtContext, cut: Cut, side: Side, k: Lock):
     hand: (k.hand * cut.flip) as 1 | -1,
     phase: k.phase,
     shadow: k.v > 0.9 || k.detail === 1 ? 0 : 0.045,
+    shadowFrom: k.v < 0.2 ? 330 : 0,
     detail: k.detail ?? 2,
     rand: rng(1000 * k.v + 7 * k.phase),
   });
@@ -746,6 +749,7 @@ function styledFront(p: Painter, ctx: ArtContext): string {
     `<g fill="${under}" stroke="${under}" stroke-width="34" stroke-linejoin="round">${crownShape(p, cut).map((d) => `<path d="${d}"/>`).join('')}</g>` +
     `<path d="${STRAYS.slice(1).map(([pts]) => bed(pts)).join('')}" fill="none" stroke="${under}" stroke-width="26" stroke-linecap="round"/>` +
     STRAYS.map((k) => looseCurl(p, ctx, cut, k, { shadow: 0 })).join('') +
+    CHEEK.map((k) => looseCurl(p, ctx, cut, k, { fade: 60 })).join('') +
     SIDES.map((s) => [...s.short, ...s.outer, ...s.inner].map((k) => styledLock(p, ctx, cut, s, k)).join('')).join('') +
     partShade(p, ctx, cut) +
     stud(ctx, cut) +
@@ -753,8 +757,14 @@ function styledFront(p: Painter, ctx: ArtContext): string {
   );
 }
 
-/** Shaded hair between the crown and the jaw on the full side: it covers the ear. */
-const SIDE_PANEL: readonly Xy[] = [[-196, 420], [-310, 430], [-326, 580], [-310, 690], [-256, 706], [-212, 680], [-192, 570]];
+/** Shaded hair between the crown and the jaw on the full side: it covers the ear, and leaves the cheek its own curve. */
+const SIDE_PANEL: readonly Xy[] = [[-216, 420], [-310, 430], [-326, 580], [-310, 690], [-250, 706], [-214, 660], [-222, 560]];
+
+/** Curls that hang over the edge of that panel, so it never ends in a line down her cheek. */
+const CHEEK: readonly Loose[] = [
+  [[[-170, 366], [-216, 420], [-240, 490], [-234, 570], [-246, 640], [-228, 720]], 13, 17, 98, 2.4, 1, 3],
+  [[[-150, 350], [-204, 398], [-230, 460], [-222, 530], [-232, 600], [-212, 672]], 12, 14, 88, 3.3, 1, 0],
+];
 
 /** Hair behind her head, down to the nape. */
 const STYLED_BACK_MASS: readonly Xy[] = [

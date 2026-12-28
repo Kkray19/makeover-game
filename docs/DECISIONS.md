@@ -34,15 +34,15 @@ One line per default I picked, with the reason.
 ## The five girls (data in `src/data/girls.ts`)
 - Names and one-liners: Poppy (very fair), Tessa (tan white), Hana (Asian), Anika (brown), Imani (Black). Placeholder names, easy to change.
 - Hair types: Poppy and Hana straight, Tessa and Anika curly, Imani coily. Hair type is data, so the hair milestone can offer more options per girl.
-- The art test shows Anika. The art-test controls can swap skin tone and hair type to show the rig is data-driven.
+- The milestone 1 art test showed Anika, with controls to swap skin tone and hair type. Those controls are gone; the gallery at `#gallery` stayed.
 
 ## Tools and steps
 - Coverage is measured on a small CPU grid over the target shapes only (the pimples, the lips), not the whole canvas. The 85% rule is then exact, fast on a phone and unit-tested without a browser.
-- At 85% a step finishes itself over 450 ms. A pimple pops once it is half covered.
-- On touch, the brush sits 62 px (stage) above the fingertip so the player can see what they're painting. With a mouse it sits at the cursor.
-- The steps run in order (pimples, then lipstick). Lipstick shades can be changed at any time, even after painting.
+- At 85% a step finishes itself over 480 ms. A small spot (a pimple, a nail) pops once 40% of it is covered.
+- On touch, the brush sits 30 px above the fingertip so the player can see what they're painting. With a mouse it sits at the cursor.
+- The steps run in order. A shade can be changed while its step is on screen, and what is already painted takes the new color.
 - Lipstick shade names are original: Cherry Pop, Rosewater, Coral Sunday, Berry Bliss, Plum Velvet, Honey Nude.
-- Saves go to `localStorage` with a version number. Finished steps, the shade and the art-test choices are saved; a half-painted step is not, because steps take seconds.
+- Saves go to `localStorage` with a version number. Finished steps and every choice are saved; a half-painted step is not, because steps take seconds.
 - `#gallery` in the app shows every look side by side, for judging the art on a real phone.
 
 ## Milestone 2: the full loop
@@ -53,10 +53,24 @@ One line per default I picked, with the reason.
 - Makeup can be skipped and is then left off, as the brief says. Everywhere else the button says "Do it for me", because the story needs clean hair and a dress.
 - There is a back button that undoes one step, and "Start over" in the menu.
 - The save is version 2. Saves from the art test open the pick screen, because there was nothing in them to keep.
-- A half-done step is not saved. Reloading restarts only that step.
-- The unibrow and mustache share the tweezers, and both polishes share the brush, so 64 steps need 34 tools or so, not 64.
+- A half-done step is not saved. Reloading restarts only that step, and so does turning the phone when the picture has to be redrawn bigger.
+- If a later version adds a step in the middle, an older save goes back to the first step it has not done. The steps after it are lost, because they were painted on a picture that has changed.
+- Lipstick has six shades, not "one or two options". They came from milestone 1 and were already finished.
+- The unibrow and mustache share the tweezers, and both polishes share the brush, so 64 steps use 35 tools.
 - The love of her life is called Theo, and his day was worse than hers (`src/data/love.ts`). Easy to change: his name and line are data, and the drawing is one file.
 - The date, the drive and the photo are plain web pages with canvases, not the makeover engine. They only move finished pictures, so they stay light.
 - "Save the photo" opens the phone's share sheet when the page is on https (the public link). Over the home Wi-Fi address the browser hides that feature, so it downloads instead, and you can also press and hold the photo.
 - The photo is 1080 x 1350, before and after on two polaroids. It never leaves the phone unless the player shares it.
 - No sound yet. That is milestone 6.
+- Eye patches and false lashes wait on a little tray, and jewelry on a card. Without them, black lashes vanished against dark hair and pearls against the pale wall.
+- Old nails have their own, longer touch targets for the first two nail steps, because the ragged tips stick out past the filed shape.
+- White rings show where to rub, snip or dab. Three reviewers did not always know where to go, and a ring says it faster than a sentence.
+- The words on the card say what to do. The jokes moved to the praise line at the top, where they cover nothing.
+- Whoever can be played is first and biggest on the pick screen. The brief wants a new order every launch so nobody is always last: that is still true for the others, and for everyone once all five can be played.
+- Her lips heal when her face is washed. The cracked bad-day lips sat under all of the makeup before, and a separate lip balm step would have been one step more in a long spa.
+- Shampoo changes her wild hair to wet hair under the foam, and rinsing only takes the foam away.
+- A haircut keeps her own part. It only changes the ends and the bangs, and each snipped lock falls.
+- Her toes match her fingernails, so the toe steps have no choices.
+- The droplets from the setting spray are gone at the reveal. On the small figure and in the photo they looked like spots.
+- "Play again" and "Start over" ask first, and a new screen ignores taps for a moment, so a double tap never skips a step, the date or the photo.
+- She has three poses: standing, at the wheel, and seeing Theo.

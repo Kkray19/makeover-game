@@ -6,7 +6,7 @@ Working name. Milestone 2 plays from the pick screen to "The End" with one girl.
 
 ## Run it
 
-Needs Node 20.19 or newer.
+Needs Node 22.13 or newer (the current 22 or 24 LTS is fine).
 
 ```bash
 npm install

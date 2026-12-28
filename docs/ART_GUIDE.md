@@ -70,7 +70,7 @@ everywhere, eye bags. Same comic design, coloured from each girl's own tokens.
 | 40 | `eyebags` | yes | no |
 | 45 | `pimples` (tool target) | yes | no |
 | 47 | `mustache` | yes | no |
-| 50 / 58 / 60 | `eyeshadow` / `eyeliner` / `lashes` | no | yes |
+| 50 / 58 / 60 | `shadow*` / `eyeliner` / `lashes` | no | yes |
 | 55 | `eyes` | yes | yes |
 | 62 / 63 | `browsMessy` / `browsClean` | unibrow | groomed |
 | 70 | `lipsBare` (tool "before") | chapped, dull | no |
@@ -103,7 +103,7 @@ hairstyle. The three types share one head, so they must all fit `geo` and the sa
 
 ### Tools
 
-`src/art/tools.ts`: the pimple remover and the lipstick, drawn in local space, leaning about
+`src/art/tools/`: the pimple remover and the lipstick, drawn in local space, leaning about
 30 degrees with the working tip at the lower left so the finger stays visible. `tip` is the working
 point. Cute pastel designs, original, no brands. The lipstick takes its bullet colour from `tint`.
 

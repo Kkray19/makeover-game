@@ -25,6 +25,7 @@ Read `ART_GUIDE.md` first: the look, the rules for every layer, and why she is a
 - `uses: (ctx) => ...` returns everything the player can change that alters the drawing (`c.lipstick`, `c.nails`, `c.outfit`...). The game redraws a layer only when this changes. `src/art/scenes.test.ts` fails if something is missing.
 - `detail` is the sharpness multiplier for layers seen zoomed in (eyes and lips use about 2). Leave big layers at 1.
 - Scenes other than the face use the same 900 x 1200 stage. Everything that depends on her uses `ctx.skin`, `ctx.hair`, `ctx.robe`. It must work for all five girls.
+- Never stack strokes that are painted with a gradient: the browser dithers each one the same way, and together they show as a woven grid on her skin. Stack solid colours instead.
 - Budget: about 60 KB of markup per layer, 100 KB for a full background.
 - She wears the spa robe until she is dressed. No underwear scenes, no cleavage, no pin-up poses.
 

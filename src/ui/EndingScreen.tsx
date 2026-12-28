@@ -246,7 +246,7 @@ function Meet({ girl, makeover, onNext }: PartProps) {
           {met && (
             <div className="hearts" aria-hidden="true">
               {Array.from({ length: 16 }, (_, i) => (
-                <i key={i} style={{ left: `${38 + ((i * 37) % 32)}%`, animationDelay: `${(i * 0.23) % 2.6}s`, fontSize: `${16 + ((i * 7) % 20)}px` }}>
+                <i key={i} style={{ left: `${43 + ((i * 37) % 13)}%`, animationDelay: `${(i * 0.23) % 2.6}s`, fontSize: `${16 + ((i * 7) % 20)}px` }}>
                   ♥
                 </i>
               ))}

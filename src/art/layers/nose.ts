@@ -103,17 +103,18 @@ function build(ctx: ArtContext): string {
     const near = d < 0 ? 0.5 : 1;
     const x = (v: number): number => n(cx + d * v);
     const foot = tipY - 6 + 4 * long;
+    const midY = (top + foot) / 2;
     const at = ridgeW + 3;
     const k = (0.12 + 0.24 * bridge + 0.16 * strong + 0.12 * long) * near;
-    // The inner edge of the plane is the crisp one; the outer edge melts toward the eye.
+    // Slim airbrushed shadows carry the wall; only a strong or long nose adds a faint plane with an edge.
     const slab = (reach: number, a: number): string =>
       `<path d="M${x(at + 12)} ${n(top)}C${x(at - 1)} ${n(top + 40)} ${x(at)} ${n(foot - 40)} ${x(ballX * 0.8)} ${n(foot)}` +
       `C${x(at + reach * 0.8)} ${n(foot - 26)} ${x(at + reach * 0.8)} ${n(top + 52)} ${x(at + 14 + reach)} ${n(top)}Z" fill="${url(id('plane'))}" fill-opacity="${n(a)}"/>`;
     return (
       puff(id('shade'), cx + d * (at + 13 + 2 * broad), bridgeTop + 22, 15 + 3 * broad, 62 + 10 * long, k * 1.05, d * 6) +
-      slab(13, k * 0.34) +
-      slab(8.5, k * 0.36) +
-      slab(4.5, k * (0.24 + 0.4 * strong + 0.2 * long)) +
+      puff(id('shade'), cx + d * (at + 9), midY, 13, (foot - top) * 0.52, k * 0.9, d * 3) +
+      puff(id('shade'), cx + d * (at + 5), midY + 10, 7.5, (foot - top) * 0.44, k * 0.7, d * 2) +
+      slab(8, k * (0.22 * strong + 0.12 * long)) +
       puff(id('shade'), cx + d * (ballX + 4), tipY - 5, 10 + 3 * broad, 20 + 2 * long, (0.34 + 0.12 * broad) * near + 0.08, d * -12)
     );
   };
@@ -177,6 +178,7 @@ function build(ctx: ArtContext): string {
 export const noseLayers: LayerDef[] = [
   {
     id: 'nose',
+    detail: 2.2,
     z: 22,
     bounds: ({ geo }) => {
       const half = Math.ceil(geo.nose.wingHalf) + 26;

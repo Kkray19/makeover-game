@@ -7,8 +7,10 @@
  * the front of every coil and the far side drops into shadow, with soft strand lines and slivers of
  * shine that follow the wave.
  *
- * Styled = one family of curls from a side part. The part, the length and the bangs (or a swept-back
- * side) come from `ctx.hair.style`.
+ * Styled = one family of curls from a side part: a full side, and a side tucked behind the ear. Below
+ * the jaw it hangs in four bunches with air between them. Scissors only stop a curl earlier (see
+ * `Lock`) and add bangs, so everything above the cut is the same drawing before and after, and
+ * `curlySnips` can tell the game which part of the picture each snip takes off.
  * Wild = the same curls after the worst day: springy, frizzy, going wherever they like.
  *
  * @author Krish Kowli
@@ -194,11 +196,21 @@ interface Coil {
    * gets one unbroken body from root to tip, with its turns shaded on top. Default: wound all along.
    */
   wind?: (s: number) => number;
+  /** Where the scissors stopped, in px from the root. Everything higher up is drawn as if it went on. */
+  end?: number;
+  /** Extra shift of the spine at arc length `s`: ends that flick out. */
+  nudge?: (s: number) => Xy;
+  /** The first px melt into the hair they grow out of. */
+  fade?: number;
+  /** Its own random stream, so nothing drawn before it can change it. */
+  rand?: () => number;
   hand?: 1 | -1;
   /** Where in the turn the curl starts, in sixths. */
   phase?: number;
   /** Opacity of the soft shadow on the hair behind. */
   shadow?: number;
+  /** How far down it starts: along the hairline it would fall on her forehead. */
+  shadowFrom?: number;
   /** 1 = a small or far-off curl, 2 = one in front. */
   detail?: 1 | 2;
 }
@@ -263,7 +275,8 @@ class Painter {
 
   /** Draws one curl: shadow, the far sides of its turns, then the fronts with their strands and shine. */
   coil(c: Coil): string {
-    const { len } = c.path;
+    const whole = c.path.len;
+    const [len, rand] = [c.end ?? whole, c.rand ?? this.rand];
     const [hand, detail, phase, wind] = [c.hand ?? 1, c.detail ?? 2, c.phase ?? 0, c.wind ?? ((): number => 1)];
     const grid = detail > 1 && !c.wind ? 0.5 : 1;
     // Walk down the spine a sixth of a turn at a time. Every third step is a bend, where the swing is widest.
@@ -273,8 +286,9 @@ class Painter {
       const { p, t } = c.path.at(Math.min(s, len));
       const a = (k * Math.PI) / 3 - Math.PI / 2;
       const swing = c.swing(s);
+      const [nx, ny] = c.nudge?.(s) ?? [0, 0];
       const [across, along] = [hand * swing * Math.sin(a), 0.3 * wind(s) * swing * Math.cos(a)];
-      steps.push({ s, x: p.x + t.y * across + t.x * along, y: p.y - t.x * across + t.y * along, w: c.half(s) * (0.76 + 0.24 * Math.abs(Math.cos(a))) });
+      steps.push({ s, x: p.x + nx + t.y * across + t.x * along, y: p.y + ny - t.x * across + t.y * along, w: c.half(s) * (0.76 + 0.24 * Math.abs(Math.cos(a))) });
       if (s >= len) break;
       s = Math.min(len, s + c.turn(s) / 6);
       if (len - s < 3) s = len;
@@ -296,6 +310,12 @@ class Painter {
     const run = (from: number, to: number, off: number, count: number): Xy[] =>
       Array.from({ length: count + 1 }, (_, i) => spot(lerp(from, to, i / count), off));
     const strip = (from: number, to: number, count = to - from): string => `${flow(run(from, to, -1, count), 'M', grid)}${flow(run(to, from, 1, count), 'L', grid)}Z`;
+    /** The outline from root to tip, measured from the root so that a shorter curl keeps the same one. */
+    const outline = (): string => {
+      const us = [...Array.from({ length: Math.ceil((n - 2) / 1.25) }, (_, i) => i * 1.25), n - 1];
+      const side = (sign: number): Xy[] => us.map((u) => spot(u, sign));
+      return `${flow(side(-1), 'M', grid)}${flow(side(1).reverse(), 'L', grid)}Z`;
+    };
     /** The same, tapering to a point at both ends: light and shade on top of a body. */
     const petal = (from: number, to: number): string => {
       const side = (sign: number, us: readonly number[]): Xy[] => us.map((u) => spot(lerp(from, to, u), sign * 0.97 * Math.sin(Math.PI * u) ** 0.4));
@@ -330,16 +350,17 @@ class Painter {
     // One body from root to tip, so a lock never breaks.
     if (c.wind) {
       const id = sid(this.ctx, this.layer, `k${this.locks++}`);
-      const [a, b] = [at(0), at(n - 1)];
-      const stops = [0, 0.33, 0.66, 1].map((o) => { const t = value(c.tone(o * len)); return { o, c: mix(t.edge, t.mid, 0.42) }; });
-      far.push(linear(id, stops, a.x, a.y, b.x, b.y, true) + `<path d="${strip(0, n - 1, Math.round(n * 0.8))}" fill="${url(id)}"/>`);
+      const [a, b] = [c.path.at(0).p, c.path.at(whole).p];
+      const color = (o: number): string => { const t = value(c.tone(o * whole)); return mix(t.edge, t.mid, 0.42); };
+      const root = c.fade ? [{ o: 0, c: color(0), a: 0 }, { o: c.fade / whole, c: color(0) }] : [{ o: 0, c: color(0) }];
+      far.push(linear(id, [...root, ...[0.4, 0.7, 1].map((o) => ({ o, c: color(o) }))], a.x, a.y, b.x, b.y, true) + `<path d="${outline()}" fill="${url(id)}"/>`);
     }
     // Then half a turn at a time, from bend to bend.
     const bend = (3 - (phase % 3)) % 3;
     for (let i = bend - 3; i < n - 1; i += 3) {
       const [from, to] = [Math.max(0, i), Math.min(n - 1, i + 3)];
       const mid = (from + to) / 2;
-      const tone = Math.max(0, Math.min(5, Math.round(c.tone(at(Math.round(mid)).s) + (this.rand() - 0.5) * 0.4)));
+      const tone = Math.max(0, Math.min(5, Math.round(c.tone(at(Math.round(mid)).s) + (rand() - 0.5) * 0.4)));
       const [a, b] = [at(from), at(to)];
       // The far side runs on under the front, which only reaches past the bends as far as it needs to fade out.
       const half = (kind: string, past: number, opacity = 1): string => {
@@ -353,7 +374,7 @@ class Painter {
         if (!front) far.push(half('s', 1.1, r1(lerp(0.45, 1, wind(at(Math.round(mid)).s)))));
       } else if (!front || i <= bend || i + 3 >= n - 1) far.push(half('b', 1.4));
       if (!front) continue;
-      near.push(half('f', c.wind ? 1 : 0.6));
+      near.push(half('f', c.wind ? 1 : 0.6, r1(lerp(0.6, 1, wind(at(Math.round(mid)).s)))));
       // Strands, a rolled-under lower side and slivers of shine on the side facing the light.
       const up = lit(mid);
       nearLines += [0.5, -0.06].slice(0, detail).map((o, j) => strand(from + 0.25 * j + 0.1, to - 0.45 + 0.25 * j, o * up)).join('');
@@ -368,11 +389,11 @@ class Painter {
     if (loose > 5 && detail > 1) nearLines += [0.55, 0.06, -0.5].map((o, j) => flow(run(0.4 + (j % 2) * 0.7, loose - (j % 3) * 0.8, o, Math.round(loose * 0.55)), 'M', 1)).join('');
 
     return (
-      this.dropShadow(c, steps.filter((q, i) => i % 2 === 0 && q.s < len * 0.8).map((q): Xy => [q.x, q.y])) +
+      this.dropShadow(c, steps.filter((q, i) => i % 2 === 0 && q.s >= (c.shadowFrom ?? 0) && q.s < Math.max(len * 0.6, len - 120)).map((q): Xy => [q.x, q.y])) +
       far.join('') +
       near.join('') +
       paint(under, 0.42) +
-      `<path d="${nearLines}" fill="none" stroke="${value(c.tone(len * 0.5)).line}" stroke-width="1.1" stroke-opacity=".3"/>` +
+      `<path d="${nearLines}" fill="none" stroke="${value(c.tone(whole * 0.4)).line}" stroke-width="1.1" stroke-opacity=".3"/>` +
       paint(shine, 0.6)
     );
   }
@@ -392,7 +413,7 @@ class Painter {
   private dropShadow(c: Coil, spine: readonly Xy[]): string {
     if (!c.shadow || spine.length < 3) return '';
     const id = sid(this.ctx, this.layer, `d${this.locks++}`);
-    const wide = c.half(c.path.len * 0.6) * 2;
+    const wide = c.half(Math.min(260, (c.end ?? c.path.len) * 0.6)) * 2;
     return (
       `<g fill="none" stroke="${deepOf(this.ctx.hair)}" stroke-opacity="${c.shadow}"${this.within ? ` clip-path="${url(this.within)}"` : ''}><path id="${id}" d="${flow(spine, 'M', 1)}" stroke-width="${r1(wide + 3)}"/>` +
       (c.wind ? [7, 12, 18, 26] : [7, 12, 18, 25]).map((e) => `<use href="#${id}" stroke-width="${r1(wide + e)}"/>`).join('') + '</g>'
@@ -470,51 +491,27 @@ class Painter {
 type LightMap = (x: number, y: number) => number;
 
 // ---------------------------------------------------------------------------------------------
-// Styled: a side part and one family of curls, loose at the root and wound up by the shoulders
+// Styled: a side part and four bunches of curls, loose at the root and wound up by the shoulders
 // ---------------------------------------------------------------------------------------------
 
-/**
- * Her cut, as data. All curls below are drawn for a part on the viewer's right at default length;
- * `at` flips them to her side of the part and gives them her length. Short curls spring outwards.
- */
+/** What the scissors did. Curls are drawn for a part on the viewer's right; `at` flips them to her side of it. */
 interface Cut {
   /** 1 = part on the viewer's right, -1 = on the left. */
   flip: 1 | -1;
-  /** Curly bangs. Without them the short side is swept back behind the ear. */
   fringe: boolean;
   at: (x: number, y: number) => Xy;
+  /** Height her curls reach before each adds its own `drop`, and how far the ends of short ones flick out. */
+  hem: number;
+  flick: number;
 }
+
+const hemOf = (length: number): number => 820 + (length - 0.84) * 640;
 
 function cutOf(ctx: ArtContext): Cut {
   const { part, length, fringe } = ctx.hair.style;
   const flip = part === 'right' ? 1 : -1;
-  const [stretch, puff] = [1 + (length - 1) * 1.1, (1 - length) * 0.45];
-  return {
-    flip,
-    fringe,
-    at: (x, y) => [flip * x * (1 + puff * gauss(y - 650, 170)), y < 500 ? y : 500 + (y - 500) * stretch],
-  };
+  return { flip, fringe, at: (x, y) => [flip * x, y], hem: hemOf(length), flick: 46 * smooth((1.08 - length) / 0.24) };
 }
-
-/** One side of the crown: the hairline and the outline, both running from the part down to the ears. */
-interface Side {
-  low: readonly Xy[];
-  top: readonly Xy[];
-}
-
-const FULL_SIDE: Side = {
-  low: [[73, 296], [12, 300], [-64, 314], [-142, 348], [-200, 402], [-232, 462], [-240, 530]],
-  top: [[78, 150], [30, 100], [-70, 92], [-184, 142], [-272, 250], [-322, 380], [-342, 500]],
-};
-const FALLING_SIDE: Side = {
-  low: [[73, 296], [118, 302], [174, 330], [216, 390], [236, 456], [243, 530]],
-  top: [[58, 150], [118, 100], [210, 128], [284, 226], [322, 360], [340, 500]],
-};
-/** Combed back from the temple, over the top of the ear. */
-const SWEPT_SIDE: Side = {
-  low: [[73, 296], [122, 304], [178, 334], [222, 388], [254, 440], [284, 484], [302, 530]],
-  top: [[58, 150], [118, 102], [204, 126], [272, 214], [310, 330], [328, 440], [334, 530]],
-};
 
 /** A curl from the part to its tip. */
 interface Lock {
@@ -527,78 +524,105 @@ interface Lock {
   tone: number;
   hand: 1 | -1;
   phase: number;
-  /** Spine below the crown. */
+  /** Spine below the crown, as long as she could ever wear it. */
   pts: readonly Xy[];
   detail?: 1 | 2;
-  /** Fills the crown behind the others. Bangs cover that part, so a cut with bangs leaves it out. */
-  deep?: true;
+  /** Px it ends past the hem. Without one the curl is short anyway and no scissors reach it. */
+  drop?: number;
+  /** The same in a layered cut. */
+  layered?: number;
 }
 
-/**
- * Back to front: shaded curls that fill in between, then the outline, then the ones framing the face.
- * Curls on one side all wind the same way (the other way round would read as a plait); size, phase
- * and length differ from neighbour to neighbour.
- */
-const FULL_LOCKS: readonly Lock[] = [
-  { v: 0.86, swing: 18, half: 26, turn: 122, tone: 2, hand: 1, phase: 1, pts: [[-338, 620], [-318, 740], [-332, 850]], detail: 1, deep: true },
-  { v: 0.52, swing: 18, half: 26, turn: 104, tone: 1.8, hand: 1, phase: 4, pts: [[-282, 620], [-300, 740], [-286, 880]], detail: 1, deep: true },
-  { v: 0.2, swing: 16, half: 24, turn: 112, tone: 1.9, hand: 1, phase: 2, pts: [[-236, 620], [-232, 740], [-206, 860]], detail: 1 },
-  { v: 0.95, swing: 27, half: 21, turn: 118, tone: 2.8, hand: 1, phase: 0, pts: [[-352, 600], [-346, 700], [-364, 800], [-336, 890]] },
-  { v: 0.7, swing: 25, half: 25, turn: 146, tone: 3.3, hand: 1, phase: 4, pts: [[-316, 610], [-322, 740], [-304, 860], [-326, 975]] },
-  { v: 0.34, swing: 20, half: 19, turn: 94, tone: 2.9, hand: 1, phase: 2, pts: [[-256, 610], [-246, 720], [-262, 830], [-236, 925]], detail: 1 },
-  { v: 0.5, swing: 32, half: 27, turn: 154, tone: 3.8, hand: 1, phase: 1, pts: [[-286, 600], [-278, 730], [-290, 870], [-266, 1015]] },
-  { v: 0.13, swing: 19, half: 20, turn: 108, tone: 3.6, hand: 1, phase: 5, pts: [[-238, 590], [-218, 700], [-228, 800], [-196, 905]] },
-];
-const FALLING_LOCKS: readonly Lock[] = [
-  { v: 0.84, swing: 18, half: 26, turn: 118, tone: 1.9, hand: -1, phase: 4, pts: [[334, 620], [316, 740], [330, 850]], detail: 1, deep: true },
-  { v: 0.36, swing: 17, half: 25, turn: 104, tone: 1.8, hand: -1, phase: 1, pts: [[260, 620], [270, 740], [250, 870]], detail: 1 },
-  { v: 0.95, swing: 25, half: 20, turn: 112, tone: 2.7, hand: -1, phase: 2, pts: [[350, 600], [342, 710], [360, 810], [334, 900]] },
-  { v: 0.66, swing: 30, half: 26, turn: 150, tone: 3.5, hand: -1, phase: 5, pts: [[314, 610], [318, 735], [300, 860], [318, 985]] },
-  { v: 0.4, swing: 21, half: 20, turn: 98, tone: 3, hand: -1, phase: 1, pts: [[268, 605], [262, 725], [278, 840], [252, 950]], detail: 1 },
-  { v: 0.13, swing: 19, half: 20, turn: 110, tone: 3.6, hand: -1, phase: 3, pts: [[238, 590], [220, 700], [232, 800], [200, 895]] },
-];
-const SWEPT_LOCKS: readonly Lock[] = [
-  { v: 0.6, swing: 13, half: 26, turn: 118, tone: 1.9, hand: -1, phase: 4, pts: [[314, 620], [300, 720]], detail: 1 },
-  { v: 0.95, swing: 20, half: 20, turn: 112, tone: 2.7, hand: -1, phase: 2, pts: [[328, 620], [318, 720], [330, 810]] },
-  { v: 0.7, swing: 20, half: 24, turn: 138, tone: 3.3, hand: -1, phase: 5, pts: [[312, 620], [314, 740], [296, 845]] },
-  { v: 0.4, swing: 13, half: 21, turn: 100, tone: 3, hand: -1, phase: 1, pts: [[304, 610], [290, 710], [304, 800]] },
-  { v: 0.14, swing: 10, half: 22, turn: 118, tone: 3.7, hand: -1, phase: 3, pts: [[300, 600], [280, 690], [288, 770]] },
-];
+/** One side of her hair: the hairline and the outline, both running from the part to the ear, and its curls, back to front. */
+interface Side {
+  dir: 1 | -1;
+  low: readonly Xy[];
+  top: readonly Xy[];
+  /** Short curls that fill the side and end above the jaw. */
+  short: readonly Lock[];
+  outer: readonly Lock[];
+  inner: readonly Lock[];
+  /** The air between the outer and the inner bunch, from the jaw down. */
+  gap: readonly Xy[];
+}
+
+/** Curls on one side all wind the same way (the other way round would read as a plait); size, phase and length differ. */
+const FULL_SIDE: Side = {
+  dir: -1,
+  low: [[73, 296], [12, 300], [-64, 314], [-142, 348], [-200, 402], [-240, 462], [-254, 530]],
+  top: [[78, 164], [30, 118], [-70, 108], [-184, 154], [-272, 254], [-322, 380], [-342, 500]],
+  short: [
+    { v: 0.86, swing: 16, half: 26, turn: 122, tone: 2, hand: 1, phase: 1, pts: [[-336, 610], [-322, 690]], detail: 1 },
+    { v: 0.24, swing: 14, half: 25, turn: 112, tone: 1.9, hand: 1, phase: 2, pts: [[-252, 610], [-244, 690]], detail: 1 },
+    { v: 0.5, swing: 26, half: 26, turn: 136, tone: 3.2, hand: 1, phase: 1, pts: [[-290, 600], [-276, 680], [-288, 738]] },
+  ],
+  outer: [
+    { v: 0.96, swing: 24, half: 19, turn: 112, tone: 2.7, hand: 1, phase: 0, pts: [[-354, 600], [-350, 700], [-358, 800], [-346, 900], [-358, 1010], [-344, 1150]], drop: -44, layered: -96 },
+    { v: 0.7, swing: 27, half: 24, turn: 142, tone: 3.5, hand: 1, phase: 4, pts: [[-320, 610], [-322, 720], [-316, 830], [-331, 930], [-316, 1050], [-322, 1170]], drop: 0, layered: 10 },
+  ],
+  inner: [
+    { v: 0.34, swing: 20, half: 19, turn: 100, tone: 2.8, hand: 1, phase: 2, pts: [[-264, 600], [-240, 700], [-230, 800], [-238, 900], [-224, 1010], [-232, 1150]], drop: -62, layered: -30, detail: 1 },
+    { v: 0.14, swing: 23, half: 21, turn: 124, tone: 3.8, hand: 1, phase: 5, pts: [[-246, 600], [-216, 700], [-208, 800], [-216, 900], [-202, 1010], [-210, 1150]], drop: -14, layered: -76 },
+  ],
+  gap: [[-290, 716], [-271, 740], [-259, 760], [-273, 800], [-282, 820], [-282, 860], [-277, 900], [-276, 940], [-285, 985], [-264, 1032], [-255, 1060], [-272, 1110], [-272, 1200]],
+};
+/** Combed back from the temple, over the top of the ear. */
+const TUCKED_SIDE: Side = {
+  dir: 1,
+  low: [[73, 296], [122, 304], [178, 334], [222, 388], [258, 440], [288, 484], [306, 530]],
+  top: [[58, 164], [118, 118], [204, 138], [272, 220], [312, 330], [332, 440], [340, 530]],
+  short: [
+    { v: 0.62, swing: 13, half: 26, turn: 118, tone: 1.9, hand: -1, phase: 4, pts: [[318, 610], [310, 690]], detail: 1 },
+    { v: 0.44, swing: 18, half: 24, turn: 126, tone: 3, hand: -1, phase: 1, pts: [[310, 600], [288, 680], [296, 736]] },
+  ],
+  outer: [
+    { v: 0.95, swing: 22, half: 19, turn: 114, tone: 2.6, hand: -1, phase: 2, pts: [[338, 620], [346, 720], [356, 830], [342, 930], [354, 1040], [340, 1160]], drop: -26, layered: -104 },
+    { v: 0.68, swing: 25, half: 24, turn: 138, tone: 3.4, hand: -1, phase: 5, pts: [[318, 620], [322, 730], [320, 846], [325, 960], [312, 1070], [320, 1180]], drop: 14, layered: 0 },
+  ],
+  inner: [
+    { v: 0.3, swing: 17, half: 19, turn: 102, tone: 2.8, hand: -1, phase: 1, pts: [[302, 600], [260, 700], [228, 800], [238, 900], [228, 1010], [236, 1150]], drop: -70, layered: -20, detail: 1 },
+    { v: 0.12, swing: 21, half: 21, turn: 120, tone: 3.8, hand: -1, phase: 3, pts: [[296, 600], [250, 700], [210, 800], [216, 900], [204, 1010], [212, 1150]], drop: -20, layered: -84 },
+  ],
+  gap: [[285, 730], [291, 768], [272, 803], [267, 822], [270, 846], [282, 882], [284, 912], [274, 968], [262, 1004], [271, 1024], [270, 1200]],
+};
+const SIDES: readonly Side[] = [TUCKED_SIDE, FULL_SIDE];
 
 /** Loose curls with their own spine, root to tip: [spine, swing, half width, turn, value, hand, phase]. */
 type Loose = readonly [pts: readonly Xy[], swing: number, half: number, turn: number, tone: number, hand: 1 | -1, phase: number];
 
-/** Bangs: they spring from the part and stop above the brows. y = 400 is the lowest a tip may reach. */
-const BANGS: readonly Loose[] = [
-  [[[60, 172], [0, 182], [-92, 222], [-172, 296], [-212, 372], [-230, 446], [-222, 500]], 15, 19, 92, 3.1, 1, 2],
-  [[[82, 172], [130, 192], [190, 246], [220, 322], [236, 390], [244, 456], [230, 505]], 14, 18, 86, 2.9, -1, 4],
-  [[[64, 192], [10, 200], [-76, 244], [-140, 306], [-152, 352], [-184, 388]], 15, 18, 82, 3.7, 1, 1],
-  [[[76, 200], [118, 218], [160, 266], [182, 318], [182, 358], [204, 386]], 14, 17, 78, 3.4, -1, 2],
-  [[[64, 214], [20, 222], [-44, 260], [-90, 312], [-90, 360], [-126, 392]], 16, 19, 86, 3.4, 1, 4],
-  [[[76, 232], [102, 246], [132, 286], [138, 330], [128, 366], [154, 392]], 14, 17, 74, 3.7, -1, 0],
-  [[[66, 238], [32, 248], [-12, 288], [-32, 336], [-28, 368], [-60, 396]], 15, 18, 80, 4, 1, 2],
-  [[[74, 262], [84, 280], [96, 314], [88, 350], [104, 384]], 13, 16, 70, 3.3, -1, 5],
-  [[[68, 262], [52, 280], [34, 318], [36, 352], [8, 390]], 14, 17, 76, 3.7, 1, 0],
+/** Bangs, back row first: [x and y of the tip, half width, value, phase]. y = 400 is the lowest a tip may reach. */
+const BANGS: ReadonlyArray<readonly [x: number, y: number, half: number, tone: number, phase: number]> = [
+  [-150, 372, 17, 2.6, 4], [-66, 358, 17, 2.7, 1], [6, 352, 16, 2.6, 3], [122, 348, 15, 2.7, 0], [172, 362, 15, 2.6, 2],
+  [-192, 404, 17, 3.3, 1], [196, 398, 15, 3.2, 5], [-108, 400, 17, 3.7, 3], [146, 386, 15, 3.6, 1], [-34, 392, 17, 4, 5], [90, 374, 15, 3.8, 3], [30, 380, 16, 4.2, 0],
 ];
+/** They spring from beside the part, arch over the hairline and curl up above the brows. */
+const bangCurl = ([x, y, half, tone, phase]: (typeof BANGS)[number]): Loose => {
+  const [dir, far] = [x < 70 ? -1 : 1, Math.abs(x - 70) / 260];
+  const root = 196 + 34 * far;
+  return [[[70 + (x - 70) * 0.3, root], [70 + (x - 70) * 0.7, root + 14 + 18 * far], [x - dir * 2, lerp(root, y, 0.46)], [x + dir * 3, lerp(root, y, 0.74)], [x - dir * 3, y]], half * 1.15, half, half * 5.4, tone, dir === 1 ? -1 : 1, phase];
+};
 
-/** One thin curl on its own in front of the ear, on a side where the hair falls. */
-const FRAMING: Loose = [[[-252, 392], [-240, 490], [-216, 590], [-226, 680], [-188, 770], [-200, 850]], 14, 11, 84, 4, 1, 1];
+/** Shorter layers beside her face. They hang outside the corners of her eyes and stop at the cheekbone. */
+const TENDRILS: readonly Loose[] = [
+  [[[-120, 270], [-196, 320], [-242, 390], [-254, 460], [-242, 530], [-226, 590], [-238, 650]], 13, 12, 84, 4, 1, 1],
+  [[[140, 280], [204, 336], [240, 400], [252, 470], [244, 540], [226, 600], [236, 654]], 12, 11, 78, 3.9, -1, 3],
+];
 
 /** Short curls that pop up out of the outline, so it is never a helmet. The first closes the dip at the part. */
 const STRAYS: readonly Loose[] = [
-  [[[176, 134], [110, 112], [44, 98], [-40, 94], [-116, 116]], 6, 22, 130, 2.5, 1, 2],
-  [[[-60, 120], [-120, 96], [-190, 122], [-236, 176]], 11, 17, 84, 2.9, 1, 0],
-  [[[-190, 170], [-262, 190], [-300, 262], [-342, 312]], 13, 16, 80, 2.7, 1, 3],
-  [[[84, 126], [136, 96], [200, 104], [246, 150]], 9, 17, 86, 2.6, -1, 1],
-  [[[200, 150], [268, 180], [300, 246], [336, 300]], 12, 15, 80, 2.6, -1, 2],
+  [[[176, 146], [110, 126], [44, 112], [-40, 108], [-116, 128]], 6, 22, 130, 2.5, 1, 2],
+  [[[-60, 134], [-120, 110], [-190, 134], [-236, 184]], 11, 17, 84, 2.9, 1, 0],
+  [[[-190, 180], [-262, 198], [-300, 266], [-342, 314]], 13, 16, 80, 2.7, 1, 3],
+  [[[84, 140], [136, 110], [200, 116], [246, 158]], 9, 17, 86, 2.6, -1, 1],
+  [[[200, 160], [268, 186], [304, 250], [340, 302]], 12, 15, 80, 2.6, -1, 2],
 ];
 
 /** Closes the crown behind the end of the part. */
-const PART_TOP: readonly Xy[] = [[-20, 124], [70, 108], [150, 120], [190, 150], [120, 196], [70, 200], [0, 184]];
+const PART_TOP: readonly Xy[] = [[-20, 138], [70, 122], [150, 134], [190, 160], [120, 200], [70, 204], [0, 190]];
 
 /** Light on the styled hair: a sheen where the crown turns to the lamp, shade by the neck and at the tips. */
 const styledLight: LightMap = (x, y) =>
-  1.1 * gauss(y - 190, 85) * smooth((150 - x) / 300) + 0.5 * gauss(y - 620, 120) * smooth((Math.abs(x) - 200) / 80) - 0.9 * smooth((y - 690) / 140) * smooth((238 - Math.abs(x)) / 70) - 0.6 * smooth((y - 860) / 150);
+  1.1 * gauss(y - 200, 85) * smooth((150 - x) / 300) + 0.5 * gauss(y - 620, 120) * smooth((Math.abs(x) - 200) / 80) - 0.6 * smooth((y - 940) / 200);
 
 /** Point at `v` across the crown and `u` along the hair, from the part to the ear, on the stage. */
 function crownAt(p: Painter, cut: Cut, side: Side): (v: number, u: number) => Point {
@@ -611,26 +635,51 @@ function crownAt(p: Painter, cut: Cut, side: Side): (v: number, u: number) => Po
   };
 }
 
-/** Shape of a curl along its length: a loose wave at the root that winds up, bit by bit, to the tip. */
-function curlShape(path: Track, k: Pick<Lock, 'swing' | 'half' | 'turn' | 'phase'>, windFrom: number, windTo: number): Pick<Coil, 'path' | 'swing' | 'half' | 'turn' | 'wind'> {
-  const { len } = path;
-  const tip = (s: number, reach: number): number => smooth((len - s) / Math.min(reach, len * 0.5));
+/** The last stretch of a curl, where it narrows, tightens and flicks out. */
+const TIP = 104;
+
+/** Mid-tone hair under the curls of the crown: no gap ever shows a hole. Separate shapes, because they wind in opposite directions. */
+function crownShape(p: Painter, cut: Cut): string[] {
+  const half = (side: Side): string => {
+    const at = crownAt(p, cut, side);
+    const edge = (v: number, back: boolean): Xy[] => Array.from({ length: 9 }, (_, i): Xy => { const q = at(v, (back ? 8 - i : i) / 8); return [q.x, q.y]; });
+    return `${flow(edge(0.11, false))}${flow(edge(0.92, true), 'L')}Z`;
+  };
+  return [...SIDES.map(half), p.shape(PART_TOP.map(([x, y]) => cut.at(x, y)))];
+}
+
+/** Shape of a curl along its length: a loose wave at the root that winds up, bit by bit, to where it `end`s. A `blunt` one keeps curling to the last. */
+function curlShape(k: Pick<Lock, 'swing' | 'half' | 'turn' | 'phase'>, windFrom: number, windTo: number, end: number, blunt = false): Pick<Coil, 'swing' | 'half' | 'turn' | 'wind'> {
+  const tip = (s: number, reach: number): number => smooth((end - s) / Math.min(reach, end * 0.36));
   const wind = (s: number): number => smooth((s - windFrom) / (windTo - windFrom));
   const wobble = (s: number, step: number): number => Math.sin(s / step + k.phase * 1.7 + k.swing);
   return {
-    path,
     wind,
-    swing: (s) => k.swing * lerp(0.3, 1, smooth(s / (windTo * 0.62))) * (1 + 0.14 * wobble(s, 61)) * (0.42 + 0.58 * tip(s, 150)),
-    half: (s) => k.half * lerp(1.12, 1, wind(s)) * (0.5 + 0.5 * smooth(s / 90)) * (1 + 0.1 * wobble(s, 47)) * (0.02 + 0.98 * tip(s, 78) ** 0.8),
-    turn: (s) => lerp(k.turn * 1.25, k.turn, smooth(s / windTo)) * (1 + 0.1 * wobble(s, 83)) * (0.68 + 0.32 * tip(s, 150)),
+    swing: (s) => k.swing * lerp(0.3, 1, smooth(s / (windTo * 0.62))) * (1 + 0.14 * wobble(s, 61)) * lerp(blunt ? 0.85 : 0.42, 1, tip(s, TIP)),
+    half: (s) => k.half * lerp(1.12, 1, wind(s)) * (0.5 + 0.5 * smooth(s / 90)) * (1 + 0.1 * wobble(s, 47)) * (0.02 + 0.98 * tip(s, blunt ? 46 : 78) ** (blunt ? 0.6 : 0.8)),
+    turn: (s) => lerp(k.turn * 1.25, k.turn, smooth(s / windTo)) * (1 + 0.1 * wobble(s, 83)) * (0.68 + 0.32 * tip(s, TIP)),
   };
 }
 
-function styledLock(p: Painter, ctx: ArtContext, cut: Cut, side: Side, k: Lock): string {
+/** Where a lock runs and where the scissors stopped it. */
+function growth(p: Painter, cut: Cut, side: Side, k: Lock): { path: Track; end: number } {
   const at = crownAt(p, cut, side);
   const path = track([...[0, 0.14, 0.28, 0.42, 0.56, 0.7, 0.84, 1].map((u) => at(k.v, u)), ...k.pts.map(([x, y]) => p.pt(...cut.at(x, y)))]);
+  let end = path.len;
+  if (k.drop === undefined) return { path, end };
+  const { y } = p.pt(0, cut.hem + (cut.fringe ? (k.layered ?? k.drop) : k.drop));
+  while (end > TIP && path.at(end).p.y > y) end -= 3;
+  return { path, end };
+}
+
+function styledLock(p: Painter, ctx: ArtContext, cut: Cut, side: Side, k: Lock): string {
+  const { path, end } = growth(p, cut, side, k);
+  const flick = k.drop === undefined ? 0 : cut.flick;
   return p.coil({
-    ...curlShape(path, k, 90, k.v < 0.2 ? 420 : 520),
+    path,
+    end,
+    ...curlShape(k, 90, k.v < 0.2 ? 420 : 520, end),
+    nudge: (s) => { const w = smooth((s - end + TIP) / TIP) ** 1.4 * flick; return [cut.flip * side.dir * w, -0.3 * w]; },
     tone: (s) => {
       const q = path.at(s).p;
       return k.tone - 1 * (1 - smooth(s / 100)) + styledLight(q.x - ctx.geo.cx, q.y);
@@ -638,34 +687,39 @@ function styledLock(p: Painter, ctx: ArtContext, cut: Cut, side: Side, k: Lock):
     hand: (k.hand * cut.flip) as 1 | -1,
     phase: k.phase,
     shadow: k.v > 0.9 || k.detail === 1 ? 0 : 0.045,
+    shadowFrom: k.v < 0.2 ? 330 : 0,
     detail: k.detail ?? 2,
+    rand: rng(1000 * k.v + 7 * k.phase),
   });
 }
 
-function looseCurl(p: Painter, ctx: ArtContext, cut: Cut, [pts, swing, half, turn, tone, hand, phase]: Loose, place = cut.at, shadow = 0.045): string {
+function looseCurl(p: Painter, ctx: ArtContext, cut: Cut, [pts, swing, half, turn, tone, hand, phase]: Loose, { place = cut.at, shadow = 0.045, fade = 0, end = 1200, blunt = false } = {}): string {
   const path = track(pts.map(([x, y]) => p.pt(...place(x, y))));
+  let stop = path.len;
+  while (stop > TIP && path.at(stop).p.y > end) stop -= 3;
   return p.coil({
-    ...curlShape(path, { swing, half, turn, phase }, 0, 130),
+    path,
+    end: stop,
+    ...curlShape({ swing, half, turn, phase }, 0, 130, stop, blunt),
     tone: (s) => {
       const q = path.at(s).p;
-      return tone - 0.9 * (1 - smooth(s / 70)) + 0.6 * styledLight(q.x - ctx.geo.cx, q.y);
+      return tone - (fade ? 0 : 0.9) * (1 - smooth(s / 70)) + 0.6 * styledLight(q.x - ctx.geo.cx, q.y);
     },
     hand: (hand * cut.flip) as 1 | -1,
     phase,
     shadow,
+    fade,
+    rand: rng(turn * 100 + phase),
   });
 }
 
-/** The same curl on the other side of the face, half a turn on so the two never match. */
-const mirror = ([pts, swing, half, turn, tone, hand, phase]: Loose): Loose => [pts.map(([x, y]): Xy => [-x, y + 14]), swing, half, turn * 0.9, tone, -hand as 1 | -1, phase + 2];
-
 /** The part: hair dips into soft shade where the two sides fall away from each other. */
 function partShade(p: Painter, ctx: ArtContext, cut: Cut): string {
-  const valley = flow(([[73, 276], [70, 236], [68, 200], [66, 172]] as const).map(([x, y]): Xy => { const q = p.pt(...cut.at(x, y)); return [q.x, q.y]; }));
+  const valley = flow(([[73, 276], [70, 236], [68, 204], [66, 180]] as const).map(([x, y]): Xy => { const q = p.pt(...cut.at(x, y)); return [q.x, q.y]; }));
   return `<g fill="none" stroke="${toneRamp(ctx.hair)[1]?.edge ?? ctx.hair.shade}" stroke-opacity=".17" stroke-linecap="round">${[3, 8, 14, 21, 29].map((w) => `<path d="${valley}" stroke-width="${w}"/>`).join('')}</g>`;
 }
 
-/** A small gold stud in the ear that the swept-back side shows off. */
+/** A small gold stud in the ear she shows. */
 function stud(ctx: ArtContext, cut: Cut): string {
   const lobe = (cut.flip === 1 ? ctx.geo.ears.right : ctx.geo.ears.left).poly.reduce((a, b) => (b.y > a.y ? b : a));
   const [x, y] = [lobe.x - cut.flip * 1, lobe.y - 11];
@@ -679,68 +733,118 @@ function stud(ctx: ArtContext, cut: Cut): string {
 function styledFront(p: Painter, ctx: ArtContext): string {
   const h = ctx.hair;
   const cut = cutOf(ctx);
-  const [side, locks] = cut.fringe ? [FALLING_SIDE, FALLING_LOCKS] : [SWEPT_SIDE, SWEPT_LOCKS];
-  const shown = (list: readonly Lock[]): readonly Lock[] => (cut.fringe ? list.filter((k) => !k.deep) : list);
   const placed = (pts: readonly Xy[]): Xy[] => pts.map(([x, y]) => cut.at(x, y));
-  // The hairline follows the crown, so the swept side leaves the temple free.
-  const hairline = placed([[-222, 640], [-236, 480], [-204, 392], [-140, 342], [-62, 312], [14, 298], ...side.low.slice(0, 6), ...(cut.fringe ? [[226, 640] as Xy] : [])]);
-  // Mid-tone hair under the curls: no gap ever shows a hole.
-  const base = (s: Side): string => {
-    const at = crownAt(p, cut, s);
-    const edge = (v: number, back: boolean): Xy[] => Array.from({ length: 9 }, (_, i): Xy => { const q = at(v, (back ? 8 - i : i) / 8); return [q.x, q.y]; });
-    return `${flow(edge(0.11, false))}${flow(edge(0.92, true), 'L')}Z`;
-  };
+  // The hairline follows the crown, so the tucked side leaves the temple free.
+  const hairline = placed([[-222, 640], [-236, 480], [-204, 392], [-140, 342], [-62, 312], [14, 298], ...TUCKED_SIDE.low.slice(0, 6)]);
   const under = mix(h.shade, h.base, 0.35);
   const bed = (pts: readonly Xy[]): string => flow(placed(pts.slice(0, -1)).map(([x, y]): Xy => { const q = p.pt(x, y); return [q.x, q.y]; }), 'M', 1);
   // Bangs end above her own brows, whatever their arch.
   const brow = ctx.geo.brows.right;
   const lowest = p.refY(brow.peak.y - brow.thickness * 0.5 - 14);
-  const bang = (x: number, y: number): Xy => cut.at(x, y <= 280 || Math.abs(x) > 200 ? y : 280 + ((y - 280) * (lowest - 280)) / 120);
+  const bang = (x: number, y: number): Xy => cut.at(x, y <= 280 ? y : 280 + ((y - 280) * (lowest - 280)) / 120);
   return (
     p.shadowClip(placed(STYLED_BACK_MASS), placed(SHOULDERS)) +
     p.castShadow(hairline) +
-    p.besideFace([SIDE_PANEL, ...(cut.fringe ? [SIDE_PANEL.map(([x, y]): Xy => [-x, y])] : [])].map(placed), mix(deepOf(h), h.shade, 0.75)) +
-    `<g fill="${under}" stroke="${under}" stroke-width="34" stroke-linejoin="round">${[base(FULL_SIDE), base(side), p.shape(placed(PART_TOP))].map((d) => `<path d="${d}"/>`).join('')}</g>` +
+    p.besideFace([placed(SIDE_PANEL)], mix(deepOf(h), h.shade, 0.75)) +
+    `<g fill="${under}" stroke="${under}" stroke-width="34" stroke-linejoin="round">${crownShape(p, cut).map((d) => `<path d="${d}"/>`).join('')}</g>` +
     `<path d="${STRAYS.slice(1).map(([pts]) => bed(pts)).join('')}" fill="none" stroke="${under}" stroke-width="26" stroke-linecap="round"/>` +
-    STRAYS.map((k) => looseCurl(p, ctx, cut, k, cut.at, 0)).join('') +
-    shown(locks).map((k) => styledLock(p, ctx, cut, side, k)).join('') +
-    shown(FULL_LOCKS).map((k) => styledLock(p, ctx, cut, FULL_SIDE, k)).join('') +
-    looseCurl(p, ctx, cut, FRAMING) +
-    (cut.fringe ? looseCurl(p, ctx, cut, mirror(FRAMING)) : '') +
-    // Bangs cover the part.
-    (cut.fringe ? BANGS.map((k) => looseCurl(p, ctx, cut, k, bang)).join('') : partShade(p, ctx, cut) + stud(ctx, cut))
+    STRAYS.map((k) => looseCurl(p, ctx, cut, k, { shadow: 0 })).join('') +
+    CHEEK.map((k) => looseCurl(p, ctx, cut, k, { fade: 60 })).join('') +
+    SIDES.map((s) => [...s.short, ...s.outer, ...s.inner].map((k) => styledLock(p, ctx, cut, s, k)).join('')).join('') +
+    partShade(p, ctx, cut) +
+    stud(ctx, cut) +
+    (cut.fringe ? TENDRILS.map((k) => looseCurl(p, ctx, cut, k, { fade: 90 })).join('') + BANGS.map((k) => looseCurl(p, ctx, cut, bangCurl(k), { place: bang, fade: 60, blunt: true })).join('') : '')
   );
 }
 
-/** Shaded hair between the crown and the shoulder, on a side where it falls. */
-const SIDE_PANEL: readonly Xy[] = [[-170, 420], [-330, 430], [-346, 600], [-338, 740], [-300, 830], [-220, 810], [-150, 720], [-160, 570]];
+/** Shaded hair between the crown and the jaw on the full side: it covers the ear, and leaves the cheek its own curve. */
+const SIDE_PANEL: readonly Xy[] = [[-216, 420], [-310, 430], [-326, 580], [-310, 690], [-250, 706], [-214, 660], [-222, 560]];
 
+/** Curls that hang over the edge of that panel, so it never ends in a line down her cheek. */
+const CHEEK: readonly Loose[] = [
+  [[[-170, 366], [-216, 420], [-240, 490], [-234, 570], [-246, 640], [-228, 720]], 13, 17, 98, 2.4, 1, 3],
+  [[[-150, 350], [-204, 398], [-230, 460], [-222, 530], [-232, 600], [-212, 672]], 12, 14, 88, 3.3, 1, 0],
+];
+
+/** Hair behind her head, down to the nape. */
 const STYLED_BACK_MASS: readonly Xy[] = [
-  [66, 128], [-60, 124], [-186, 184], [-262, 280], [-306, 400], [-322, 520], [-326, 660], [-310, 760], [-250, 830], [-150, 850],
-  [-70, 790], [0, 770], [70, 790], [150, 850], [246, 830], [302, 760], [318, 660], [314, 520], [296, 380], [240, 240], [160, 150],
+  [66, 142], [-60, 138], [-186, 192], [-262, 282], [-306, 400], [-318, 520], [-312, 640], [-270, 710], [-196, 744], [-120, 780],
+  [0, 772], [120, 780], [192, 744], [262, 710], [308, 640], [312, 520], [296, 380], [240, 246], [160, 162],
 ];
 
 /** The robe, where hanging curls may also drop a shadow. */
-const SHOULDERS: readonly Xy[] = [[-150, 880], [-190, 900], [-262, 955], [-330, 1010], [-330, 1060], [330, 1060], [330, 1010], [262, 955], [190, 900], [150, 880]];
+const SHOULDERS: readonly Xy[] = [[-150, 880], [-190, 900], [-262, 955], [-330, 1010], [-340, 1160], [340, 1160], [330, 1010], [262, 955], [190, 900], [150, 880]];
 
-/** Curls behind the shoulders. */
-const STYLED_BACK: readonly Loose[] = [
-  [[[-88, 620], [-100, 720], [-88, 830], [-112, 935]], 20, 25, 118, 1, 1, 0],
-  [[[88, 620], [100, 720], [88, 830], [112, 925]], 20, 25, 110, 1, -1, 3],
-  [[[-316, 440], [-334, 590], [-320, 740], [-340, 880]], 21, 22, 108, 1.9, 1, 0],
-  [[[300, 440], [318, 590], [306, 740], [322, 880]], 21, 22, 116, 1.9, -1, 3],
-  [[[-170, 600], [-182, 720], [-166, 840], [-184, 965]], 22, 25, 126, 1.5, 1, 4],
-  [[[170, 600], [180, 720], [166, 840], [182, 960]], 22, 25, 118, 1.5, -1, 1],
-  [[[-242, 560], [-246, 700], [-236, 830], [-250, 960]], 22, 26, 112, 1.9, 1, 2],
-  [[[240, 560], [244, 700], [234, 830], [248, 955]], 22, 26, 124, 1.9, -1, 5],
+/** Curls behind the shoulders, and how far past the hem each ends. */
+const STYLED_BACK: ReadonlyArray<readonly [curl: Loose, drop: number]> = [
+  [[[[-86, 620], [-98, 720], [-88, 830], [-108, 960]], 18, 24, 118, 1, 1, 0], -10],
+  [[[[86, 620], [98, 720], [88, 830], [108, 960]], 18, 24, 110, 1, -1, 3], -24],
+  [[[[-196, 600], [-184, 720], [-170, 830], [-184, 960]], 18, 22, 120, 1.4, 1, 2], -30],
+  [[[[196, 600], [184, 720], [170, 830], [184, 960]], 18, 22, 114, 1.4, -1, 5], -6],
+  [[[[-146, 600], [-150, 720], [-134, 840], [-150, 965]], 20, 23, 126, 1.7, 1, 4], 6],
+  [[[[146, 600], [150, 720], [134, 840], [150, 960]], 20, 23, 118, 1.7, -1, 1], 10],
 ];
 
 function styledBack(p: Painter, ctx: ArtContext): string {
   const cut = cutOf(ctx);
   return (
     `<path d="${p.shape(STYLED_BACK_MASS.map(([x, y]) => cut.at(x, y)))}" fill="${mix(deepOf(ctx.hair), ctx.hair.shade, 0.45)}"/>` +
-    STYLED_BACK.map((k) => looseCurl(p, ctx, cut, k, cut.at, 0)).join('')
+    STYLED_BACK.map(([k, drop]) => looseCurl(p, ctx, cut, k, { shadow: 0, end: p.pt(0, cut.hem + drop).y })).join('')
   );
+}
+
+/** One of her curls as a plain line on the stage, root to tip. */
+export interface CurlLine extends Pick<Lock, 'swing' | 'half' | 'turn' | 'tone' | 'phase'> {
+  pts: Point[];
+  /** Hangs all the way down. */
+  long: boolean;
+}
+
+/** Her own curls for whoever draws them another way (wash day): they run exactly where the dry ones do, back to front. */
+export function curlLines(ctx: ArtContext): { locks: CurlLine[]; back: CurlLine[]; crown: string[]; hairline: string; panel: string; behind: string; flip: 1 | -1 } {
+  const p = new Painter(ctx, 'lines', 0);
+  const cut = cutOf(ctx);
+  const locks = SIDES.flatMap((side) =>
+    [...side.short, ...side.outer, ...side.inner].map((k): CurlLine => {
+      const { path, end } = growth(p, cut, side, k);
+      const count = Math.round(end / 60);
+      return { ...k, pts: Array.from({ length: count + 1 }, (_, i) => path.at((end * i) / count).p), long: k.drop !== undefined };
+    }),
+  );
+  // Two more on each side, flat along the hairline and the outline.
+  const rims = SIDES.flatMap((side, i) => [0.94, 0.03].map((v, j): CurlLine => ({ pts: [0, 0.15, 0.3, 0.45, 0.6, 0.75, 0.9, 1].map((u) => crownAt(p, cut, side)(v, u)), swing: 6, half: 17, turn: 150, tone: 2.6 - j * 0.2, phase: i + 2 * j, long: false })));
+  const loose = ([pts, swing, half, turn, tone, , phase]: Loose): CurlLine => ({ pts: pts.map(([x, y]) => p.pt(...cut.at(x, y))), swing, half, turn, tone, phase, long: false });
+  const [left, right] = SIDES.map((s) => crownAt(p, cut, s)).map((at) => [0, 0.2, 0.4, 0.6, 0.8, 1].map((u): Xy => { const q = at(0, u); return [q.x, q.y]; })) as [Xy[], Xy[]];
+  return { locks: [...STRAYS.slice(0, 1).map(loose), ...rims, ...locks], back: STYLED_BACK.map(([k]) => loose(k)), crown: crownShape(p, cut), hairline: flow([...left.reverse(), ...right.slice(1)]), panel: p.shape(SIDE_PANEL.map(([x, y]) => cut.at(x, y))), behind: p.shape(STYLED_BACK_MASS.map(([x, y]) => cut.at(x, y))), flip: cut.flip };
+}
+
+/** One snip of a haircut: where the scissors close, and the part of the picture that changes with it. */
+export interface Snip {
+  at: Point;
+  area: Point[];
+  falls: boolean;
+}
+
+/** One snip per bunch, from the viewer's left to right, then one for the bangs. Areas meet in the air between the bunches. */
+export function curlySnips(ctx: ArtContext): Snip[] {
+  const p = new Painter(ctx, 'snips', 0);
+  const cut = cutOf(ctx);
+  const place = ([x, y]: Xy): Point => p.pt(...cut.at(x, y));
+  /** The other border of a bunch at height `y`: the stage edge, or her jaw and neck. The hair hidden behind those must not fall in front of them. */
+  const outside = (dir: number) => (): number => (dir < 0 ? 0 : ctx.geo.stage.w);
+  const beside = (dir: number) => (y: number): number => ctx.geo.cx + dir * (Math.max(80, ctx.geo.faceHalfWidthAt(y) + 2));
+  const bunch = (side: Side, locks: readonly Lock[], far: (y: number) => number, back: number): Snip => {
+    const grown = locks.map((k) => growth(p, cut, side, k));
+    const top = Math.min(...grown.map(({ path, end }) => path.at(end - TIP - 8).p.y));
+    const front = grown[grown.length - 1] as { path: Track; end: number };
+    const seam = side.gap.map(place).filter((q) => q.y > top + 6);
+    // A slanted edge, like scissors make.
+    return { at: front.path.at(front.end - back).p, area: [{ x: seam[0]?.x ?? far(top), y: top }, ...seam, ...[1200, 880, 840, 800, 760, 720, 690, 660].filter((y) => y > top).map((y) => ({ x: far(y), y })), { x: far(top - 14), y: top - 14 }], falls: true };
+  };
+  const list = SIDES.flatMap((s) => [bunch(s, s.outer, outside(cut.flip * s.dir), 50), bunch(s, s.inner, beside(cut.flip * s.dir), 66)]).sort((a, b) => a.at.x - b.at.x);
+  if (!cut.fringe) return list;
+  const brow = ctx.geo.brows.right.peak.y;
+  return [...list, { at: place([10, 306]), area: ([[-150, 200], [160, 200], [270, 330], [290, 480], [270, 684], [190, 684], [196, 520], [190, p.refY(brow) - 6], [-190, p.refY(brow) - 6], [-196, 520], [-190, 684], [-280, 684], [-300, 480], [-270, 330]] as const).map(place), falls: false }];
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -969,12 +1073,9 @@ function layer(ctx: ArtContext, name: string, seed: number, draw: (p: Painter, c
   return `<defs>${shadeDefs(ctx, name, p.used)}</defs>${art}`;
 }
 
-/** Extra room below for cuts longer than the default. */
-const longer = (ctx: ArtContext): number => Math.max(0, ctx.hair.style.length - 1) * 640;
-
 export const curlyHair: HairModule = {
-  backBounds: (ctx) => ({ x: 12, y: 8, w: 880, h: Math.min(1192, 972 + longer(ctx)) }),
-  frontBounds: (ctx) => ({ x: 12, y: 8, w: 886, h: Math.min(1192, 1030 + longer(ctx)) }),
+  backBounds: () => ({ x: 12, y: 8, w: 880, h: 972 }),
+  frontBounds: () => ({ x: 12, y: 8, w: 886, h: 1184 }),
   back: (ctx: ArtContext, state: HairState) => (state === 'wild' ? layer(ctx, 'cbw', 23, wildBack) : layer(ctx, 'cbs', 5, styledBack)),
   front: (ctx: ArtContext, state: HairState) => (state === 'wild' ? layer(ctx, 'cfw', 41, wildFront) : layer(ctx, 'cfs', 11, styledFront)),
 };

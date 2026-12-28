@@ -16,7 +16,7 @@
 import { mix } from '../color';
 import { padRect, polyBounds, xRangeAt } from '../shapes';
 import { linear, mirrored, n, radial, sid, url, type Stop } from '../svg';
-import type { ArtContext, Geometry, LayerDef, SkinPalette } from '../types';
+import type { ArtContext, Geometry, LayerDef, Point, SkinPalette } from '../types';
 
 /** Stops for a bell-shaped falloff: no visible core, no visible edge. */
 const BELL: readonly number[] = [0, 0.15, 0.3, 0.45, 0.6, 0.75, 0.88, 1];
@@ -48,6 +48,21 @@ export function falloff(a: number, steps: number): number[] {
     return alpha;
   });
 }
+
+/** Copies of one shape, each scaled a little less about `at`, from `1 - kx`, `1 - ky` up to its full size. */
+const slid = (id: string, alphas: readonly number[], at: Point, kx: number, ky: number): string =>
+  alphas
+    .map((a, i) => {
+      const t = 1 - i / (alphas.length - 1);
+      const sx = 1 - kx * t;
+      const sy = 1 - ky * t;
+      return `<use href="#${id}" transform="translate(${n(at.x * (1 - sx))} ${n(at.y * (1 - sy))}) scale(${sx.toFixed(4)} ${sy.toFixed(4)})" fill-opacity="${a.toFixed(3)}"/>`;
+    })
+    .join('');
+
+/** A shape that is solid in the middle and gone at its edge, melting towards `at`. */
+export const melted = (id: string, d: string, fill: string, at: Point, a: number, steps: number, kx: number, ky: number): string =>
+  `<defs><path id="${id}" d="${d}"/></defs><g fill="${fill}">${slid(id, [...falloff(a, steps)].reverse(), at, 1 - kx, 1 - ky)}</g>`;
 
 /** The outline everything on the face is clipped to. */
 export const faceOutline = (geo: Geometry): string => geo.face.d;
@@ -167,15 +182,15 @@ function neck(ctx: ArtContext, form: FaceForm): string {
   const midY = (chinY + base) / 2;
   const range = xRangeAt(geo.neck.poly, midY) ?? [cx - 80, cx + 80];
   const w = (range[1] - range[0]) / 2;
-  const cast = mix(skin.shade, skin.deep, 0.62);
+  const cast = mix(skin.shade, skin.deep, 0.5);
 
   const defs =
     linear(id('neck'), [
       { o: 0, c: neckEdge(skin, -1) },
-      { o: 0.16, c: mix(skin.base, skin.shade, 0.3) },
-      { o: 0.36, c: mix(skin.base, skin.light, 0.34) },
-      { o: 0.56, c: mix(skin.base, skin.light, 0.06) },
-      { o: 0.78, c: mix(skin.base, skin.shade, 0.55) },
+      { o: 0.16, c: mix(skin.base, skin.shade, 0.18) },
+      { o: 0.36, c: mix(skin.base, skin.light, 0.55) },
+      { o: 0.58, c: mix(skin.base, skin.light, 0.26) },
+      { o: 0.8, c: mix(skin.base, skin.shade, 0.42) },
       { o: 1, c: neckEdge(skin, 1) },
     ], cx - w - 2, 0, cx + w + 2, 0, true) +
     `<clipPath id="${id('neck-clip')}"><path d="${geo.neck.d}"/></clipPath>` +
@@ -191,18 +206,18 @@ function neck(ctx: ArtContext, form: FaceForm): string {
     const mx = (top.x + foot.x) / 2;
     const my = (top.y + foot.y) / 2 + 12;
     return (
-      puff(id('f-shade'), cx + d * (mx - 13), my + 4, 15, len * 0.5, 0.42, d * lean) +
-      puff(id('f-light'), cx + d * (mx + 5), my + 8, 11, len * 0.46, d < 0 ? 0.42 : 0.22, d * lean) +
-      puff(id('f-shade'), cx + d * (mx + 25), my - 4, 14, len * 0.42, 0.26, d * lean)
+      puff(id('n-shade'), cx + d * (mx - 13), my + 4, 15, len * 0.5, 0.42, d * lean) +
+      puff(id('n-light'), cx + d * (mx + 5), my + 8, 11, len * 0.46, d < 0 ? 0.42 : 0.22, d * lean) +
+      puff(id('n-shade'), cx + d * (mx + 25), my - 4, 14, len * 0.42, 0.26, d * lean)
     );
   };
 
   // The chin's own outline, dropped onto the neck in fading copies: deep under the jaw, gone by mid-neck.
   const steps = 22;
-  const drop = falloff(0.96, steps)
+  const drop = falloff(0.86, steps)
     .map((a, i) => {
       const t = 1 - i / (steps - 1);
-      return `<use href="#${id('chin')}" transform="translate(${n(2 + 12 * t)} ${n(9 + 78 * t)})" fill-opacity="${a.toFixed(3)}"/>`;
+      return `<use href="#${id('chin')}" transform="translate(${n(2 + 10 * t)} ${n(8 + 62 * t)})" fill-opacity="${a.toFixed(3)}"/>`;
     })
     .join('');
   return (
@@ -211,11 +226,17 @@ function neck(ctx: ArtContext, form: FaceForm): string {
   );
 }
 
-/** The face: a convex form that turns away along her own outline, then sockets, cheeks, jaw and chin. */
-function face(ctx: ArtContext, form: FaceForm): string {
-  const { geo, skin } = ctx;
-  const id = (name: string): string => sid(ctx, 'skin', name);
+/**
+ * Her face in any palette: a convex form that turns away along her own outline, then sockets, cheeks,
+ * jaw and chin. The skin layer paints it in her own colours and the foundation paints the very same
+ * planes in its shade, so a covered face can never drift from her ears and neck. `flush` is how much
+ * natural pink shows.
+ */
+export function paintFace(ctx: ArtContext, layer: string, skin: SkinPalette, flush = 1): string {
+  const { geo } = ctx;
+  const id = (name: string): string => sid(ctx, layer, name);
   const { cx, cheeks, eyes, brows, mouth, nose } = geo;
+  const form = faceForm(geo);
   const { chinY, widestY, half, jaw, chinHalf, full, round, square } = form;
   const hw = geo.faceHalfWidthAt;
   const both = (fn: (dir: 1 | -1) => string): string => fn(-1) + fn(1);
@@ -225,80 +246,73 @@ function face(ctx: ArtContext, form: FaceForm): string {
   const cheekY = cheeks.right.y;
   const outline = faceOutline(geo);
 
-  const turn = mix(skin.shade, skin.deep, 0.16);
   const defs =
+    feather(id('f-light'), skin.light) +
+    feather(id('f-shade'), skin.shade) +
+    feather(id('f-deep'), mix(skin.shade, skin.deep, 0.3)) +
+    feather(id('f-blush'), skin.blush) +
     // Fullest at the cheekbones: the light sits across the middle of the face and falls off all round.
     oval(id('form'), cx - half * 0.12, widestY + 46, half * 1.22, (chinY - widestY) * 1.16, [
-      { o: 0, c: mix(skin.light, skin.highlight, 0.12) },
-      { o: 0.34, c: mix(skin.light, skin.base, 0.16) },
+      { o: 0, c: mix(skin.light, skin.highlight, 0.1) },
+      { o: 0.34, c: mix(skin.light, skin.base, 0.18) },
       { o: 0.62, c: mix(skin.light, skin.base, 0.72) },
       { o: 0.84, c: skin.base },
-      { o: 1, c: mix(skin.base, skin.shade, 0.3) },
+      { o: 1, c: mix(skin.base, skin.shade, 0.24) },
     ]) +
-    linear(id('turn'), [
-      { o: 0, c: turn, a: 0.3 },
-      { o: 0.34, c: turn, a: 0.42 },
-      { o: 0.66, c: turn, a: 0.86 },
-      { o: 1, c: turn, a: 1 },
-    ], 0, widestY - 60, 0, chinY, true) +
-    linear(id('far'), [
-      { o: 0, c: skin.shade, a: 0 },
-      { o: 0.5, c: skin.shade, a: 0 },
-      { o: 1, c: skin.shade, a: 0.42 },
-    ], cx - half, 0, cx + half, 0, true) +
+    `<path id="${id('around')}" d="M-300 -400H1200V1700H-300Z${outline}" fill-rule="evenodd"/>` +
     `<clipPath id="${id('face-clip')}"><path d="${outline}"/></clipPath>`;
 
-  // The turning edge: her outline stroked fat to thin. Soft and wide on a round face, tighter on a
-  // square one, so the jaw keeps its corner.
-  const steps = 17;
-  const wide = 116 + 26 * round - 18 * square;
-  const rim = `<g fill="none" stroke="${url(id('turn'))}">${falloff(0.8, steps)
-    .map((a, i) => `<path d="${outline}" stroke-width="${n(wide - ((wide - 8) * i) / (steps - 1))}" stroke-opacity="${a.toFixed(3)}"/>`)
-    .join('')}</g>`;
-  const far = `<path d="${outline}" fill="${url(id('far'))}"/>`;
+  // The turning edge: everything outside her outline, slid inwards in fading copies. A thin even turn
+  // all round, a little wider on the side away from the light, then a deeper one that starts at the
+  // cheekbones and grows towards the jaw. Flat fills only: stacked gradients print a woven grid.
+  const wide = 0.2 + 0.05 * round - 0.03 * square;
+  const turn =
+    slid(id('around'), falloff(0.42, 13), { x: cx - 14, y: widestY }, wide, wide * 0.7) +
+    slid(id('around'), falloff(0.6, 15), { x: cx - 8, y: widestY + 6 }, 0.05, 0.24 + 0.05 * round - 0.05 * square);
 
   const sockets = both(
     (d) =>
-      puff(id('f-shade'), cx + d * eyeDx, (browY + eyeY) / 2 + 18, 92, 52, 0.42, d * 5) +
-      puff(id('f-shade'), cx + d * (eyeDx - 58), eyeY - 30, 36, 50, 0.3, d * -12),
+      puff(id('f-shade'), cx + d * eyeDx, (browY + eyeY) / 2 + 18, 92, 52, 0.4, d * 5) +
+      puff(id('f-shade'), cx + d * (eyeDx - 58), eyeY - 30, 36, 50, 0.28, d * -12),
   );
   // Cheeks: one broad round volume, lit on top. Only a long or square jaw gets a plane under the bone.
-  const hollow = 0.16 + 0.42 * square + 0.12 * (1 - full);
+  const hollow = 0.12 + 0.3 * square + 0.1 * (1 - full);
   const cheekX = half * (0.58 + 0.03 * round);
   const volume = both(
     (d) =>
       puff(id('f-deep'), cx + d * (hw(cheekY + 48) - 6), cheekY + 46, 92, 30, hollow, d * -54) +
-      puff(id('f-light'), cx + d * cheekX, cheekY - 18 + 10 * round, half * (0.42 + 0.05 * round), 62 + 14 * round, d < 0 ? 0.9 : 0.66, d * -16) +
-      puff(id('f-blush'), cx + d * (cheekX + 6), cheekY + 2, half * 0.4, 52, 0.19, d * -20),
+      puff(id('f-light'), cx + d * cheekX, cheekY - 18 + 10 * round, half * (0.42 + 0.05 * round), 62 + 14 * round, d < 0 ? 0.8 : 0.62, d * -16) +
+      puff(id('f-blush'), cx + d * (cheekX + 6), cheekY + 2, half * 0.4, 52, 0.17 * flush, d * -20),
   );
   // Jaw: a corner that catches a shadow on a square face, a soft pad on a round one.
   const corner = both(
     (d) =>
-      puff(id('f-deep'), cx + d * (jaw.dx + 6), jaw.y + 4, 66, 30, 0.6 * square, d * (180 - jaw.deg) * -1) +
-      puff(id('f-light'), cx + d * jaw.dx * 0.74, jaw.y - 12, 54, 38, 0.46 * round, d * -32),
+      (square > 0 ? puff(id('f-deep'), cx + d * (jaw.dx + 6), jaw.y + 4, 66, 30, 0.5 * square, d * (180 - jaw.deg) * -1) : '') +
+      (round > 0 ? puff(id('f-light'), cx + d * jaw.dx * 0.74, jaw.y - 12, 54, 38, 0.46 * round, d * -32) : ''),
   );
 
-  const flush = puff(id('f-blush'), cx, nose.tipY - 4, nose.wingHalf * 1.2, 26, 0.16);
+  const pink = puff(id('f-blush'), cx, nose.tipY - 4, nose.wingHalf * 1.2, 26, 0.16 * flush);
   const lipTop = mouth.cy - mouth.upperH;
   const lipBottom = mouth.cy + mouth.lowerH;
   // Chin: a pad as broad as her own chin, sitting between the lip and the edge, with its sides turning under.
   const pad = 13 + chinHalf * 0.62;
-  const padY = lipBottom + (chinY - lipBottom) * 0.56;
+  const padY = lipBottom + (chinY - lipBottom) * 0.5;
   const chin =
-    both((d) => puff(id('f-shade'), cx + d * (pad + 26), padY + 4, 30, 26, 0.26 + 0.34 * (1 - full), d * -44)) +
-    puff(id('f-shade'), cx, lipBottom + 8, 26 + pad * 0.5, 13, 0.6) +
-    puff(id('f-light'), cx - 5, padY, pad * 1.3, (chinY - lipBottom) * 0.44, 0.74);
+    both((d) => puff(id('f-shade'), cx + d * (pad + 26), padY + 4, 30, 26, 0.18 + 0.24 * (1 - full), d * -44)) +
+    puff(id('f-shade'), cx, lipBottom + 8, 26 + pad * 0.5, 13, 0.55) +
+    puff(id('f-light'), cx - 5, padY, pad * 1.6, (chinY - lipBottom) * 0.44, 0.44);
   const philtrum = puff(id('f-shade'), cx, (nose.nostrilY + lipTop) / 2 + 6, 11, 30, 0.16);
 
   return (
     `<defs>${defs}</defs><path d="${outline}" fill="${url(id('form'))}"/>` +
-    `<g clip-path="${url(id('face-clip'))}">${far}${rim}${sockets}${volume}${corner}${flush}${philtrum}${chin}</g>`
+    `<g clip-path="${url(id('face-clip'))}"><g fill="${mix(skin.shade, skin.deep, 0.16)}">${turn}</g>${sockets}${volume}${corner}${pink}${philtrum}${chin}</g>`
   );
 }
 
 export const skinLayers: LayerDef[] = [
   {
     id: 'skin',
+    detail: 1.6,
     z: 20,
     bounds: ({ geo }) => {
       const { x, w } = polyBounds([...geo.ears.left.poly, ...geo.ears.right.poly]);
@@ -306,15 +320,9 @@ export const skinLayers: LayerDef[] = [
       return padRect({ x: Math.floor(x), y: Math.floor(y), w: Math.ceil(w), h: Math.ceil(h) }, 4);
     },
     build: (ctx) => {
-      const id = (name: string): string => sid(ctx, 'skin', name);
       const { skin } = ctx;
-      const form = faceForm(ctx.geo);
-      const dabs =
-        feather(id('f-light'), skin.light) +
-        feather(id('f-shade'), skin.shade) +
-        feather(id('f-deep'), mix(skin.shade, skin.deep, 0.3)) +
-        feather(id('f-blush'), skin.blush);
-      return `<defs>${dabs}</defs>${neck(ctx, form)}${ears(ctx)}${face(ctx, form)}`;
+      const dabs = feather(sid(ctx, 'skin', 'n-light'), skin.light) + feather(sid(ctx, 'skin', 'n-shade'), skin.shade);
+      return `<defs>${dabs}</defs>${neck(ctx, faceForm(ctx.geo))}${ears(ctx)}${paintFace(ctx, 'skin', skin)}`;
     },
   },
 ];

@@ -1,20 +1,20 @@
 /**
- * Face makeup for the finished look: contour, blush and highlighter. Every mark is a feathered
- * gradient clipped to the face, so nothing has an edge. Strength adapts to how light the skin is:
- * pigment needs more body on deep skin, and glow needs more on very fair skin.
+ * Face makeup for the finished look: contour, blush and highlighter. Each is one bold idea a thumb
+ * can see on a phone (a cool shadow under the bone, a rosy lift, a pearly sheen), melted at every
+ * edge so the three still blend into one face. Strength adapts to how light the skin is: pigment
+ * needs more body on deep skin, and glow needs more on very fair skin.
  *
  * @author Krish Kowli
  */
 import { lighten, luminance, mix } from '../color';
 import { polyBounds } from '../shapes';
-import { sid, url } from '../svg';
+import { n, sid, url } from '../svg';
 import type { ArtContext, LayerDef, Point, Rect } from '../types';
+import { ribbon, sampleLine } from './eyes';
 import { noseForm } from './nose';
-import { faceForm, faceOutline, feather, puff } from './skin';
+import { faceForm, faceOutline, feather, melted, puff } from './skin';
 
 type Side = 1 | -1;
-/** The lilac light of the room, picked up by cool pinks and pearls. */
-const ROOM_LIGHT = '#CFC4EC';
 
 const both = (fn: (d: Side) => string): string => fn(-1) + fn(1);
 
@@ -44,58 +44,48 @@ function apple({ geo }: ArtContext): Apple {
   return { dx: geo.cheeks.right.x - geo.cx + 2, y: geo.cheeks.right.y - lift, rx: geo.cheeks.rx * (0.98 + 0.1 * round), ry: geo.cheeks.ry * 1.26 };
 }
 
-/** Points along a quadratic curve with the direction at each, in offsets from the centre line. */
-const along = (p0: Point, p1: Point, p2: Point, count: number): { t: number; x: number; y: number; deg: number }[] =>
-  Array.from({ length: count }, (_, i) => {
-    const t = i / (count - 1);
+/** A crescent of light along a quadratic curve given in offsets from the centre line: fattest in the middle, melted at every edge. */
+function crescent(id: string, cx: number, d: Side, [p0, p1, p2]: readonly [Point, Point, Point], fat: number, tone: string, a: number): string {
+  const curve = Array.from({ length: 17 }, (_, i): Point => {
+    const t = i / 16;
     const u = 1 - t;
-    const dx = 2 * u * (p1.x - p0.x) + 2 * t * (p2.x - p1.x);
-    const dy = 2 * u * (p1.y - p0.y) + 2 * t * (p2.y - p1.y);
-    return {
-      t,
-      x: u * u * p0.x + 2 * u * t * p1.x + t * t * p2.x,
-      y: u * u * p0.y + 2 * u * t * p1.y + t * t * p2.y,
-      deg: (Math.atan2(dy, dx) * 180) / Math.PI,
-    };
+    return { x: cx + d * (u * u * p0.x + 2 * u * t * p1.x + t * t * p2.x), y: u * u * p0.y + 2 * u * t * p1.y + t * t * p2.y };
   });
-
-/** A soft glow that follows a curve and fades out at both ends. */
-const arcGlow = (id: string, cx: number, d: Side, pts: readonly [Point, Point, Point], rx: number, ry: number, a: number): string =>
-  along(...pts, 9)
-    .slice(1, -1)
-    .map(({ t, x, y, deg }) => {
-      const bell = Math.sin(Math.PI * t) ** 1.5;
-      return puff(id, cx + d * x, y, rx, ry * (0.6 + 0.4 * bell), a * bell, d * deg);
-    })
-    .join('');
-
-/** Sculpting: a whisper under the cheekbones, then along her own jaw, temples and the lifted cheeks. */
-function contour(ctx: ArtContext): string {
-  const { geo, skin } = ctx;
-  const { cx, faceHalfWidthAt: hw } = geo;
-  const { jaw, chinY, full, square, round } = faceForm(geo);
-  const cheek = apple(ctx);
-  const templeY = geo.brows.right.peak.y + 4;
-  const id = sid(ctx, 'contour', 'tone');
-  const k = 0.5 + fairness(ctx) * 0.08;
-  const hollowY = geo.cheeks.right.y + 34;
-  // Lean of the outline at `y`, so each dab lies along the edge it shades.
-  const lean = (y: number): number => (Math.atan2(hw(y + 14) - hw(y - 14), 28) * 180) / Math.PI;
-  const edge = (y: number, rx: number, ry: number, a: number): string =>
-    both((d) => puff(id, cx + d * (hw(y) + 8), y, rx, ry, a, d * -lean(y)));
-  const under = along({ x: cheek.dx - cheek.rx * 0.62, y: cheek.y + cheek.ry * 0.62 }, { x: cheek.dx + 4, y: cheek.y + cheek.ry * 1.22 }, { x: cheek.dx + cheek.rx * 0.95, y: cheek.y + cheek.ry * 0.3 }, 7);
-  const marks =
-    both((d) => puff(id, cx + d * (hw(hollowY) + 4), hollowY, 96, 30, k * (0.36 + 0.36 * square + 0.14 * (1 - full)), d * -50)) +
-    edge(jaw.y - 26, 26, 62, k * (0.52 + 0.12 * round)) +
-    edge(jaw.y + 22, 24, 56, k * (0.6 + 0.2 * full)) +
-    edge(chinY - 26, 18, 46, k * 0.44) +
-    both((d) => puff(id, cx + d * (hw(templeY) + 16), templeY, 58, 116, k * 0.8, d * 3)) +
-    // The underside of the lifted cheek.
-    both((d) => under.slice(1, -1).map(({ t, x, y, deg }) => puff(id, cx + d * x, y + 4, 34, 19, 0.1 * Math.sin(Math.PI * t), d * deg)).join(''));
-  return onFace(ctx, 'contour', feather(id, mix(skin.shade, skin.deep, 0.5)), marks);
+  const bell = (t: number): number => fat * Math.sin(Math.PI * t) ** 0.7;
+  return melted(id, ribbon(sampleLine(curve, 12, d > 0 ? 'right' : 'left'), bell, bell), tone, curve[9] as Point, a, 18, 0.16, 0.16);
 }
 
-/** Blush: one round apple, melting up and out toward the temple. Sheer on fair skin, deeper and lower on deep skin. */
+function contour(ctx: ArtContext): string {
+  const { geo, skin } = ctx;
+  const { cx, nose, cheeks, faceHalfWidthAt: hw } = geo;
+  const { jaw, chinY, full, square } = faceForm(geo);
+  const fair = fairness(ctx);
+  const id = (name: string): string => sid(ctx, 'contour', name);
+  const y = cheeks.right.y;
+  // Cocoa with the red taken out: a shadow, never a tan.
+  const cool = mix(mix(skin.shade, skin.deep, 0.85 - 0.25 * fair), mix('#5F4440', '#A06A62', fair), 0.14);
+
+  // The hollow: a blade with a firm top edge right under the bone and a long soft fade below it.
+  const hollow = (d: Side, drop: number, fat: number): string => {
+    const p = (k: number, dy: number): string => `${n(cx + d * hw(y + dy) * k)} ${n(y + dy)}`;
+    return `M${p(1.1, -34 + drop)}C${p(0.96, 0 + drop)} ${p(0.78, 18 + drop)} ${p(0.52, 44 + drop)}C${p(0.48, 50 + drop)} ${p(0.52, 58 + drop)} ${p(0.6, 60 + drop)}C${p(0.78, 62 + fat)} ${p(0.96, 48 + fat)} ${p(1.12, 26 + fat)}Z`;
+  };
+  const at = (d: Side): Point => ({ x: cx + d * hw(y + 20) * 0.98, y: y + 22 });
+  const lean = (v: number): number => (Math.atan2(hw(v + 14) - hw(v - 14), 28) * 180) / Math.PI;
+  const edge = (v: number, rx: number, ry: number, a: number): string => both((d) => puff(id('tone'), cx + d * (hw(v) + 6), v, rx, ry, a, d * -lean(v)));
+  // Fair skin shows shadow sooner, and on the deepest a heavy one would read as a beard.
+  const k = 0.66 - 0.2 * fair - 0.7 * Math.max(0, 0.18 - fair);
+  const marks =
+    both((d) => melted(id(d < 0 ? 'soft-l' : 'soft-r'), hollow(d, -10, 40), cool, at(d), k * 0.6, 16, 0.3, 0.2)) +
+    both((d) => melted(id(d < 0 ? 'core-l' : 'core-r'), hollow(d, 0, 12), cool, at(d), k * (0.6 + 0.12 * square), 16, 0.24, 0.2)) +
+    edge(jaw.y + 2, 38, 74, k * (0.95 + 0.1 * full)) +
+    edge(chinY - 44, 28, 60, k * 0.8) +
+    both((d) => puff(id('tone'), cx + d * (hw(388) + 4), 386, 70, 98, k * 1.05, d * 10)) +
+    both((d) => puff(id('tone'), cx + d * (nose.wingHalf * 0.62 + 5), (nose.bridgeTop + nose.tipY) / 2 - 4, 8, 72, k * 0.42, d * -2));
+  return onFace(ctx, 'contour', feather(id('tone'), cool), marks);
+}
+
+/** Blush: a rosy apple high on the cheek, swept up and out to the temple. Higher and pinker than the sore patches it replaces. */
 function blush(ctx: ArtContext): string {
   const { geo, makeup, skin } = ctx;
   const { cx } = geo;
@@ -103,56 +93,50 @@ function blush(ctx: ArtContext): string {
   const fair = fairness(ctx);
   const deep = 1 - fair;
   const deepest = Math.max(0, (deep - 0.72) / 0.28);
-  // Medium-deep skin leans to a warm rose, the deepest to a berry-brick taken from her own lip shadow.
-  const rose = mix(makeup.blush, ROOM_LIGHT, 0.2 * deep * (1 - deepest));
-  const pigment = mix(rose, skin.lipDeep, 0.3 * deepest);
-  const k = 0.3 + 0.07 * deep - 0.05 * deepest;
+  // Medium-deep skin leans to a warm rose, the deepest to a berry taken from her own lip shadow.
+  const pigment = mix(mix(makeup.blush, '#FF7F9E', 0.3 * deep), skin.lipDeep, 0.2 * deepest);
+  const k = 0.34 + 0.14 * deep;
   const { dx, y, rx, ry } = apple(ctx);
   const marks = both(
     (d) =>
-      puff(id, cx + d * (dx + rx * 0.98), y - ry * 0.78, rx * 1.1, ry * 0.8, k * 0.7, d * -40) +
-      puff(id, cx + d * (dx + rx * 0.4), y - ry * 0.3, rx * 1.44, ry * 1.1, k * 0.7, d * -28) +
-      puff(id, cx + d * dx, y + 2, rx * 1.24, ry * 1.18, k * 0.86, d * -14),
+      puff(id, cx + d * (dx + rx * 1.02), y - ry * 0.96, rx * 1.05, ry * 0.66, k * 0.55, d * -42) +
+      puff(id, cx + d * (dx + rx * 0.5), y - ry * 0.46, rx * 1.3, ry * 0.92, k * 0.75, d * -32) +
+      puff(id, cx + d * (dx + 2), y - ry * 0.12, rx * 1.12, ry * 0.94, k, d * -20),
   );
   return onFace(ctx, 'blush', feather(id, pigment), marks);
 }
 
-/** Highlighter: a curved glow on the cheekbone, then brow bone, bridge, cupid's bow and chin. Cool pearl on fair skin, gold to copper on deep skin. */
+/** Highlighter: a pearly sheen poured along the cheekbone, down the bridge and onto the cupid's bow. All glow, no glitter. */
 function highlight(ctx: ArtContext): string {
   const { geo, skin } = ctx;
-  const { cx, nose, mouth, brows, faceHalfWidthAt: hw } = geo;
-  const eyeY = geo.eyes.right.cy;
-  const id = sid(ctx, 'highlight', 'glow');
-  const core = sid(ctx, 'highlight', 'core');
+  const { cx, nose, mouth, brows, eyes, faceHalfWidthAt: hw } = geo;
+  const id = (name: string): string => sid(ctx, 'highlight', name);
   const fair = fairness(ctx);
   const deep = 1 - fair;
-  const mid = Math.max(0, Math.min(1, (deep - 0.3) / 0.35));
-  const pearl = Math.max(0, (fair - 0.78) / 0.22);
-  // Brighter by stepping away from the shadow tone, richer by stepping away from white and red: gold, not chalk.
-  const bright = mix(skin.highlight, skin.deep, -0.4 * deep * deep);
-  const metal = mix(mix(bright, '#ffffff', -0.12 * deep), skin.blush, -0.1 * deep);
-  const halo = mix(lighten(metal, 0.5 * pearl), ROOM_LIGHT, 0.1 * pearl);
-  const spark = mix(lighten(metal, 0.12 + fair * 0.6 + pearl * 0.28), ROOM_LIGHT, 0.08 * pearl);
-  const cheek = apple(ctx);
-  // From above the apple, dipping under the eye, then up along the bone toward the temple.
-  const bone: [Point, Point, Point] = [
-    { x: cheek.dx - 4, y: cheek.y - cheek.ry * 0.44 },
-    { x: cheek.dx + 50, y: cheek.y - cheek.ry * 0.42 },
-    { x: hw(eyeY + 24) - 18, y: eyeY + 8 },
+  // Champagne on brown skin, copper gold on the deepest, cool pearl on the fairest: brighter than her own light, never chalk.
+  const halo = mix(lighten(skin.highlight, 0.12 + 0.6 * fair), mix('#FFC98A', '#F6D8F0', fair), 0.34);
+  const pearl = mix(lighten(skin.highlight, 0.46 + 0.5 * fair), '#FFEBCB', 0.3 * deep);
+  const { bridge, pert } = noseForm(geo);
+
+  // The bone: a crescent that starts under the outer eye and climbs to the temple, fattest at its middle.
+  const eyeY = eyes.right.cy;
+  const bone = (reach: number): [Point, Point, Point] => [
+    { x: hw(eyeY + 62) * (0.42 - 0.14 * reach), y: eyeY + 72 + 4 * reach },
+    { x: hw(eyeY + 62) * 0.8, y: eyeY + 72 },
+    { x: hw(eyeY + 10) * (0.95 + 0.07 * reach), y: eyeY + 12 - 16 * reach },
   ];
   const lipTop = mouth.cy - mouth.upperH;
-  const { bridge, pert, long } = noseForm(geo);
-  const soft = 1 - mid / 3;
+  const ridge = 0.5 + 0.5 * bridge * (1 - 0.5 * pert);
   const marks =
-    both((d) => arcGlow(id, cx, d, bone, 36 + 4 * mid, 25 + 4 * mid, (0.21 + 0.04 * mid) * soft)) +
-    both((d) => arcGlow(core, cx, d, bone, 27 + 4 * mid, 14 + 2 * mid, (0.13 + 0.07 * mid) * soft)) +
-    // The top of the lifted apple.
-    both((d) => puff(id, cx + d * (cheek.dx - 12), cheek.y - cheek.ry * 0.16, cheek.rx * 0.46, cheek.ry * 0.34, (0.22 + 0.1 * pearl) * soft, d * -10)) +
-    both((d) => puff(id, cx + d * (Math.abs(brows.right.tail.x - cx) - 34), brows.right.tail.y + 13, 46, 17, 0.22 + fair * 0.14, d * 16)) +
-    puff(id, cx - 3, (nose.bridgeTop + nose.tipY) / 2 - 8, 8 + nose.wingHalf * 0.1, 50 + 8 * long, 0.2 * bridge * (1 - 0.8 * pert)) +
-    puff(id, cx, lipTop - 1, 20, 7, 0.36 + fair * 0.2) +
-    puff(id, cx - 4, mouth.cy + mouth.lowerH + 28, 34, 16, 0.14 + fair * 0.08);
-  return onFace(ctx, 'highlight', feather(id, halo) + feather(core, spark), marks);
+    both((d) => crescent(id(d < 0 ? 'halo-l' : 'halo-r'), cx, d, bone(1), 46, halo, 0.5)) +
+    both((d) => crescent(id(d < 0 ? 'pearl-l' : 'pearl-r'), cx, d, bone(0.35), 27, pearl, d < 0 ? 0.5 : 0.42)) +
+    both((d) => puff(id('halo'), cx + d * (Math.abs(brows.right.tail.x - cx) - 30), brows.right.tail.y + 12, 50, 17, 0.24, d * 16)) +
+    puff(id('halo'), cx - 2, (nose.bridgeTop + nose.tipY) / 2 - 10, 15, 82, 0.62 * ridge) +
+    puff(id('pearl'), cx - 2, (nose.bridgeTop + nose.tipY) / 2 - 8, 6.5, 66, 0.72 * ridge) +
+    puff(id('pearl'), cx - 3, nose.tipY - 14, 11, 8.5, 0.6) +
+    puff(id('halo'), cx, lipTop - 4, 28, 11, 0.42) +
+    puff(id('pearl'), cx, lipTop - 3, 18, 5.5, 0.44);
+  return onFace(ctx, 'highlight', feather(id('halo'), halo) + feather(id('pearl'), pearl), marks);
 }
 
 /** The face's full width between two heights: each layer only covers the band it paints. */
@@ -164,6 +148,6 @@ const band = (ctx: ArtContext, top: number, bottom: number): Rect => {
 
 export const faceMakeupLayers: LayerDef[] = [
   { id: 'contour', z: 30, bounds: (ctx) => band(ctx, ctx.geo.hairlineY - 12, Infinity), build: contour },
-  { id: 'blush', z: 32, bounds: (ctx) => band(ctx, ctx.geo.cheeks.left.y - 116, ctx.geo.cheeks.left.y + 64), build: blush },
+  { id: 'blush', z: 32, bounds: (ctx) => band(ctx, ctx.geo.cheeks.left.y - 116, ctx.geo.cheeks.left.y + 64), build: blush, uses: (c) => c.makeup.blush },
   { id: 'highlight', z: 34, bounds: (ctx) => band(ctx, ctx.geo.brows.left.peak.y, Infinity), build: highlight },
 ];

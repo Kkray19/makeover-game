@@ -52,6 +52,18 @@ describe('CoverageGrid', () => {
     expect(g.ratio()).toBeCloseTo(0.5, 1);
   });
 
+  it('fillRegion finishes one region, counting each cell once', () => {
+    const g = new CoverageGrid([circle(40, 40, 12), circle(200, 40, 12)], 2);
+    g.stamp(36, 40, 8);
+    g.fillRegion(0);
+    g.fillRegion(0);
+    expect(g.regionRatio(0)).toBe(1);
+    expect(g.regionRatio(1)).toBe(0);
+    expect(g.ratio()).toBeCloseTo(0.5, 1);
+    g.fillRegion(1);
+    expect(g.ratio()).toBe(1);
+  });
+
   it('counts a target too small for any cell centre', () => {
     const g = new CoverageGrid([circle(40, 40, 0.5)], 8);
     expect(g.targetCells).toBe(1);

@@ -10,7 +10,7 @@ import { darken, hexToRgb, lighten, luminance, mix } from '../color';
 import { padRect } from '../shapes';
 import { n } from '../svg';
 import type { ArtContext, Geometry, LayerDef, Point, Rect } from '../types';
-import { smoothstep, vivid } from './eyes';
+import { r1, smoothstep, vivid } from './eyes';
 
 /** Clear strip above the lip (the soft clamp adds about 2 px, so 7 to 8 px show) and the design height. */
 const GAP = 5.5;
@@ -58,8 +58,8 @@ function hairPath(root: Point, mid: Point, tip: Point, w: number): string {
   const nx = (-dy / len) * w;
   const ny = (dx / len) * w;
   return (
-    `M${n(root.x)} ${n(root.y)}Q${n(mid.x - nx)} ${n(mid.y - ny)} ${n(tip.x)} ${n(tip.y)}` +
-    `Q${n(mid.x + nx)} ${n(mid.y + ny)} ${n(root.x)} ${n(root.y)}Z`
+    `M${r1(root.x)} ${r1(root.y)}Q${r1(mid.x - nx)} ${r1(mid.y - ny)} ${r1(tip.x)} ${r1(tip.y)}` +
+    `Q${r1(mid.x + nx)} ${r1(mid.y + ny)} ${r1(root.x)} ${r1(root.y)}Z`
   );
 }
 
@@ -78,8 +78,8 @@ const BODY: Cubic = [
 const CURL: Cubic = [
   { x: 0.8, y: 0.84 },
   { x: 0.99, y: 0.7 },
-  { x: 1.08, y: 0.1 },
-  { x: 0.86, y: -0.04 },
+  { x: 1.12, y: 0.02 },
+  { x: 0.83, y: 0 },
 ];
 /** Where along the spine (0..1) the body hands over to the curl. */
 const TURN = 0.66;
@@ -118,6 +118,9 @@ function keepClear(geo: Geometry, p: Point, slack: number): Point {
   return over <= 0 ? p : { x: p.x, y: limit - soft * Math.exp(-over / soft) };
 }
 
+/** Rounds off the end by her philtrum: each half starts as a soft tuft, not a cut. */
+const tuft = (t: number): number => 0.44 + 0.56 * smoothstep(0, 0.16, t);
+
 function halfShape(zone: Rect, dir: 1 | -1, { fluff, tilt, curl }: Quirk): { at: (t: number, v: number) => Point } {
   const cx = zone.x + zone.w / 2;
   const lean = Math.tan((tilt * Math.PI) / 180);
@@ -131,7 +134,7 @@ function halfShape(zone: Rect, dir: 1 | -1, { fluff, tilt, curl }: Quirk): { at:
   /** Half thickness: full over the lip, slim at the curled tip. */
   const thick = (t: number): number => {
     const swell = 0.25 + 0.22 * Math.sin(Math.min(1, t / 0.6) * Math.PI);
-    return zone.h * fluff * (t < 0.45 ? swell : swell * (1 - ((t - 0.45) / 0.55) ** 1.15) + 0.03);
+    return zone.h * fluff * (t < 0.45 ? swell : swell * (1 - ((t - 0.45) / 0.55) ** 1.15) + 0.03 * (1 - smoothstep(0.8, 1, t)));
   };
   return {
     at: (t0, v) => {
@@ -140,7 +143,7 @@ function halfShape(zone: Rect, dir: 1 | -1, { fluff, tilt, curl }: Quirk): { at:
       const q = spine(Math.min(1, t + 0.02));
       const r = spine(Math.max(0, t - 0.02));
       const len = Math.hypot(q.x - r.x, q.y - r.y) || 1;
-      const w = thick(t) * v;
+      const w = thick(t) * tuft(t) * v;
       return { x: p.x + ((-(q.y - r.y) * dir) / len) * w, y: p.y + (((q.x - r.x) * dir) / len) * w };
     },
   };
@@ -175,12 +178,12 @@ function growHairs(geo: Geometry, dir: 1 | -1, quirk: Quirk, rand: () => number,
       out[tone].push(hair(root, mid, tip, width * (0.75 + rand() * 0.5) * (1 - t * 0.3)));
     }
   };
-  grow('back', 95, 0.2, 1.55, 1, 0.9);
-  grow('mid', 115, 0.19, 1.25, 0.97, 0.65);
-  grow('front', 80, 0.17, 0.95, 0.9, 0.7);
-  grow('lit', 34, 0.17, 0.85, 0.74, 0.3);
+  grow('back', 105, 0.2, 1.55, 1, 0.9);
+  grow('mid', 120, 0.19, 1.25, 0.97, 0.65);
+  grow('front', 95, 0.17, 0.95, 0.9, 0.7);
+  grow('lit', 52, 0.18, 0.95, 0.8, 0.34);
   // Loose fuzz that refuses to lie flat, longest along the bottom edge.
-  const strays = Math.round(46 * quirk.fluff ** 2);
+  const strays = Math.round(60 * quirk.fluff ** 2);
   for (let i = 0; i < strays; i++) {
     const below = rand() < 0.5;
     const side = below ? 1 : -1;
@@ -255,7 +258,7 @@ function buildMustache(ctx: ArtContext): string {
       const { at } = halfShape(zone, dir, quirk);
       const edge = (v: number): string[] =>
         Array.from({ length: 15 }, (_, i) => {
-          const p = keepClear(geo, at(0.03 + (i / 14) * 0.9, v), 2.5);
+          const p = keepClear(geo, at(0.03 + (i / 14) * 0.95, v), 2.5);
           return `${n(p.x)} ${n(p.y)}`;
         });
       return `<path d="M${[...edge(-0.62), ...edge(0.62).reverse()].join('L')}Z" fill="${fur.dark}" fill-opacity="0.7"/>`;
@@ -270,8 +273,10 @@ function buildMustache(ctx: ArtContext): string {
 export const mustacheLayers: LayerDef[] = [
   {
     id: 'mustache',
+    detail: 2.6,
     z: 47,
     bounds: ({ geo }) => padRect(hairZone(geo), 24),
     build: buildMustache,
+    uses: ({ hair }) => hair,
   },
 ];

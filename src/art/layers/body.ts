@@ -100,6 +100,10 @@ const line = (d: string, color: string, w: number, a = 1): string =>
  */
 const clipped = (id: string, inner: string): string => `<g clip-path="${url(id)}"><path d="M0 0h1v1h-1Z"/>${inner}</g>`;
 
+/** Ends a `<defs>` with one outline that both clips the piece and fills it, so its long bumpy edge is written once. */
+const outlined = (id: string, d: string, fill: string): string =>
+  `<path id="${id}-edge" d="${d}"/><clipPath id="${id}"><use href="#${id}-edge"/></clipPath></defs><use href="#${id}-edge" fill="${fill}"/>`;
+
 /* Soft shading ------------------------------------------------------------------------------ */
 
 /** A line with feathered edges. `blur` is the softness in px, like a blur radius. */
@@ -336,8 +340,7 @@ function collarBack(ctx: ArtContext, pat: Pattern, side: Side, rng: Rng): string
       { o: 0.35, c: mix(t.shade, t.deep, 0.45) },
       { o: 1, c: darken(t.deep, 0.16) },
     ], 0, base - BACK_RISE, 0, base - 36, true) +
-    `<clipPath id="${id('back-clip')}"><path d="${edge}"/></clipPath></defs>` +
-    `<path d="${edge}" fill="${url(id('back'))}"/>` +
+    outlined(id('back-clip'), edge, url(id('back'))) +
     clipped(
       id('back-clip'),
       terry(ctx, t, polyBounds(area), 0.45) +
@@ -366,8 +369,7 @@ function collar(ctx: ArtContext, pat: Pattern, side: Side, rng: Rng): string {
   const lit = side === 'left';
 
   return (
-    `<defs><clipPath id="${id('band')}"><path d="${edge}"/></clipPath></defs>` +
-    `<path d="${edge}" fill="${lit ? t.base : mix(t.base, t.half, 0.5)}"/>` +
+    `<defs>${outlined(id('band'), edge, lit ? t.base : mix(t.base, t.half, 0.5))}` +
     clipped(
       id('band'),
       terry(ctx, t, polyBounds(poly)) +
@@ -451,8 +453,7 @@ function panel(ctx: ArtContext, pat: Pattern, side: Side, rng: Rng): string {
       { o: 0.55, c: lit ? t.base : mix(t.base, t.half, 0.5) },
       { o: 1, c: lit ? mix(t.base, t.half, 0.6) : t.half },
     ], cx + dir * 180, base - 50, cx + dir * 260, base + drop, true) +
-    `<clipPath id="${id('panel')}"><path d="${outline}"/></clipPath></defs>` +
-    `<path d="${outline}" fill="${url(id('cloth'))}"/>` +
+    outlined(id('panel'), outline, url(id('cloth'))) +
     clipped(
       id('panel'),
       terry(ctx, t, polyBounds([...shoulder, ...pat.outer[side]])) +
@@ -512,6 +513,7 @@ function body(ctx: ArtContext): string {
 export const bodyLayers: LayerDef[] = [
   {
     id: 'body',
+    detail: 1.4,
     z: 25,
     bounds: (ctx) => bodyBounds(pattern(ctx)),
     build: body,

@@ -1,22 +1,28 @@
 /**
- * React hook for the on-device save: loads once, repairs unknown ids, writes on every change.
+ * React hook for the on-device save: loads once, repairs what the current data files no longer
+ * know, writes on every change.
  *
  * @author Krish Kowli
  */
 import { useEffect, useState } from 'react';
+import { repairProgress } from '../core/progress';
 import { defaultSave, deviceStorage, loadSave, writeSave, type SaveData } from '../core/save';
-import { LIPSTICKS } from '../data/lipsticks';
-import { SKIN_TONES } from '../data/skinTones';
+import { CHOICE_KEYS } from '../data/choices';
+import { GIRLS, isPlayable } from '../data/girls';
 import { STEPS } from '../data/steps';
 
 /** Drop ids the current data files no longer know about. */
 export function reconcile(save: SaveData): SaveData {
-  const d = defaultSave();
+  const girl = GIRLS.find((g) => g.id === save.girlId);
+  if (!girl || !isPlayable(girl.id)) return defaultSave();
+  const { done, skipped } = repairProgress(STEPS, save);
+  const known: readonly string[] = CHOICE_KEYS;
   return {
     ...save,
-    completed: save.completed.filter((id) => STEPS.some((s) => s.id === id)),
-    lipstickId: LIPSTICKS.some((l) => l.id === save.lipstickId) ? save.lipstickId : d.lipstickId,
-    toneId: SKIN_TONES.some((t) => t.id === save.toneId) ? save.toneId : d.toneId,
+    done: [...done],
+    skipped: [...skipped],
+    choices: Object.fromEntries(Object.entries(save.choices).filter(([key]) => known.includes(key))),
+    ending: done.length === STEPS.length ? save.ending : 'drive',
   };
 }
 

@@ -1,6 +1,6 @@
 /**
- * Brows: the comic caterpillar unibrow (messy) and a pair of groomed, arched brows (finished).
- * Both are built from individual tapered hairs over a soft base, tinted from the hair palette.
+ * Brows: the comic caterpillar unibrow (messy), the slim pair left after plucking (bare) and a pair
+ * of groomed, arched brows (finished). All are built from individual tapered hairs over a soft base, tinted from the hair palette.
  *
  * @author Krish Kowli
  */
@@ -63,7 +63,7 @@ function groomedLine(b: Brow, tilt: number): Sample[] {
   const rise = 5 + 18 * Math.max(0, lift - 0.6);
   const crisp = clamp01(0.7 * smoothstep(0.88, 1.12, full) * smoothstep(0.75, 1.05, lift) + 0.5 * smoothstep(1.2, 1.45, lift));
   const reach = (b.tail.x - b.inner.x) * (0.86 + 0.02 * tilt);
-  const front = b.inner.y - 8.5 - 0.32 * rise;
+  const front = b.inner.y - 14.5 - 0.32 * rise;
   const peakAt = 0.6 + 0.05 * crisp;
   const pts = Array.from({ length: 41 }, (_, i): Point => {
     const u = i / 40;
@@ -162,6 +162,56 @@ function cleanBrow(ctx: ArtContext, b: Brow, tilt: number): string {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Plucked brows
+// ---------------------------------------------------------------------------------------------
+
+/** Fresh from the tweezers: her own arch, but slim, soft and a little see-through, waiting for the pencil. */
+function bareBrow(ctx: ArtContext, b: Brow, tilt: number): string {
+  const id = (name: string): string => sid(ctx, 'browsBare', `${name}-${b.side}`);
+  const tones = browTones(ctx);
+  const line = groomedLine(b, tilt);
+  const { above, below } = browShape(b);
+  const s = b.side === 'right' ? 1 : -1;
+  const rnd = seeded(b.side === 'right' ? 23 : 58);
+  // Slim brows grow from the lower edge: the arch is trimmed from above.
+  const up = (t: number): number => above(t) * (0.66 - 0.08 * smoothstep(0.5, 1, t));
+  const dn = (t: number): number => below(t) * 0.8;
+
+  const paths = { base: '', light: '' };
+  const rows = 52;
+  for (let i = 0; i < rows; i++) {
+    const t = clamp01(0.02 + 0.92 * (i / (rows - 1)) + rnd(-0.012, 0.012));
+    const at = line[Math.round(t * 60)] as Sample;
+    const stand = 1 - smoothstep(0, 0.4, t);
+    const len = b.thickness * (0.66 - 0.12 * stand - 0.26 * smoothstep(0.6, 0.95, t)) * rnd(0.75, 1.15);
+    const angle = heading(at) - s * (0.16 + 0.5 * stand + rnd(-0.16, 0.16));
+    const width = 1.15 - 0.3 * smoothstep(0.6, 1, t);
+    // Every so often a hair is missing.
+    if (rnd() > 0.14) paths[rnd() < 0.72 ? 'base' : 'light'] += strandPath(shift(at, -dn(t) * rnd(0.35, 1), rnd(-2, 2)), angle, len, width, 0.1 * s);
+    if (rnd() > 0.3) paths[rnd() < 0.6 ? 'base' : 'light'] += strandPath(shift(at, up(t) * rnd(-0.5, 0.5), rnd(-2, 2)), angle + s * 0.2, len * 0.85, width * 0.9, 0.07 * s);
+  }
+
+  // Thinned with her own warm shadow tone: skin colour alone turns dark hair grey.
+  const warm = (tone: string, k: number): string => vivid(mix(tone, ctx.skin.deep, k), 0.2);
+  const fade = (name: string, color: string, a: number): string =>
+    linear(
+      id(name),
+      [{ o: 0, c: color, a: 0 }, { o: 0.1, c: color, a: 0.35 * a }, { o: 0.3, c: color, a: 0.85 * a }, { o: 0.65, c: color, a }, { o: 1, c: color, a: 0.7 * a }],
+      b.inner.x - s,
+      0,
+      b.inner.x + (b.tail.x - b.inner.x) * 0.92,
+      0,
+      true,
+    );
+  return (
+    `<defs>${fade('wash', warm(tones.base, 0.42), 0.7)}${fade('base', warm(tones.base, 0.16), 0.82)}${fade('light', warm(tones.light, 0.2), 0.7)}</defs>` +
+    softRibbon(line.filter((_, i) => i % 3 === 0), (t) => up(t) * 1.25, (t) => dn(t) * 1.2, url(id('wash')), 0.86, 5) +
+    `<path d="${paths.base}" fill="${url(id('base'))}"/>` +
+    `<path d="${paths.light}" fill="${url(id('light'))}"/>`
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
 // The unibrow
 // ---------------------------------------------------------------------------------------------
 
@@ -212,26 +262,46 @@ function unibrow(ctx: ArtContext): string {
     fur(t, rnd(-0.75, 0.9), i % 3 === 0 ? 'light' : 'base', rnd(-0.35, 0.35));
     fur(t, rnd(-0.6, 0.6), i % 2 ? 'dark' : 'light', rnd(-0.35, 0.35));
     if (i % 4 === 1) fur(t, rnd() < 0.62 ? 1.05 : -1.05, 'dark', rnd(0.5, 1) * (rnd() < 0.5 ? 1 : -0.4));
+    fur(t, rnd(-0.5, 0.95), i % 3 ? 'base' : 'light', rnd(-0.3, 0.3));
+  }
+  // Lit fur over the bridge, and the proud little tuft on top of it.
+  for (let i = 0; i < 26; i++) fur(rnd(0.43, 0.57), rnd(-0.75, 0.3), i % 2 ? 'light' : 'base', rnd(-0.4, 0.4));
+  const root = line[100] as Sample;
+  for (let i = 0; i < 11; i++) {
+    const k = i / 5 - 1;
+    paths[i % 3 === 1 ? 'light' : i % 3 ? 'base' : 'dark'] += strandPath(shift(root, h * 0.2, k * 9), heading(root) - Math.PI / 2 + k * 0.6 + 0.12, rnd(15, 20) * (1 - 0.3 * Math.abs(k)), 2.1, 0.12 * Math.sign(k || 1));
   }
   return (
     `<path d="${ribbon(line.filter((_, i) => i % 5 === 0), above, below)}" fill="${tones.dark}" fill-opacity="0.95"/>` +
     `<path d="${paths.dark}" fill="${tones.dark}"/>` +
     `<path d="${paths.base}" fill="${mix(tones.base, tones.light, 0.18)}"/>` +
-    `<path d="${paths.light}" fill="${tones.light}" fill-opacity="0.85"/>`
+    `<path d="${paths.light}" fill="${tones.light}" fill-opacity="0.9"/>`
   );
 }
 
 export const browLayers: LayerDef[] = [
   {
+    id: 'browsBare',
+    z: 64,
+    detail: 2,
+    bounds: () => BROWS_AREA,
+    build: (ctx) => bareBrow(ctx, ctx.geo.brows.left, ctx.geo.eyes.left.tilt) + bareBrow(ctx, ctx.geo.brows.right, ctx.geo.eyes.right.tilt),
+    uses: ({ hair }) => [hair.base, hair.shade, hair.light, hair.line],
+  },
+  {
     id: 'browsMessy',
     z: 62,
+    detail: 2,
     bounds: () => BROWS_AREA,
     build: unibrow,
+    uses: ({ hair }) => [hair.base, hair.shade, hair.light, hair.line],
   },
   {
     id: 'browsClean',
     z: 63,
+    detail: 2,
     bounds: () => BROWS_AREA,
     build: (ctx) => cleanBrow(ctx, ctx.geo.brows.left, ctx.geo.eyes.left.tilt) + cleanBrow(ctx, ctx.geo.brows.right, ctx.geo.eyes.right.tilt),
+    uses: ({ hair }) => [hair.base, hair.shade, hair.light, hair.line],
   },
 ];

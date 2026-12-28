@@ -7,33 +7,30 @@
  */
 
 export const SAVE_KEY = 'makeover-game.save';
-export const SAVE_VERSION = 1;
+/** Version 1 was the art test. Its saves have nothing to carry over, so they start fresh. */
+export const SAVE_VERSION = 2;
 
 export type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
+/** Where the story is once every step is done. */
+export const ENDINGS = ['drive', 'meet', 'photo'] as const;
+export type EndingPart = (typeof ENDINGS)[number];
+
 export interface SaveData {
   v: typeof SAVE_VERSION;
-  /** Ids of the steps finished so far. */
-  completed: string[];
-  /** Chosen lipstick shade id. */
-  lipstickId: string;
-  /** Art-test demo choices. */
-  toneId: string;
-  hairType: 'straight' | 'curly' | 'coily';
-  look: 'play' | 'finished';
+  /** Nobody picked yet: the pick screen. */
+  girlId: string | null;
+  /** Ids of the steps finished so far, skipped ones included. */
+  done: string[];
+  skipped: string[];
+  /** What the player picked: `{ lipstick: 'cherry-pop' }`. */
+  choices: Record<string, string>;
+  ending: EndingPart;
 }
 
-export const defaultSave = (): SaveData => ({
-  v: SAVE_VERSION,
-  completed: [],
-  lipstickId: 'cherry-pop',
-  toneId: 'brown',
-  hairType: 'curly',
-  look: 'play',
-});
+export const defaultSave = (): SaveData => ({ v: SAVE_VERSION, girlId: null, done: [], skipped: [], choices: {}, ending: 'drive' });
 
-const HAIR_TYPES = ['straight', 'curly', 'coily'];
-const LOOKS = ['play', 'finished'];
+const strings = (x: unknown): string[] => (Array.isArray(x) ? [...new Set(x.filter((i): i is string => typeof i === 'string'))] : []);
 
 /** Validate unknown JSON into a SaveData, filling anything missing or wrong from the defaults. */
 export function parseSave(raw: unknown): SaveData {
@@ -41,13 +38,14 @@ export function parseSave(raw: unknown): SaveData {
   if (typeof raw !== 'object' || raw === null) return d;
   const o = raw as Record<string, unknown>;
   if (o.v !== SAVE_VERSION) return d;
+  const choices = typeof o.choices === 'object' && o.choices !== null && !Array.isArray(o.choices) ? Object.entries(o.choices) : [];
   return {
     v: SAVE_VERSION,
-    completed: Array.isArray(o.completed) ? [...new Set(o.completed.filter((x): x is string => typeof x === 'string'))] : d.completed,
-    lipstickId: typeof o.lipstickId === 'string' ? o.lipstickId : d.lipstickId,
-    toneId: typeof o.toneId === 'string' ? o.toneId : d.toneId,
-    hairType: typeof o.hairType === 'string' && HAIR_TYPES.includes(o.hairType) ? (o.hairType as SaveData['hairType']) : d.hairType,
-    look: typeof o.look === 'string' && LOOKS.includes(o.look) ? (o.look as SaveData['look']) : d.look,
+    girlId: typeof o.girlId === 'string' ? o.girlId : null,
+    done: strings(o.done),
+    skipped: strings(o.skipped),
+    choices: Object.fromEntries(choices.filter((e): e is [string, string] => typeof e[1] === 'string')),
+    ending: ENDINGS.find((e) => e === o.ending) ?? d.ending,
   };
 }
 

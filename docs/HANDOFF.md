@@ -5,13 +5,13 @@
 Read in this order: `CLAUDE.md`, `docs/BRIEF.md`, `docs/PROGRESS.md`, this file, `docs/ART_GUIDE.md`.
 
 ## Where things stand
-- Two branches, stacked: `milestone-1-art-test` (draft pull request into `main`) and `milestone-2-full-loop` (draft pull request into `milestone-1-art-test`). **Nothing is merged. Krish merges,** milestone 1 first. Never push to `main`, never force-push.
-- **Milestone 2 is finished and waiting for Krish.** What it does, how it was checked and what is not verified: `docs/PROGRESS.md`.
+- Three branches, stacked: `milestone-1-art-test` into `main`, `milestone-2-full-loop` into that, `milestone-3-more-options` into that. **Nothing is merged. Krish merges,** milestone 1 first. Never push to `main`, never force-push.
+- Milestone 2 has been played from the public link. Its notes are the work now: `docs/MORE_OPTIONS_PLAN.md`.
 - iOS Safari and a real iPhone are untested.
 
 ## What to do next
-1. Read Krish's answer. Do not start milestone 3 without a go-ahead.
-2. No new art round unless Krish asks. The art verdict from milestone 1 is still open (`docs/ART_VERDICT.md`).
+1. The first piece without a tick in `docs/MORE_OPTIONS_PLAN.md`. One piece per session.
+2. No new art round beyond that list unless Krish asks. The art verdict from milestone 1 is still open (`docs/ART_VERDICT.md`).
 
 ## How the game is put together
 - `src/data/steps.ts` is the game: every step is one row (layers it adds and removes, tool, targets, camera view, options). `src/core/progress.ts` decides what she wears after which steps.

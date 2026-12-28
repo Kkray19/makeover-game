@@ -32,7 +32,7 @@ const fileHeader = {
 };
 
 export default tseslint.config(
-  { ignores: ['dist/**', 'coverage/**', 'node_modules/**', 'docs/**', '.vite/**'] },
+  { ignores: ['.local', 'dist/**', 'coverage/**', 'node_modules/**', 'docs/**', '.vite/**'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {

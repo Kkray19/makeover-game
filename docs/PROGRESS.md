@@ -4,7 +4,8 @@ Read `docs/BRIEF.md` first. Update this file before every push.
 
 ## Where things stand
 - **Milestone 1 (art test): finished.** Branch `milestone-1-art-test`, draft pull request into `main`, not merged. Krish chose to build on with this art and leave the final art decision for later.
-- **Milestone 2 (one tiny full loop): finished, waiting for Krish.** Branch `milestone-2-full-loop`, draft pull request stacked on milestone 1. **Do not start milestone 3 without a go-ahead.**
+- **Milestone 2 (one tiny full loop): finished and played from the public link.** Branch `milestone-2-full-loop`, draft pull request stacked on milestone 1. The public link shows it.
+- **Now: more options.** The notes from the first play touch milestones 3, 4 and 5, so they are one list: `docs/MORE_OPTIONS_PLAN.md`, seven pieces, one a day. Branch `milestone-3-more-options`, stacked on milestone 2. Take the first piece without a tick.
 
 ## What milestone 2 does
 - Anika goes from the pick screen to "The End" in 64 short steps: the bad day, spa (face, pimples, unibrow, mustache, eye patches, arms, legs, hair wash), a cut and a color, all of the makeup, nails, toenails, outfit, shoes, bag, jewelry, a car that matches the outfit, the drive, the date and a before-and-after photo to save.
@@ -21,8 +22,8 @@ Read `docs/BRIEF.md` first. Update this file before every push.
 - Reviews by people who had not seen it before (AI critics): 6, 6 and 5.5 out of 10 for the first version, then 7 for the look and 7 for fun, with no blockers, after the redraw. The first round's bugs are fixed.
 
 ## Next
-- Wait for Krish: feedback from the first play, and a go-ahead for milestone 3 (spa and makeup in full).
-- The public test link shows milestone 2 since December 27, 2026 (Krish said yes to that one update), built from `ccc4dc2` and played there from start to finish in Chrome. Ask again before the next update.
+- The first open piece in `docs/MORE_OPTIONS_PLAN.md`.
+- The public test link shows milestone 2 since December 27, 2026 (Krish said yes to that one update), built from `ccc4dc2`. Ask again before the next update.
 
 ## Open questions for Krish
 - Which art option in `docs/ART_VERDICT.md`? Still open on purpose.

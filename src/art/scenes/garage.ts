@@ -9,20 +9,28 @@
  * @author Krish Kowli
  */
 import { darken, hexToRgb, lighten, mix, rgbToHex } from '../color';
+import { softLine } from '../layers/body';
 import { FULL_STAGE } from '../layers/common';
 import { linear, n, radial, sid, url, type Stop } from '../svg';
 import type { ArtContext, CarLook, LayerDef, Point, Rect } from '../types';
 
-/** Where the driver's chin goes, and how big her head is, as a multiple of the face rig. */
-export const DRIVER: Record<CarLook['style'], { chin: Point; scale: number }> = {
-  convertible: { chin: { x: 428, y: 728 }, scale: 0.27 },
-  bubble: { chin: { x: 424, y: 712 }, scale: 0.24 },
+/** How the driver sits: her chin, her size as a multiple of the full figure, the top of the door, and the steering wheel she holds. */
+export interface Seating {
+  chin: Point;
+  scale: number;
+  sill: number;
+  wheel: { x: number; y: number; rx: number; ry: number; deg: number };
+}
+
+export const SEATING: Record<CarLook['style'], Seating> = {
+  convertible: { chin: { x: 418, y: 620 }, scale: 0.76, sill: 764, wheel: { x: 570, y: 716, rx: 13, ry: 46, deg: 24 } },
+  bubble: { chin: { x: 428, y: 616 }, scale: 0.66, sill: 754, wheel: { x: 556, y: 706, rx: 12, ry: 42, deg: 24 } },
 };
 
-/** The car's box on the stage, wheels on the ground at the bottom edge. */
-export const CAR_BOX: Rect = { x: 70, y: 400, w: 760, h: 560 };
-
-const GROUND = CAR_BOX.y + CAR_BOX.h;
+/** Where the wheels touch the ground. */
+const GROUND = 960;
+/** The car's box on the stage, with room for its shadow under the wheels. */
+export const CAR_BOX: Rect = { x: 70, y: 336, w: 760, h: GROUND + 26 - 336 };
 
 /* Drawing helpers --------------------------------------------------------------------------- */
 
@@ -136,7 +144,7 @@ function carDefs({ id, paint, soft, metal }: Car, top: number, sill: number): st
     linear(id('metal'), metalStops(metal)) +
     linear(id('paint'), [{ o: 0, c: paint.glint }, { o: 0.09, c: paint.light }, { o: 0.32, c: paint.base }, { o: 0.62, c: mix(paint.base, paint.shade, 0.55) }, { o: 0.86, c: paint.shade }, { o: 1, c: mix(paint.shade, paint.light, 0.4) }], 0, top, 0, sill, true) +
     linear(id('soft'), [{ o: 0, c: lighten(soft.base, 0.6) }, { o: 0.4, c: soft.base }, { o: 1, c: mix(soft.shade, soft.base, 0.45) }]) +
-    linear(id('gloss'), [{ o: 0, c: '#FFFFFF', a: 0.85 }, { o: 1, c: '#FFFFFF', a: 0.05 }]) +
+    linear(id('gloss'), [{ o: 0, c: '#FFFBF2', a: 0.72 }, { o: 0.7, c: '#FFF3E6', a: 0.12 }, { o: 1, c: '#FFF3E6', a: 0 }]) +
     linear(id('dim'), [{ o: 0, c: paint.deep, a: 0.62 }, { o: 1, c: paint.deep, a: 0 }])
   );
 }
@@ -218,18 +226,76 @@ function headlight(car: Car, x: number, y: number, rx: number, ry: number): stri
   );
 }
 
-/** Contact shadow, kept inside the car's box so nothing is cut off when the car drives away. */
-const floorShadow = (id: Id, cx: number, rx: number, wheels: readonly Point[]): string =>
-  `<defs>${radial(id('floor'), fade('#3B2358', 0.7))}</defs>` +
-  oval(cx, GROUND - 13, rx, 13, url(id('floor'))) + oval(cx, GROUND - 13, rx * 0.84, 12, url(id('floor'))) +
-  wheels.map((q) => oval(q.x + 12, GROUND - 8, 74, 8, url(id('floor')))).join('');
+/** The car's own shadow: wide and soft on the ground, dark where the body is low, darkest under each tyre. */
+const floorShadow = (id: Id, wheels: readonly Point[]): string =>
+  `<defs>${radial(id('floor'), fade('#3B2358', 0.62))}${radial(id('contact'), fade('#241238', 0.95))}</defs>` +
+  oval(456, GROUND - 6, 372, 30, url(id('floor'))) + oval(450, GROUND - 14, 330, 22, url(id('floor'))) +
+  wheels.map((q) => oval(q.x + 34, GROUND - 8, 66, 9, url(id('contact')), 0.7) + oval(q.x + 4, GROUND - 1, 54, 10, url(id('contact')))).join('');
+
+/** One soft dab on the bodywork: centre, radii, strength and lean. */
+type Dab = readonly [x: number, y: number, rx: number, ry: number, a: number, deg: number];
+
+interface Bodywork {
+  outline: string;
+  /** The top edge, where the low sun catches it. */
+  crown: string;
+  /** Foot of the paint, and the wheels it folds around. */
+  sill: number;
+  wheels: readonly Point[];
+  lights: readonly Dab[];
+  shades: readonly Dab[];
+}
+
+/** What makes lacquer look painted instead of cut out: soft light on every swell, shade in every hollow, dusk coming up off the road and a warm rim along the crown. */
+function modelled({ id, paint }: Car, b: Bodywork): string {
+  const dab = (name: string) => ([x, y, rx, ry, a, deg]: Dab): string => oval(x, y, rx, ry, url(id(name)), a, deg);
+  const road = mix(paint.light, '#FFC9A6', 0.45);
+  return (
+    `<defs><clipPath id="${id('body')}"><path d="${b.outline}"/></clipPath>` +
+    radial(id('swell'), fade(mix(paint.glint, paint.light, 0.4), 1)) + radial(id('hollow'), fade(paint.deep, 1)) +
+    radial(id('arch'), [{ o: 0, c: paint.deep, a: 0.75 }, { o: 0.72, c: paint.deep, a: 0.75 }, { o: 0.86, c: paint.deep, a: 0.24 }, { o: 1, c: paint.deep, a: 0 }]) +
+    linear(id('bounce'), [{ o: 0, c: road, a: 0 }, { o: 0.45, c: road, a: 0.1 }, { o: 1, c: road, a: 0.6 }], 0, b.sill - 74, 0, b.sill, true) +
+    `</defs><g clip-path="${url(id('body'))}">` +
+    b.shades.map(dab('hollow')).join('') + b.wheels.map((q) => oval(q.x, q.y + 8, 112, 106, url(id('arch')))).join('') +
+    b.lights.map(dab('swell')).join('') +
+    `<rect x="${CAR_BOX.x}" y="${b.sill - 74}" width="${CAR_BOX.w}" height="80" fill="${url(id('bounce'))}"/>` +
+    softLine(id('rim'), b.crown, '#FFE9BF', 5, 0.85, 1.6, 5) +
+    `</g>`
+  );
+}
+
+/** A big satin bow on the bonnet: the car is a present, until she drives it. */
+function giftBow(id: Id, accent: Paint, x: number, y: number, k: number): string {
+  const loop = 'M0 2C-12 -30 -50 -50 -66 -34C-80 -16 -52 16 0 8Z';
+  const hollow = 'M-12 -3C-24 -22 -46 -34 -55 -26C-60 -14 -40 -1 -12 1Z';
+  const tail = 'M-6 4C-14 22 -36 28 -46 54L-31 49L-22 60C-16 38 4 26 8 6Z';
+  const half = (flip: 1 | -1, tone: string): string =>
+    `<g transform="scale(${flip} 1)">` +
+    fill(tail, url(id('satin'))) + line('M-4 12C-14 28 -26 34 -34 50', accent.glint, 3, 0.55) + line('M2 14C-4 30 -18 38 -25 54', accent.deep, 2.4, 0.4) +
+    fill(loop, url(id(tone))) + fill(hollow, accent.deep, 0.7) + line('M-10 -9C-24 -32 -48 -43 -60 -32', accent.glint, 4, 0.75) + line('M-10 4C-30 8 -50 0 -61 -14', accent.deep, 2.4, 0.4) +
+    `</g>`;
+  return (
+    `<defs>${linear(id('satin'), [{ o: 0, c: accent.light }, { o: 0.4, c: accent.base }, { o: 1, c: accent.shade }])}` +
+    radial(id('puffed'), [{ o: 0, c: accent.glint }, { o: 0.5, c: accent.light }, { o: 1, c: accent.base }], 0.5, 0.5, 0.62, 0.4, 0.24) +
+    radial(id('puffedDim'), [{ o: 0, c: accent.light }, { o: 0.55, c: accent.base }, { o: 1, c: accent.shade }], 0.5, 0.5, 0.62, 0.42, 0.24) + radial(id('bowFall'), fade('#6A2A5C', 0.55)) + `</defs>` +
+    `<g transform="translate(${x} ${y}) scale(${k})">` +
+    oval(6, 18, 82, 34, url(id('bowFall'))) + half(-1, 'puffedDim') + half(1, 'puffed') +
+    fill('M-13 -8C-17 2 -15 12 -9 15C-2 18 8 17 13 12C17 3 15 -7 10 -11C3 -14 -7 -13 -13 -8Z', url(id('puffed'))) + line('M-5 -9C-7 0 -6 7 -3 13M5 -10C7 -2 7 6 4 13', accent.shade, 2, 0.8) +
+    `</g>`
+  );
+}
+
+/** The steering wheel on its column, seen almost edge on. */
+const steering = ({ soft }: Car, { x, y, rx, ry, deg }: Seating['wheel']): string =>
+  line(`M${x + 2} ${y + 2}L${x + 46} ${y + 34}`, INK, 9) +
+  `<g transform="rotate(${deg} ${x} ${y})"><ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="none" stroke="${soft.deep}" stroke-width="10"/><ellipse cx="${x - 1}" cy="${y - 1}" rx="${rx}" ry="${ry}" fill="none" stroke="${lighten(soft.base, 0.3)}" stroke-width="6.5"/>${line(`M${x - 1} ${y}V${y + ry}M${x - 1} ${y}L${x - rx + 2} ${y - ry * 0.5}`, lighten(soft.base, 0.1), 5)}</g>`;
 
 /* The convertible --------------------------------------------------------------------------- */
 
 const CONV = {
   /** Whole body: a kicked-up tail, a dipped door, a long bonnet. */
   body:
-    'M106 882C92 858 90 812 102 778C108 762 114 750 128 741C156 732 194 727 238 727C288 728 318 734 346 744C382 757 430 762 476 762C528 762 566 752 602 740C642 728 692 725 730 738C770 751 796 778 804 814C809 840 808 868 798 888C794 898 788 903 778 903L752 903A76 78 0 0 0 600 903L300 903C296 868 266 851 222 851C178 851 148 868 144 903L122 903C113 901 109 893 106 882Z',
+    'M106 882C92 858 90 812 102 778C108 762 114 750 128 741C156 732 194 727 238 727C280 728 306 732 326 742C346 754 356 769 392 772C430 776 492 776 530 772C572 768 592 752 618 738C652 727 694 725 730 738C770 751 796 778 804 814C809 840 808 868 798 888C794 898 788 903 778 903L752 903A76 78 0 0 0 600 903L300 903C296 868 266 851 222 851C178 851 148 868 144 903L122 903C113 901 109 893 106 882Z',
   /** Rear fender: a teardrop hung over the wheel. */
   rear: 'M106 882C92 858 90 812 102 778C108 762 118 752 134 748C176 740 214 740 246 750C306 770 344 830 356 903L300 903C296 868 266 851 222 851C178 851 148 868 144 903L122 903C113 901 109 893 106 882Z',
   /** Front fender: rises over the wheel, then one long sweep down along the door. */
@@ -237,7 +303,10 @@ const CONV = {
     'M804 814C796 780 768 756 730 748C694 742 656 748 624 768C584 794 556 832 508 858C466 880 414 892 356 896L356 903L600 903A76 78 0 0 1 752 903L778 903C788 903 794 898 798 888C808 868 809 840 804 814Z',
   /** Its trim line, stopping short of the headlight. */
   sweep: 'M744 752C740 750 735 749 730 748C694 742 656 748 624 768C584 794 556 832 508 858C466 880 414 892 366 896',
+  crown: 'M94 812C94 790 98 768 112 752C132 736 194 727 238 727C280 728 306 732 326 742M618 738C652 727 694 725 730 738C770 751 796 778 804 814',
   rearEdge: 'M134 748C176 740 214 740 246 750C306 770 344 830 356 903',
+  /** The padded edge of the cockpit, cut down at the door. */
+  roll: 'M346 748C358 755 370 764 392 766C432 770 492 770 530 766C572 762 592 747 620 734',
 } as const;
 
 function convertibleBack(car: Car): string {
@@ -258,15 +327,15 @@ function convertibleBack(car: Car): string {
     linear(id('boot'), [{ o: 0, c: lighten(soft.base, 0.5) }, { o: 0.45, c: soft.base }, { o: 1, c: soft.shade }]) +
     linear(id('cabin'), [{ o: 0, c: mix(soft.shade, soft.base, 0.5) }, { o: 1, c: mix(soft.deep, paint.deep, 0.4) }], 0, 726, 0, 790, true) +
     `</defs>` +
-    floorShadow(id, 450, 376, WHEELS.convertible.at) +
+    floorShadow(id, WHEELS.convertible.at) +
     // Far wheels and the underside, almost lost in shadow.
     fill('M170 890H740V920C680 928 230 928 170 920Z', '#33244B') +
     oval(712, 900, 52, 50, '#33244B') + oval(258, 900, 52, 50, '#33244B') +
     // Far side of the cabin.
-    fill('M300 742C400 726 540 724 640 728L650 800H300Z', url(id('cabin'))) +
-    line('M304 741C400 724 540 722 640 726', paint.base, 9) +
-    line('M304 738C400 721 540 719 640 723', paint.glint, 2.4, 0.8) +
-    seat(44, -14, 0.24) +
+    fill('M300 742C400 726 540 724 660 728L668 800H300Z', url(id('cabin'))) +
+    line('M304 741C400 724 540 722 660 726', paint.base, 9) +
+    line('M304 738C400 721 540 719 660 723', paint.glint, 2.4, 0.8) +
+    seat(84, -14, 0.24) +
     // Antenna with a heart.
     line('M156 742C152 696 146 652 136 606', metal.shade, 4) + line('M155 742C151 696 145 652 135 606', metal.light, 1.8) +
     fill(heart(134, 588, 40), mix(accent.shade, paint.base, 0.6)) + fill(heart(133, 586, 36), paint.base) + oval(126, 578, 6, 4, '#FFFFFF', 0.8, -35) +
@@ -276,19 +345,17 @@ function convertibleBack(car: Car): string {
     line('M214 716C230 698 262 690 296 690', '#FFFFFF', 4, 0.8) +
     line('M250 687C242 706 242 726 246 746', paint.shade, 9) + line('M249 687C241 706 241 726 245 746', paint.base, 6) +
     `<circle cx="244" cy="713" r="4.6" fill="${metal.base}"/><circle cx="243" cy="712" r="2" fill="${metal.glint}"/>` +
-    seat(0, 0, 0) +
+    seat(34, 0, 0) +
     // Dashboard, steering wheel with a heart, and the wraparound windscreen.
-    fill('M556 752C566 728 590 716 622 718L644 726L648 760H556Z', paint.shade) + fill('M560 744C570 726 592 718 622 720L642 727C612 722 582 728 566 746Z', paint.light) +
-    line('M540 724L588 752', INK, 9) +
-    `<g transform="rotate(24 538 722)"><ellipse cx="538" cy="722" rx="13" ry="46" fill="none" stroke="${soft.deep}" stroke-width="10"/><ellipse cx="537" cy="721" rx="13" ry="46" fill="none" stroke="${lighten(soft.base, 0.3)}" stroke-width="6.5"/></g>` +
-    fill(heart(538, 722, 24), fills.metal) +
-    fill('M604 742C594 692 576 642 556 602C566 594 588 592 598 596C618 638 636 690 646 736Z', url(id('glass'))) +
-    fill('M582 660L602 602L610 618L590 680Z', '#FFFFFF', 0.55) + fill('M594 696L618 640L622 650L599 710Z', '#FFFFFF', 0.4) +
-    line('M598 597C618 638 636 690 646 736', metal.shade, 6) + line('M597 597C617 638 635 690 645 736', metal.light, 2.6) +
+    fill('M582 760C590 730 612 716 644 717L666 726L670 776H582Z', paint.shade) + fill('M586 750C594 728 614 718 644 719L664 727C634 722 606 730 592 752Z', paint.light) +
+    steering(car, SEATING.convertible.wheel) + fill(heart(570, 716, 24), fills.metal) +
+    fill('M628 742C618 688 601 624 579 560C590 552 612 549 622 553C644 614 660 678 672 736Z', url(id('glass'))) +
+    fill('M604 634L628 566L637 594L614 668Z', '#FFFFFF', 0.55) + fill('M618 688L642 612L647 630L625 706Z', '#FFFFFF', 0.4) +
+    line('M622 553C644 614 660 678 672 736', metal.shade, 6) + line('M621 553C643 614 659 678 671 736', metal.light, 2.6) +
     // Mirror with two felt hearts swinging from it.
-    line('M572 618L566 650M574 618L582 646', metal.shade, 2) +
-    fill(heart(565, 659, 20), paint.base) + fill(heart(583, 655, 18), accent.base) +
-    fill('M552 612C552 604 588 600 592 606C596 614 590 622 578 624C564 626 552 622 552 612Z', fills.metal) + fill('M557 612C560 607 584 604 588 608C584 612 566 616 557 612Z', '#EAF6FB')
+    line('M596 576L590 608M598 576L606 604', metal.shade, 2) +
+    fill(heart(589, 617, 20), paint.base) + fill(heart(607, 613, 18), accent.base) +
+    fill('M576 570C576 562 612 558 616 564C620 572 614 580 602 582C588 584 576 580 576 570Z', fills.metal) + fill('M581 570C584 565 608 562 612 566C608 570 590 574 581 570Z', '#EAF6FB')
   );
 }
 
@@ -299,7 +366,7 @@ function convertibleFront(car: Car): string {
     `<defs>${carDefs(car, 726, 903)}${wheelDefs(car)}` +
     linear(id('fender'), [{ o: 0, c: paint.glint }, { o: 0.1, c: paint.light }, { o: 0.36, c: paint.base }, { o: 0.6, c: paint.base }, { o: 0.72, c: mix(paint.base, paint.shade, 0.7) }, { o: 0.9, c: paint.shade }, { o: 1, c: mix(paint.shade, paint.light, 0.45) }], 0, 742, 0, 903, true) +
     linear(id('door'), [{ o: 0, c: paint.light }, { o: 0.25, c: paint.base }, { o: 0.75, c: paint.shade }, { o: 1, c: paint.deep }], 0, 744, 0, 896, true) +
-    linear(id('roll'), [{ o: 0, c: '#FFFFFF' }, { o: 0.45, c: soft.base }, { o: 1, c: soft.shade }], 0, 742, 0, 772, true) +
+    linear(id('roll'), [{ o: 0, c: lighten(soft.base, 0.6) }, { o: 0.6, c: soft.base }, { o: 1, c: mix(soft.base, soft.shade, 0.6) }], 320, 734, 560, 776, true) +
     `</defs>` +
     // Wheel arches, then the wheels, then the body over them.
     fill('M594 902A82 82 0 0 1 758 902ZM138 902C142 862 176 846 222 846C268 846 302 862 306 902Z', '#2B1D42') +
@@ -307,14 +374,22 @@ function convertibleFront(car: Car): string {
     fill('M286 896H610V912C560 918 340 918 286 912Z', mix(paint.deep, '#2B1D42', 0.5)) +
     fill(CONV.body, url(id('door'))) +
     // Bonnet and rear deck catch the sky.
-    fill('M602 740C642 728 692 725 730 738C746 743 760 751 771 762C730 742 668 738 620 760C606 768 596 778 586 788C590 770 596 754 602 740Z', fills.paint) +
-    fill('M128 741C156 732 194 727 238 727C288 728 318 734 346 744C352 747 358 749 364 751C330 752 290 748 250 750C210 738 160 742 128 741Z', fills.paint) +
+    fill('M618 738C652 727 694 725 730 738C746 743 760 751 771 762C730 742 676 738 632 758C618 766 608 776 598 786C600 768 606 752 618 738Z', fills.paint) +
+    fill('M128 741C156 732 194 727 238 727C280 728 306 732 326 742C334 747 340 752 346 757C316 754 284 750 250 750C210 738 160 742 128 741Z', fills.paint) +
     // Door seams and handle.
-    line('M364 752C370 790 372 836 360 880M574 750C570 784 562 808 544 830', paint.deep, 2.6, 0.6) +
-    line('M367 753C373 790 375 836 364 876M577 750C573 784 565 808 548 828', paint.glint, 1.4, 0.45) +
+    line('M362 768C370 800 372 840 360 880M584 762C578 790 566 812 546 832', paint.deep, 2.6, 0.6) +
+    line('M365 769C373 800 375 840 364 876M587 762C581 790 569 812 550 830', paint.glint, 1.4, 0.45) +
     // Shadow the fenders cast on the door, then the fenders.
     line(CONV.sweep, paint.deep, 13, 0.14) + line(CONV.sweep, paint.deep, 8, 0.22) +
     fill(CONV.rear, url(id('fender'))) + fill(CONV.front, url(id('fender'))) +
+    modelled(car, {
+      outline: CONV.body,
+      crown: CONV.crown,
+      sill: 903,
+      wheels: at,
+      lights: [[196, 768, 96, 24, 0.7, -4], [690, 766, 92, 24, 0.7, 6], [452, 806, 110, 26, 0.4, 0], [590, 834, 64, 14, 0.45, -38], [300, 830, 16, 60, 0.35, -24]],
+      shades: [[98, 850, 34, 70, 0.55, 0], [350, 872, 60, 40, 0.4, 0], [566, 806, 60, 22, 0.35, -40], [804, 850, 30, 60, 0.55, 0]],
+    }) +
     line(CONV.rearEdge, paint.deep, 2.4, 0.45) +
     line(CONV.sweep, metal.deep, 6.5, 0.75) + line(CONV.sweep, metal.base, 4.6) + line('M716 744C686 741 654 748 624 767C584 793 556 831 508 857C478 873 440 883 402 889', metal.glint, 1.8) +
     // Gloss.
@@ -323,16 +398,15 @@ function convertibleFront(car: Car): string {
     line('M366 895H596M306 895C300 862 268 844 222 844C190 844 164 852 150 870M757 896A81 83 0 0 0 595 896', paint.light, 2.6, 0.55) +
     line('M124 806C140 790 186 778 230 788C262 796 286 814 302 838', paint.glint, 4, 0.42) + line('M652 798C678 782 712 780 742 794', paint.glint, 4, 0.42) +
     // Cockpit roll, cream piping round the opening.
-    line('M330 748C376 762 428 770 476 770C530 770 570 760 604 748', paint.deep, 9, 0.35) +
-    fill('M316 736C372 750 426 756 476 756C528 756 570 746 610 733C612 737 611 741 607 744C570 761 528 770 476 770C424 770 368 760 322 744C318 742 315 739 316 736Z', url(id('roll'))) +
-    line('M328 743C378 756 428 761 476 761C528 761 568 752 602 741', '#FFFFFF', 2.6, 0.8) +
+    `<g transform="translate(0 7)">${line(CONV.roll, paint.deep, 13, 0.32)}</g>` +
+    line(CONV.roll, soft.shade, 15) + `<g transform="translate(0 -1)">${line(CONV.roll, url(id('roll')), 12.5)}</g>` + `<g transform="translate(-0.5 -4)">${line(CONV.roll, '#FFFFFF', 2.8, 0.75)}</g>` +
     // Handle, heart mirror, near windscreen post.
-    fill('M392 797C392 790 398 787 408 787H436C444 787 448 791 448 796C448 802 442 805 432 805H406C396 805 392 803 392 797Z', paint.deep, 0.45) +
-    fill('M390 793C390 787 396 784 406 784H434C442 784 446 788 446 793C446 798 440 801 430 801H404C394 801 390 798 390 793Z', fills.metal) +
-    line('M605 742C594 692 576 642 556 602', metal.deep, 9.5) + line('M604 742C593 692 575 642 555 602', metal.base, 7) + line('M602 738C591 690 573 641 554 603', metal.glint, 2.4) +
-    line('M555 602C566 595 586 593 598 597', metal.base, 6) + line('M556 600C567 594 586 592 597 595', metal.glint, 2) +
-    line('M598 742L618 716', metal.shade, 6) +
-    fill(heart(624, 706, 38), metal.deep) + fill(heart(623, 704, 36), fills.metal) + fill(heart(623, 704, 25), '#EAF6FB') + fill('M614 700L624 694L628 702L618 710Z', '#FFFFFF', 0.9) +
+    fill('M388 811C388 804 394 801 404 801H432C440 801 444 805 444 810C444 816 438 819 428 819H402C392 819 388 817 388 811Z', paint.deep, 0.45) +
+    fill('M386 807C386 801 392 798 402 798H430C438 798 442 802 442 807C442 812 436 815 426 815H400C390 815 386 812 386 807Z', fills.metal) +
+    line('M629 742C619 688 602 624 580 560', metal.deep, 9.5) + line('M628 742C618 688 601 624 579 560', metal.base, 7) + line('M626 738C616 686 599 623 578 561', metal.glint, 2.4) +
+    line('M579 560C590 552 610 549 622 553', metal.base, 6) + line('M580 558C591 551 610 548 621 551', metal.glint, 2) +
+    line('M622 742L642 714', metal.shade, 6) +
+    fill(heart(648, 704, 38), metal.deep) + fill(heart(647, 702, 36), fills.metal) + fill(heart(647, 702, 25), '#EAF6FB') + fill('M638 698L648 692L652 700L642 708Z', '#FFFFFF', 0.9) +
     // Nose: grille edge, headlight, bumpers, heart tail light.
     fill('M797 812C811 826 812 852 804 872C793 856 790 830 797 812Z', metal.deep) + line('M799 822H802M798 832H804.5M798 842H805.5M799 852H804.5M802 861H803', metal.light, 4) +
     headlight(car, 772, 796, 21, 27) +
@@ -350,9 +424,9 @@ const BUB = {
   body:
     'M106 898C88 884 80 846 86 804C90 772 102 752 122 742L656 738C708 736 758 750 786 790C808 822 816 862 804 890C800 899 790 905 778 905L750 905A76 78 0 0 0 602 905L288 905A76 78 0 0 0 140 905L122 905Q112 904 106 898Z',
   /** Roof, pillars and window frames, windows left open. */
-  dome: 'M122 746C130 676 156 598 204 548C246 504 316 490 390 490C474 490 538 506 574 552C616 606 642 668 662 744Z',
-  doorWindow: 'M322 742V566C322 540 334 528 360 526H466C508 526 534 544 552 574C584 626 606 680 622 742Z',
-  rearWindow: 'M292 742V572C292 546 276 540 254 554C208 586 176 656 162 742Z',
+  dome: 'M122 746C128 656 150 560 200 496C244 440 316 420 390 420C474 420 540 440 578 494C620 558 646 648 662 744Z',
+  doorWindow: 'M322 742V500C322 472 334 459 360 457H470C512 457 540 478 558 514C590 578 610 660 624 742Z',
+  rearWindow: 'M292 742V506C292 478 276 471 252 488C204 524 174 622 162 742Z',
 } as const;
 
 function bubbleBack(car: Car): string {
@@ -360,30 +434,28 @@ function bubbleBack(car: Car): string {
   const lining = mix(soft.shade, '#B892CC', 0.32);
   return (
     `<defs>${carDefs(car, 700, 800)}` +
-    linear(id('lining'), [{ o: 0, c: mix(lining, '#7F5FA6', 0.4) }, { o: 1, c: lining }], 0, 500, 0, 744, true) +
-    linear(id('glass'), [{ o: 0, c: '#FFFFFF', a: 0.42 }, { o: 0.5, c: '#CFEAF6', a: 0.2 }, { o: 1, c: '#E9D7F7', a: 0.32 }], 300, 520, 560, 740, true) +
+    linear(id('lining'), [{ o: 0, c: mix(lining, '#7F5FA6', 0.4) }, { o: 1, c: lining }], 0, 432, 0, 744, true) +
+    linear(id('glass'), [{ o: 0, c: '#FFFFFF', a: 0.42 }, { o: 0.5, c: '#CFEAF6', a: 0.2 }, { o: 1, c: '#E9D7F7', a: 0.32 }], 300, 450, 560, 740, true) +
     linear(id('seat'), [{ o: 0, c: paint.light }, { o: 0.5, c: paint.base }, { o: 1, c: paint.shade }]) +
     `</defs>` +
-    floorShadow(id, 450, 376, WHEELS.bubble.at) +
+    floorShadow(id, WHEELS.bubble.at) +
     fill('M170 890H740V920C680 928 230 928 170 920Z', '#33244B') +
     oval(710, 902, 48, 48, '#33244B') + oval(248, 902, 48, 48, '#33244B') +
     // Far side of the cabin, its windows showing the world beyond.
-    `<path fill-rule="evenodd" d="M150 748C160 680 178 610 216 560C256 512 322 500 392 500C470 500 530 514 566 558C606 610 632 670 654 748ZM346 728V566C346 546 356 540 374 540H470C508 540 530 556 546 582C574 626 594 676 608 728ZM310 728V572C310 556 296 552 280 562C240 590 210 652 198 728Z" fill="${url(id('lining'))}"/>` +
-    fill('M346 728V566C346 546 356 540 374 540H470C508 540 530 556 546 582C574 626 594 676 608 728ZM310 728V572C310 556 296 552 280 562C240 590 210 652 198 728Z', url(id('glass'))) +
+    `<path fill-rule="evenodd" d="M150 748C158 660 174 564 214 504C254 446 322 432 392 432C470 432 532 446 568 498C610 562 636 648 654 748ZM346 728V500C346 480 356 473 374 473H474C512 473 536 490 552 522C580 580 598 654 610 728ZM310 728V506C310 490 296 485 280 496C240 526 208 616 198 728Z" fill="${url(id('lining'))}"/>` +
+    fill('M346 728V500C346 480 356 473 374 473H474C512 473 536 490 552 522C580 580 598 654 610 728ZM310 728V506C310 490 296 485 280 496C240 526 208 616 198 728Z', url(id('glass'))) +
     // The windscreen, wrapping round to the far pillar.
-    fill('M528 516C600 542 650 636 684 742H640Z', url(id('glass'))) + fill('M606 584L618 590L650 660L646 676Z', '#FFFFFF', 0.6) + line('M528 516C600 542 650 636 684 742', soft.shade, 10) + line('M527 515C599 541 649 635 683 742', lighten(soft.base, 0.3), 6) +
+    fill('M536 450C608 484 658 606 686 742H640Z', url(id('glass'))) + fill('M612 540L624 550L654 636L650 654Z', '#FFFFFF', 0.6) + line('M536 450C608 484 658 606 686 742', soft.shade, 10) + line('M535 449C607 483 657 605 685 742', lighten(soft.base, 0.3), 6) +
     // Back seat, driver's seat, dashboard and steering wheel.
     fill('M176 760C172 714 178 690 198 680C230 668 272 672 288 684C298 694 300 720 300 760Z', url(id('seat'))) + line('M214 682C208 706 208 730 212 752M248 678C246 704 248 730 250 752', paint.deep, 2.4, 0.4) +
     fill('M296 766C290 712 292 662 306 638C318 620 352 618 366 634C382 658 388 716 392 766Z', paint.deep) +
     fill('M300 766C294 712 296 664 309 641C320 625 350 624 362 638C376 662 382 716 386 766Z', url(id('seat'))) +
     line('M300 736C294 700 296 664 309 641C320 625 350 624 362 638C372 654 378 686 381 716', lighten(soft.base, 0.3), 4.5) +
-    fill('M566 756C572 726 596 712 632 716L652 756Z', paint.shade) + fill('M570 740C578 722 600 714 632 718L638 728C612 720 588 726 574 744Z', paint.light) +
-    line('M536 716L588 750', INK, 9) +
-    `<g transform="rotate(24 534 712)"><ellipse cx="534" cy="712" rx="12" ry="42" fill="none" stroke="${soft.deep}" stroke-width="10"/><ellipse cx="533" cy="711" rx="12" ry="42" fill="none" stroke="${lighten(soft.base, 0.3)}" stroke-width="6.5"/></g>` +
-    `<circle cx="535" cy="712" r="9" fill="${accent.base}"/>` +
+    fill('M578 756C584 726 606 712 640 716L660 756Z', paint.shade) + fill('M582 740C590 722 610 714 640 718L646 728C620 720 598 726 586 744Z', paint.light) +
+    steering(car, SEATING.bubble.wheel) + `<circle cx="557" cy="706" r="9" fill="${accent.base}"/>` +
     // Mirror with a daisy on a string.
-    line('M556 588L552 622', metal.shade, 2) + daisy(551, 634, 15, '#FFFFFF', accent.base, 10, 8) +
-    fill('M534 580C534 572 566 568 572 574C576 582 570 590 558 592C546 594 534 590 534 580Z', fills.metal) + fill('M539 580C542 575 564 572 568 576C564 580 548 584 539 580Z', '#EAF6FB')
+    line('M562 530L558 566', metal.shade, 2) + daisy(557, 578, 15, '#FFFFFF', accent.base, 10, 8) +
+    fill('M540 522C540 514 572 510 578 516C582 524 576 532 564 534C552 536 540 532 540 522Z', fills.metal) + fill('M545 522C548 517 570 514 574 518C570 522 554 526 545 522Z', '#EAF6FB')
   );
 }
 
@@ -428,26 +500,37 @@ function bubbleFront(car: Car): string {
   const arch = (x: number): string => `M${x - 86} 905C${x - 90} 846 ${x - 52} 808 ${x} 808C${x + 52} 808 ${x + 90} 846 ${x + 86} 905`;
   return (
     `<defs>${carDefs(car, 738, 905)}${wheelDefs(car)}` +
-    linear(id('dome'), [{ o: 0, c: '#FFFFFF' }, { o: 0.22, c: lighten(soft.base, 0.35) }, { o: 0.6, c: soft.base }, { o: 1, c: mix(soft.shade, soft.base, 0.35) }], 0, 488, 0, 746, true) +
-    linear(id('pane'), [{ o: 0, c: '#FFFFFF', a: 0.5 }, { o: 0.55, c: '#CDEBF2', a: 0.3 }, { o: 1, c: '#DCCBF0', a: 0.46 }], 160, 540, 300, 742, true) +
+    linear(id('dome'), [{ o: 0, c: '#FFFFFF' }, { o: 0.22, c: lighten(soft.base, 0.35) }, { o: 0.6, c: soft.base }, { o: 1, c: mix(soft.shade, soft.base, 0.35) }], 0, 418, 0, 746, true) +
+    linear(id('pane'), [{ o: 0, c: '#FFFFFF', a: 0.5 }, { o: 0.55, c: '#CDEBF2', a: 0.3 }, { o: 1, c: '#DCCBF0', a: 0.46 }], 160, 480, 300, 742, true) +
     linear(id('flare'), [{ o: 0, c: paint.light }, { o: 0.25, c: paint.base }, { o: 0.75, c: mix(paint.base, paint.shade, 0.7) }, { o: 1, c: paint.shade }], 0, 806, 0, 905, true) +
     `</defs>` +
-    picnic(car) +
+    `<g transform="translate(53 3.5) scale(0.86)">${picnic(car)}</g>` +
     fill('M594 904A82 82 0 0 1 758 904ZM132 904A82 82 0 0 1 296 904Z', '#2B1D42') +
     at.map((q) => wheel(car, 'bubble', q, r)).join('') +
     fill('M286 898H610V912C560 918 340 918 286 912Z', mix(paint.deep, '#2B1D42', 0.5)) +
     // Roof and window frames.
-    fill(BUB.rearWindow, url(id('pane'))) + fill('M176 716L232 584L252 566L194 730Z', '#FFFFFF', 0.5) + fill('M206 734L266 562L276 562L220 736Z', '#FFFFFF', 0.34) +
+    fill(BUB.rearWindow, url(id('pane'))) + fill('M174 716L230 526L252 504L194 730Z', '#FFFFFF', 0.5) + fill('M206 734L266 500L277 498L220 736Z', '#FFFFFF', 0.34) +
     `<path fill-rule="evenodd" d="${BUB.dome}${BUB.doorWindow}${BUB.rearWindow}" fill="${url(id('dome'))}"/>` +
+    // The roof is an egg: lit on the crown, dusk on its far shoulder, a last bit of sun along the edge.
+    `<defs><clipPath id="${id('shell')}"><path clip-rule="evenodd" d="${BUB.dome}${BUB.doorWindow}${BUB.rearWindow}"/></clipPath>${radial(id('lit'), fade('#FFFFFF', 1))}${radial(id('shy'), fade(soft.deep, 1))}</defs>` +
+    `<g clip-path="${url(id('shell'))}">${oval(640, 640, 70, 170, url(id('shy')), 0.75, -18)}${oval(140, 690, 40, 110, url(id('shy')), 0.4, 14)}${oval(307, 610, 34, 150, url(id('shy')), 0.3)}${oval(330, 446, 170, 30, url(id('lit')), 0.9, -4)}${softLine(id('shellRim'), 'M480 430C520 438 556 462 578 494C620 558 646 648 662 744', '#FFD9A0', 6, 0.9, 2, 5)}</g>` +
     line(`${BUB.doorWindow}${BUB.rearWindow}`, mix(paint.deep, INK, 0.3), 4.5, 0.85) + line(`${BUB.doorWindow}${BUB.rearWindow}`, metal.light, 1.8) +
-    fill('M214 552C254 512 320 500 390 500C462 500 520 512 552 544C516 520 460 511 390 511C322 511 262 522 214 552Z', '#FFFFFF', 0.95) +
-    line('M126 736C136 670 160 602 206 554', '#FFFFFF', 3, 0.7) + line('M576 562C614 614 638 672 656 734', soft.deep, 3, 0.35) +
-    line('M307 528V742', soft.deep, 2, 0.45) +
+    fill('M212 498C252 446 320 431 390 431C464 431 524 446 556 488C518 456 460 443 390 443C322 443 260 456 212 498Z', '#FFFFFF', 0.95) +
+    line('M126 736C133 652 156 560 203 503', '#FFFFFF', 3, 0.7) + line('M580 506C618 568 642 648 656 734', soft.deep, 3, 0.35) +
+    line('M307 460V742', soft.deep, 2, 0.45) +
     // Body.
     fill(BUB.body, fills.paint) +
     line('M320 748C318 800 320 850 332 896M618 748C612 786 604 812 596 836', paint.deep, 2.6, 0.6) + line('M323 750C321 800 323 850 335 894M621 750C615 786 607 812 599 834', paint.glint, 1.4, 0.45) +
     fill(`${arch(676)}L752 905A76 78 0 0 0 602 905Z`, url(id('flare'))) + fill(`${arch(214)}L288 905A76 78 0 0 0 140 905Z`, url(id('flare'))) +
     line(arch(676), paint.deep, 2.4, 0.32) + line(arch(214), paint.deep, 2.4, 0.32) +
+    modelled(car, {
+      outline: BUB.body,
+      crown: 'M90 800C92 772 104 752 122 742M656 738C708 736 758 750 786 790C798 806 804 824 806 842',
+      sill: 905,
+      wheels: at,
+      lights: [[204, 830, 66, 13, 0.55, -5], [668, 830, 62, 13, 0.55, -3], [470, 780, 150, 22, 0.5, 0], [180, 776, 90, 20, 0.6, -6], [712, 764, 74, 18, 0.65, 14]],
+      shades: [[88, 860, 30, 66, 0.5, 0], [330, 880, 70, 34, 0.4, 0], [570, 880, 60, 34, 0.4, 0], [810, 858, 26, 60, 0.5, 0]],
+    }) +
     // Gloss.
     fill('M104 790C112 768 130 761 160 759C214 757 262 757 304 758C250 764 176 772 138 790C116 800 106 816 104 836C98 820 98 804 104 790Z', url(id('gloss'))) + fill('M328 758C420 755 520 754 610 755C606 764 603 770 598 776C510 766 420 764 328 768Z', url(id('gloss')), 0.85) + fill('M628 754C680 750 728 758 758 782C728 772 676 768 620 776C624 768 626 760 628 754Z', url(id('gloss'))) +
     // Pinstripe and chrome belt.
@@ -560,6 +643,13 @@ function discoBall(id: Id, x: number, y: number, r: number): string {
   );
 }
 
+/** A rubber duck in driving goggles. Nobody has told it which car it is not coming in. */
+const racingDuck = (id: Id, x: number, y: number): string =>
+  `<defs>${radial(id('duck'), [{ o: 0, c: '#FFF3B4' }, { o: 0.5, c: '#FFDC6C' }, { o: 1, c: '#E59A45' }], 0.5, 0.5, 0.66, 0.34, 0.26)}</defs><g transform="translate(${x} ${y})">` +
+  fill('M-27 -20C-28 -6 -18 0 -2 0C16 0 25 -8 22 -20C12 -24 4 -22 -4 -22C-14 -22 -20 -18 -27 -20Z', url(id('duck'))) + oval(9, -30, 15, 14, url(id('duck'))) + fill('M-14 -14C-10 -5 4 -5 7 -13C0 -18 -8 -18 -14 -14Z', '#F0AE45', 0.8) +
+  fill('M-7 -33C-8 -52 26 -52 25 -34C16 -39 4 -39 -7 -33Z', HUE.roseDeep) + line('M-6 -31H25', '#5B3A66', 4) + oval(4, -31, 6.6, 6.4, '#F4D27A') + oval(17, -31, 6.6, 6.4, '#F4D27A') + oval(4, -31, 4.4, 4.3, '#5E4A86') + oval(17, -31, 4.4, 4.3, '#5E4A86') + line('M2 -33l2 -1.4M15 -33l2 -1.4', '#FFFFFF', 2) +
+  fill('M5 -25C10 -28 18 -27 22 -23C16 -18 8 -19 5 -25Z', '#F6934F') + `</g>`;
+
 /** Shelf with everything a well-loved garage collects. */
 function shelves(id: Id): string {
   const board = (x: number, y: number, w: number): string =>
@@ -591,7 +681,7 @@ function shelves(id: Id): string {
     leaves([[180, 474, 34, -90, 1], [180, 474, 34, -130, 0], [180, 474, 32, -50, 2], [176, 476, 30, -165, 2], [184, 476, 28, -15, 0], [168, 482, 26, 130, 1], [162, 498, 26, 100, 0], [194, 482, 26, 50, 1], [200, 500, 26, 82, 2], [202, 522, 24, 96, 0], [204, 542, 22, 84, 1], [160, 518, 22, 88, 2]]) +
     // Lower shelf: paint tins, a radio.
     board(62, 640, 210) + can(74, 600, HUE.rose) + can(120, 600, '#8FD3C8') +
-    `<rect x="176" y="592" width="84" height="48" rx="11" fill="#FFE1B4"/><rect x="176" y="622" width="84" height="18" rx="9" fill="#F2B98C"/>` + `<circle cx="201" cy="614" r="14" fill="#8E77BE"/><circle cx="201" cy="614" r="8" fill="#B9A3DC"/>` + `<rect x="222" y="602" width="30" height="10" rx="4" fill="#FFF9EC"/>` + `<circle cx="229" cy="624" r="5" fill="${HUE.roseDeep}"/><circle cx="246" cy="624" r="5" fill="${HUE.mintDeep}"/>` + line('M250 592L268 556', '#B9A3DC', 3)
+    `<rect x="176" y="592" width="84" height="48" rx="11" fill="#FFE1B4"/><rect x="176" y="622" width="84" height="18" rx="9" fill="#F2B98C"/>` + `<circle cx="201" cy="614" r="14" fill="#8E77BE"/><circle cx="201" cy="614" r="8" fill="#B9A3DC"/>` + `<rect x="222" y="602" width="30" height="10" rx="4" fill="#FFF9EC"/>` + `<circle cx="229" cy="624" r="5" fill="${HUE.roseDeep}"/><circle cx="246" cy="624" r="5" fill="${HUE.mintDeep}"/>` + line('M250 592L268 556', '#B9A3DC', 3) + racingDuck(id, 210, 593)
   );
 }
 
@@ -652,7 +742,7 @@ function garageBg(ctx: ArtContext): string {
     linear(id('floor'), [{ o: 0, c: mix(HUE.tileLight, HUE.wall, 0.25) }, { o: 1, c: HUE.tileLight }], 0, wallFoot, 0, 990, true) +
     linear(id('rose'), [{ o: 0, c: mix(HUE.tileRose, HUE.dusk, 0.22) }, { o: 1, c: HUE.tileRose }], 0, wallFoot, 0, 990, true) +
     radial(id('corner'), [{ o: 0, c: HUE.shadow, a: 0 }, { o: 0.66, c: HUE.shadow, a: 0 }, { o: 1, c: HUE.shadow, a: 0.36 }]) +
-    radial(id('neon'), fade('#FF9DBB', 0.5)) +
+    radial(id('neon'), fade('#FF9DBB', 0.5)) + radial(id('pool'), fade('#FFF6DC', 0.85)) +
     `</defs>` +
     `<rect width="900" height="1200" fill="${HUE.wall}"/>` +
     `<rect x="${l - 10}" y="${t - 10}" width="${r - l + 20}" height="${wallFoot - t + 10}" fill="${url(id('wall'))}"/>` +
@@ -666,7 +756,7 @@ function garageBg(ctx: ArtContext): string {
     `<rect x="${l - 10}" y="${wallFoot - 18}" width="${r - l + 20}" height="18" fill="${mix(HUE.trim, HUE.glow, 0.25)}"/>` + line(`M${l - 10} ${wallFoot - 17}H${r + 10}`, '#FFFFFF', 2, 0.8) +
     `<rect x="${l - 10}" y="${wallFoot}" width="${r - l + 20}" height="140" fill="${url(id('floor'))}"/>` + fill(tiles, url(id('rose'))) +
     `<rect x="${l - 10}" y="${wallFoot}" width="${r - l + 20}" height="9" fill="${HUE.shadow}" fill-opacity="0.24"/>` +
-    oval(450, 900, 300, 26, '#FFFFFF', 0.2) +
+    oval(450, 906, 400, 60, url(id('pool'))) + oval(450, 878, 250, 15, url(id('pool'))) +
     // Darker corners, then the lights on top.
     oval(450, 640, 560, 470, url(id('corner'))) +
     lights(id, 36, 344, 470, 336, 44, 9) + lights(id, 470, 336, 880, 352, 36, 8) +
@@ -886,10 +976,19 @@ export function spinningHub(ctx: ArtContext): { at: readonly Point[]; r: number;
 
 const carLayer = (ctx: ArtContext, layer: string, art: Record<CarLook['style'], (car: Car) => string>): string => art[ctx.car.style](makeCar(ctx, layer));
 
+/** Where the bow sits on each bonnet, and its size. */
+const BOW: Record<CarLook['style'], readonly [x: number, y: number, k: number]> = { convertible: [702, 740, 0.96], bubble: [716, 748, 0.8] };
+
+const carFront = (ctx: ArtContext): string => {
+  const { id, soft, accent } = makeCar(ctx, 'carFront');
+  const bow = (): string => giftBow(id, ctx.car.style === 'convertible' ? { ...soft, base: lighten(soft.base, 0.4), light: '#FFFDF6', glint: '#FFFFFF' } : accent, ...BOW[ctx.car.style]);
+  return carLayer(ctx, 'carFront', { convertible: convertibleFront, bubble: bubbleFront }) + (ctx.pose === 'drive' ? '' : bow());
+};
+
 export const garageLayers: LayerDef[] = [
   { id: 'garageBg', z: 0, bounds: () => FULL_STAGE, build: garageBg },
   { id: 'carBack', z: 10, bounds: () => CAR_BOX, build: (c) => carLayer(c, 'carBack', { convertible: convertibleBack, bubble: bubbleBack }), uses: (c) => c.car },
-  { id: 'carFront', z: 20, bounds: () => CAR_BOX, build: (c) => carLayer(c, 'carFront', { convertible: convertibleFront, bubble: bubbleFront }), uses: (c) => c.car },
+  { id: 'carFront', z: 20, bounds: () => CAR_BOX, build: carFront, uses: (c) => [c.car, c.pose] },
   { id: 'garageDoor', z: 30, bounds: () => DOOR, build: garageDoor },
   { id: 'garageFront', z: 40, bounds: () => FULL_STAGE, build: garageFront },
 ];

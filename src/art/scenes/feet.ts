@@ -1,6 +1,6 @@
 /**
- * The pedicure: her two feet from above, side by side on a fluffy lilac towel, a foot bath and tea
- * lights at the edge of the picture. One foot is drawn as data and mirrored; the light never is, so
+ * The pedicure: her two feet from above, side by side on a fluffy lilac towel. The rubber duck has
+ * taken over the foot bath: towel turban, cucumber eyes, and its own pedicure in her colour. One foot is drawn as data and mirrored; the light never is, so
  * both are lit from the upper left. The nails are the same kit as the fingers, cut to a soft square.
  *
  * @author Krish Kowli
@@ -13,6 +13,7 @@ import { feather, puff } from '../layers/skin';
 import { linear, n, radial, sid, url } from '../svg';
 import type { ArtContext, LayerDef, Point } from '../types';
 import { bareTargets, bone, bottle, bow, clipped, curve, fill, filed, filedTargets, flower, fluffy, GOLD, GOLD_DARK, leaf, nailLayers, petalDrop, pile, robeTones, seeded, softEdge, stroke, tuftTile, type Bone, type Digit, type Id, type NailSpot } from './hands';
+import { DUCK } from './legs';
 
 const WHITE = '#FFFFFF';
 const LILAC = '#BFA8E0';
@@ -23,11 +24,11 @@ const DUSK = '#4E3A7A';
 
 /** The foot on the right, big toe first. The other one is its mirror image. */
 const TOES: readonly Digit[] = [
-  { nail: { x: 534, y: 446, w: 94, h: 96, deg: 2, grow: 28, lean: 2, cut: 'square' }, root: { x: 526, y: 740 }, half: 57, web: [590, 564], flare: 1.02, reach: 57 },
-  { nail: { x: 632, y: 464, w: 58, h: 64, deg: 3, grow: 25, lean: -2, cut: 'square' }, root: { x: 612, y: 718 }, half: 36.5, web: [564, 574], flare: 0.97, reach: 39 },
-  { nail: { x: 707, y: 496, w: 55, h: 60, deg: 6, grow: 28, lean: 2, cut: 'square' }, root: { x: 674, y: 724 }, half: 35, web: [574, 600], flare: 0.97, reach: 37 },
-  { nail: { x: 774, y: 538, w: 52, h: 56, deg: 9, grow: 23, lean: 2, cut: 'square' }, root: { x: 729, y: 740 }, half: 33.5, web: [600, 638], flare: 0.97, reach: 35 },
-  { nail: { x: 834, y: 594, w: 48, h: 52, deg: 13, grow: 20, lean: 1, cut: 'square' }, root: { x: 778, y: 774 }, half: 32, web: [638, 656], flare: 0.99, reach: 33 },
+  { nail: { x: 524, y: 442, w: 100, h: 106, deg: 1, grow: 28, lean: 2, cut: 'square' }, root: { x: 520, y: 750 }, half: 58, web: [600, 584], flare: 1.02, reach: 62 },
+  { nail: { x: 623, y: 474, w: 67, h: 82, deg: 3, grow: 25, lean: -2, cut: 'square' }, root: { x: 607, y: 734 }, half: 40, web: [584, 598], flare: 0.97, reach: 49 },
+  { nail: { x: 703, y: 511, w: 64, h: 78, deg: 6, grow: 27, lean: 2, cut: 'square' }, root: { x: 676, y: 742 }, half: 38.5, web: [598, 626], flare: 0.97, reach: 47 },
+  { nail: { x: 776, y: 562, w: 62, h: 74, deg: 9, grow: 23, lean: 2, cut: 'square' }, root: { x: 736, y: 762 }, half: 37.5, web: [626, 668], flare: 0.97, reach: 45 },
+  { nail: { x: 840, y: 626, w: 58, h: 68, deg: 12, grow: 20, lean: 1, cut: 'square' }, root: { x: 790, y: 800 }, half: 35.5, web: [668, 690], flare: 0.99, reach: 42 },
 ];
 
 const flipDigit = (d: Digit): Digit => ({ ...d, nail: { ...d.nail, x: 900 - d.nail.x, deg: -d.nail.deg, lean: -d.nail.lean }, root: { x: 900 - d.root.x, y: d.root.y } });
@@ -41,13 +42,13 @@ const BONES: readonly Bone[] = TOES.map(bone);
 /** One foot as a single line: ankle, instep, round every toe, and down the outer side. */
 const FOOT: readonly Point[] = (() => {
   const webs: readonly (readonly Point[])[] = [
-    [{ x: 594, y: 590 }],
-    [{ x: 665, y: 600 }],
-    [{ x: 732, y: 628 }],
-    [{ x: 791, y: 668 }],
-    [{ x: 850, y: 724 }, { x: 833, y: 812 }, { x: 802, y: 902 }, { x: 774, y: 986 }, { x: 766, y: 1056 }, { x: 770, y: 1130 }],
+    [{ x: 583, y: 610 }],
+    [{ x: 656, y: 622 }],
+    [{ x: 726, y: 652 }],
+    [{ x: 790, y: 696 }],
+    [{ x: 856, y: 752 }, { x: 840, y: 832 }, { x: 806, y: 912 }, { x: 774, y: 986 }, { x: 766, y: 1056 }, { x: 770, y: 1130 }],
   ];
-  const pts: Point[] = [{ x: 526, y: 1130 }, { x: 530, y: 1056 }, { x: 526, y: 986 }, { x: 514, y: 902 }, { x: 494, y: 812 }, { x: 474, y: 724 }];
+  const pts: Point[] = [{ x: 526, y: 1130 }, { x: 530, y: 1056 }, { x: 526, y: 986 }, { x: 514, y: 902 }, { x: 486, y: 812 }, { x: 465, y: 724 }];
   TOES.forEach((f, i) => {
     const b = BONES[i] as Bone;
     pts.push(...b.left.filter((p) => p.y < f.web[0]), ...b.cap, ...b.right.filter((p) => p.y < f.web[1]), ...(webs[i] ?? []));
@@ -71,7 +72,7 @@ function foot(ctx: ArtContext, id: Id, side: 'left' | 'right'): string {
   const defs =
     `<path id="${my('foot')}" d="${outline}"/><clipPath id="${my('all')}"><use href="#${my('foot')}"/></clipPath>` +
     linear(my('crease'), [{ o: 0, c: shade, a: 0 }, { o: 0.4, c: shade, a: 0.8 }, { o: 1, c: shade, a: 0.8 }]) +
-    linear(my('melt'), [{ o: 0, c: skin.base, a: 0 }, { o: 0.45, c: skin.base, a: 0.55 }, { o: 1, c: skin.base }], x(570), 570, x(606), 730, true) +
+    linear(my('melt'), [{ o: 0, c: skin.base, a: 0 }, { o: 0.45, c: skin.base, a: 0.55 }, { o: 1, c: skin.base }], x(574), 590, x(606), 736, true) +
     bones
       .map((b, i) => {
         const p = b.at(0.7);
@@ -152,7 +153,7 @@ function foot(ctx: ArtContext, id: Id, side: 'left' | 'right'): string {
     clipped(
       my('all'),
       // Whatever shows between two toes below the webbing is a crease.
-      `<rect x="${flip ? 96 : 578}" y="545" width="226" height="190" fill="${url(my('crease'))}"/>` +
+      `<rect x="${flip ? 92 : 566}" y="566" width="242" height="190" fill="${url(my('crease'))}"/>` +
         bones.map(toe).join('') +
         `<path d="M${x(430)} 570H${x(900)}V1200H${x(430)}Z" fill="${url(my('melt'))}"/>` +
         back +
@@ -240,7 +241,58 @@ function bath(id: Id, x: number, y: number, r: number): string {
     `<circle cx="${x}" cy="${y}" r="${n(r * 0.965)}" fill="none" stroke="${GOLD}" stroke-width="4"/>` +
     `<circle cx="${x}" cy="${y}" r="${n(r * 0.86)}" fill="${url(id('well'))}"/>` +
     `<circle cx="${x}" cy="${y}" r="${n(r * 0.8)}" fill="${url(id('water'))}"/>` +
-    stroke(ripple(0.68, 200, 268) + ripple(0.52, 188, 250) + ripple(0.6, 20, 72) + ripple(0.4, 8, 66), WHITE, 4, 0.6)
+    stroke(ripple(0.7, 200, 250) + ripple(0.56, 96, 160) + ripple(0.7, 20, 58), WHITE, 4, 0.6)
+  );
+}
+
+/** The duck from the tub, off duty in the foot bath: wings on the rim, feet up, toes done to match hers. */
+function spaDuck(id: Id, x: number, y: number, polish: string): string {
+  const cucumber = (cx: number, cy: number, deg: number): string =>
+    `<g transform="translate(${cx} ${cy}) rotate(${deg})"><circle cx="1.5" cy="3" r="18" fill="${DUCK.deep}" fill-opacity="0.5"/><circle r="18" fill="#4F9E58"/><circle r="15.2" fill="#D8F0B4"/><circle r="10.5" fill="#C0E495"/>` +
+    [0, 60, 120, 180, 240, 300].map((a) => `<ellipse cx="0" cy="-6.5" rx="1.700" ry="3.2" fill="#F6FBE4" transform="rotate(${a})"/>`).join('') +
+    `<path d="M-11 -7A13 13 0 0 1 -2 -13" fill="none" stroke="${WHITE}" stroke-width="3" stroke-linecap="round" stroke-opacity="0.9"/></g>`;
+  // Three webbed toes hang over the rim, a painted nail on each.
+  const paddle = (cx: number, deg: number): string =>
+    `<g transform="translate(${cx} 92) rotate(${deg})">` +
+    `<path d="M-9 -26C-10 -8 -24 8 -33 28C-36 40 -22 44 -17 36C-12 46 10 46 15 36C22 44 36 40 33 28C24 8 10 -8 9 -26Z" fill="${DUCK.beakDark}" transform="translate(2 5)" fill-opacity="0.45"/>` +
+    `<path d="M-9 -26C-10 -8 -24 8 -33 28C-36 40 -22 44 -17 36C-12 46 10 46 15 36C22 44 36 40 33 28C24 8 10 -8 9 -26Z" fill="${url(id('paddle'))}"/>` +
+    `<path d="M-4 -8Q-14 10 -23 24M0 -6V26M4 -8Q14 10 23 24" fill="none" stroke="${DUCK.beakDark}" stroke-width="2.600" stroke-linecap="round" stroke-opacity="0.65"/>` +
+    [[-25, 32, 24], [0, 37, 0], [25, 32, -24]]
+      .map(([px, py, a]) => `<g transform="translate(${px} ${py}) rotate(${a})"><rect x="-8.5" y="-9" width="17" height="19" rx="8" fill="${polish}" stroke="${darken(polish, 0.35)}" stroke-width="1.600"/><path d="M-4 -3.500V2" stroke="${WHITE}" stroke-width="3" stroke-linecap="round"/></g>`)
+      .join('') +
+    `</g>`;
+  const wing = (s: number): string =>
+    `<path d="M${s * 34} 8C${s * 58} -10 ${s * 92} -14 ${s * 122} -2C${s * 134} 4 ${s * 128} 18 ${s * 114} 18C${s * 92} 20 ${s * 66} 34 ${s * 40} 42Z" fill="${url(id('duck'))}"/>` +
+    `<path d="M${s * 104} 8Q${s * 116} 7 ${s * 122} 4M${s * 92} 12Q${s * 104} 15 ${s * 112} 13" fill="none" stroke="${DUCK.deep}" stroke-width="2.600" stroke-linecap="round" stroke-opacity="0.7"/>`;
+  return (
+    `<defs>` +
+    radial(id('duck'), [{ o: 0, c: DUCK.lit }, { o: 0.45, c: DUCK.body }, { o: 0.85, c: DUCK.shade }, { o: 1, c: DUCK.deep }], 0.38, 0.28, 0.86) +
+    linear(id('belly'), [{ o: 0, c: mix(DUCK.body, '#A9E0DC', 0.25) }, { o: 1, c: mix(DUCK.body, '#79C2C8', 0.72) }]) +
+    linear(id('paddle'), [{ o: 0, c: DUCK.beakDark }, { o: 0.5, c: DUCK.beak }, { o: 1, c: lighten(DUCK.beak, 0.3) }]) +
+    linear(id('bill'), [{ o: 0, c: lighten(DUCK.beak, 0.4) }, { o: 0.5, c: DUCK.beak }, { o: 1, c: DUCK.beakDark }]) +
+    linear(id('wrap'), [{ o: 0, c: '#FFE3EC' }, { o: 0.55, c: '#F9B4C9' }, { o: 1, c: '#E88FAE' }], 0.1, 0, 0.8, 1) +
+    `</defs>` +
+    `<g transform="translate(${x} ${y})">` +
+    // Under water: the belly, paler and bluer.
+    `<ellipse cx="0" cy="34" rx="58" ry="50" fill="${url(id('belly'))}"/>` +
+    `<path d="M-56 26C-60 -8 -34 -22 0 -22C34 -22 60 -8 56 26C36 36 -36 36 -56 26Z" fill="${url(id('duck'))}"/>` +
+    `<path d="M-60 26C-38 38 38 38 60 26" fill="none" stroke="${WHITE}" stroke-width="4.5" stroke-linecap="round" stroke-opacity="0.9"/>` +
+    wing(-1) + wing(1) +
+    paddle(-37, 9) + paddle(37, -9) +
+    `<ellipse cx="2" cy="2" rx="36" ry="10" fill="${DUCK.deep}" fill-opacity="0.45"/>` +
+    `<ellipse cx="0" cy="-34" rx="50" ry="42" fill="${url(id('duck'))}"/>` +
+    `<ellipse cx="-37" cy="-14" rx="9" ry="6" fill="#FF9A8A" fill-opacity="0.75"/><ellipse cx="38" cy="-14" rx="9" ry="6" fill="#FF9A8A" fill-opacity="0.75"/>` +
+    // The turban, twisted up at the front.
+    `<path d="M-51 -46C-58 -78 -34 -98 0 -98C34 -98 58 -78 51 -46C34 -62 -34 -62 -51 -46Z" fill="${url(id('wrap'))}"/>` +
+    `<path d="M-46 -56C-30 -84 -14 -84 -2 -76M46 -56C32 -82 16 -86 6 -78M-32 -84Q-18 -94 -4 -88" fill="none" stroke="#D67598" stroke-width="3" stroke-linecap="round" stroke-opacity="0.65"/>` +
+    `<path d="M-15 -76C-20 -96 -6 -108 6 -104C20 -100 20 -84 14 -74C6 -66 -8 -66 -15 -76Z" fill="${url(id('wrap'))}" stroke="#D67598" stroke-width="2.400" stroke-opacity="0.6"/>` +
+    `<path d="M-6 -92Q4 -98 8 -88" fill="none" stroke="#D67598" stroke-width="3" stroke-linecap="round" stroke-opacity="0.65"/>` +
+    cucumber(-20, -38, 12) + cucumber(21, -39, -20) +
+    // A closed bill with a very satisfied corner on each side.
+    `<path d="M-27 -14C-20 -26 -8 -27 0 -24C8 -27 20 -26 27 -14C22 -1 10 3 0 3C-10 3 -22 -1 -27 -14Z" fill="${url(id('bill'))}"/>` +
+    `<path d="M-30 -18Q-26 -11 -18 -9Q0 -4 18 -9Q26 -11 30 -18" fill="none" stroke="#A8481C" stroke-width="3" stroke-linecap="round"/>` +
+    `<path d="M-14 -19Q-6 -22 2 -20" fill="none" stroke="${WHITE}" stroke-width="3" stroke-linecap="round" stroke-opacity="0.8"/>` +
+    `</g>`
   );
 }
 
@@ -300,10 +352,10 @@ function floor(ctx: ArtContext): string {
     `<rect width="900" height="1200" fill="#C3DCD5"/>` +
     tiles() +
     `<rect width="900" height="1200" fill="${url(id('light'))}"/>` +
-    bath(id, 88, 62, 172) +
-    petalDrop(80, 100, 24, 30, '#F9B9CD') +
-    petalDrop(148, 48, 20, 120, '#FBD0DC') +
-    petalDrop(28, 140, 18, -50, '#FBD0DC') +
+    bath(id, 142, 100, 144) +
+    petalDrop(56, 66, 18, 30, '#F9B9CD') +
+    petalDrop(228, 158, 16, 120, '#FBD0DC') +
+    spaDuck(id, 142, 118, ctx.nails.color) +
     leaf(806, 104, 104, 152) +
     leaf(836, 130, 92, 118) +
     flower(id, 834, 98, 70, 20, 7, '#F6B6CC') +
@@ -326,7 +378,7 @@ export const toeTargets = (_ctx: ArtContext): TargetShape[] => filedTargets(NAIL
 export const bareToeTargets = (_ctx: ArtContext): TargetShape[] => bareTargets(NAILS);
 
 export const feetLayers: LayerDef[] = [
-  { id: 'feetBg', z: 0, bounds: () => FULL_STAGE, build: floor },
+  { id: 'feetBg', z: 0, bounds: () => FULL_STAGE, build: floor, uses: (c) => c.nails.color },
   { id: 'feetSkin', z: 10, bounds: () => FULL_STAGE, build: feet },
   ...nailLayers(NAILS, { bare: 'toesBare', shaped: 'toesShaped', old: 'toesOld', cuticles: 'toesCuticles', base: 'toesBase', color: 'toesColor', art: 'toesArt', top: 'toesTop' }),
 ];

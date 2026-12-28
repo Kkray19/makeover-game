@@ -9,7 +9,7 @@ import { darken, lighten, luminance, mix } from '../color';
 import { pointInPoly, polyBounds } from '../shapes';
 import { linear, n, radial, sid, url } from '../svg';
 import type { ArtContext, Eye, Geometry, LayerDef, Point, Rect } from '../types';
-import { eyeFrame, lowerLid, ribbon, sampleLine, seeded, shift, smoothstep, type Sample } from './eyes';
+import { clamp01, eyeFrame, lowerLid, ribbon, sampleLine, seeded, shift, smoothstep, type Sample } from './eyes';
 import { feather, puff } from './skin';
 
 type Random = (lo?: number, hi?: number) => number;
@@ -47,14 +47,20 @@ function unevenSkin(ctx: ArtContext): string {
   const red = mix(mix(skin.blush, skin.pimple, 0.3), lighten(mix(skin.blush, skin.pimple, 0.35), 0.06), depth);
   const dull = mix(skin.shade, '#A98AB4', 0.3);
   const k = 0.27 + 0.2 * depth;
+  // Many small blotches overlap here, so they are flat copies that shrink: stacked gradients would show a weave.
+  const blotch = (x: number, y: number, rx: number, ry: number, a: number, deg: number): string => {
+    const rings = [0.98, 0.9, 0.81, 0.71, 0.6, 0.48].map((r) => `<ellipse rx="${n(rx * r)}" ry="${n(ry * r)}"/>`).join('');
+    return `<g transform="translate(${n(x)} ${n(y)}) rotate(${n(deg)})" fill-opacity="${(1 - (1 - a) ** (1 / 6)).toFixed(4)}">${rings}</g>`;
+  };
   const marks: string[] = [];
+  const spots: string[] = [];
   const zone = (x: number, y: number, rx: number, ry: number, a: number, count: number, lean = 0): void => {
     marks.push(puff(id('red'), x, y, rx, ry, a * k, lean));
     for (let i = 0; i < count; i++) {
       const t = rnd(0, Math.PI * 2);
       const far = rnd(0.35, 0.95);
-      const r = rnd(0.26, 0.5) * Math.min(rx, ry);
-      marks.push(puff(id('red'), x + Math.cos(t) * rx * far, y + Math.sin(t) * ry * far, r * rnd(1, 1.5), r, a * k * rnd(0.35, 0.7), rnd(-40, 40)));
+      const r = rnd(0.3, 0.56) * Math.min(rx, ry);
+      spots.push(blotch(x + Math.cos(t) * rx * far, y + Math.sin(t) * ry * far, r * rnd(1, 1.5), r, a * k * rnd(0.22, 0.48), rnd(-40, 40)));
     }
   };
   marks.push(
@@ -67,7 +73,7 @@ function unevenSkin(ctx: ArtContext): string {
   zone(cx, nose.tipY - 8, nose.wingHalf + 14, 32, 1.05, 4);
   zone(cx, mouth.cy + mouth.lowerH + 27, 52, 26, 0.95, 7);
   zone(cx, 390, 62, 30, 0.62, 6);
-  return onFace(ctx, 'unevenSkin', feather(id('red'), red) + feather(id('dull'), dull), marks.join(''));
+  return onFace(ctx, 'unevenSkin', feather(id('red'), red) + feather(id('dull'), dull), `${marks.join('')}<g fill="${red}">${spots.join('')}</g>`);
 }
 
 function unevenBounds({ geo }: ArtContext): Rect {
@@ -281,11 +287,10 @@ interface Oval {
   ry: number;
 }
 
-/** Foam tones: white tops, lilac hollows. */
-const FOAM = { top: WHITE, body: '#F8F4FF', side: '#E6DBFA', deep: '#C9B8EE', line: '#A48FDA' };
+type Side = 1 | -1;
 
-/** Just above the hairline: the front hair hides where the foam stops. */
-const FOAM_TOP = 266;
+/** Foam tones: white tops, lilac hollows. */
+const FOAM = { top: WHITE, body: '#F7F2FF', side: '#E3D7FA', deep: '#C6B4EE', line: '#9A84D6' };
 
 const circlePath = (p: Puff): string => `M${n(p.x - p.r)} ${n(p.y)}a${n(p.r)} ${n(p.r)} 0 1 0 ${n(p.r * 2)} 0a${n(p.r)} ${n(p.r)} 0 1 0 ${n(-p.r * 2)} 0Z`;
 
@@ -298,42 +303,34 @@ const ovalRing = (o: Oval, count: number): Point[] =>
     return { x: o.cx + Math.cos(a) * o.rx, y: o.cy + Math.sin(a) * o.ry };
   });
 
-/** Roughly how far a point is outside an oval, negative inside. */
-const outside = (x: number, y: number, o: Oval): number => (Math.hypot((x - o.cx) / o.rx, (y - o.cy) / o.ry) - 1) * Math.min(o.rx, o.ry);
-
 interface FoamShape {
-  /** The outer edge, from a little above the hairline round to the tip of the beard. */
+  /** The outer edge: a wandering line that leaves a band of skin at her hairline and temples, then spills over the jaw. */
   rim: Point[];
-  /** Eyes with their brows, nostrils and mouth stay open. */
+  /** Eyes, nose and mouth stay open. */
   holes: Oval[];
-  /** Distance to the nearest edge of the foam, positive inside it. */
+  /** Distance to the nearest opening, and to any edge at all, positive inside the foam. */
+  toHole: (x: number, y: number) => number;
   depth: (x: number, y: number) => number;
 }
 
-/** Where the foam goes: over her face, spilling past the jaw, with a beard under the chin. */
+/** Where the foam goes. Skin shows all round it, so it reads as foam on her face and never as a mask. */
 function foamShape(geo: Geometry): FoamShape {
-  const { cx, nose, mouth, brows } = geo;
+  const { cx, nose, mouth, eyes } = geo;
   const face = polyBounds(geo.face.poly);
   const chinY = face.y + face.h;
-  const jaw = geo.faceHalfWidthAt(chinY - 92);
-  const outer = Math.abs(brows.right.tail.x - cx) - 2;
-  const inner = 27;
-  const beard = (x: number, y: number): boolean => {
-    const v = (y - (chinY - 70)) / 172;
-    return v > 0 && v < 1 && Math.abs(x - cx) < jaw * 1.04 * (1 - v ** 2.1) ** 0.62;
-  };
-  const eye = (s: 1 | -1): Oval => ({ cx: cx + (s * (outer + inner)) / 2, cy: 488, rx: (outer - inner) / 2, ry: 82 });
+  const beard = geo.faceHalfWidthAt(chinY - 90) + 12;
+  const eye = (e: Eye): Oval => ({ cx: e.cx, cy: e.cy - 4, rx: e.w * 0.73, ry: e.h * 0.56 });
   const holes: Oval[] = [
-    eye(-1),
-    eye(1),
-    { cx, cy: nose.nostrilY + 5, rx: nose.wingHalf + 1, ry: 13 },
-    { cx, cy: mouth.cy + (mouth.lowerH - mouth.upperH) / 2 + 5, rx: mouth.w / 2 + 7, ry: (mouth.lowerH + mouth.upperH) / 2 + 2 },
+    eye(eyes.left),
+    eye(eyes.right),
+    { cx, cy: nose.nostrilY - 13, rx: nose.wingHalf + 3, ry: 27 },
+    { cx, cy: mouth.cy + (mouth.lowerH - mouth.upperH) / 2 + 3, rx: mouth.w / 2 + 6, ry: (mouth.lowerH + mouth.upperH) / 2 + 3 },
   ];
   const covers = (x: number, y: number): boolean => {
-    if (y < FOAM_TOP) return false;
-    if (beard(x, y)) return true;
-    const spill = 4 + 12 * smoothstep(560, 700, y);
-    return pointInPoly(geo.face.poly, x - Math.sign(x - cx) * spill, y);
+    if (y > chinY - 78) return y < chinY + 74 && Math.abs(x - cx) < beard * (1 - ((y - chinY + 78) / 152) ** 2.4) ** 0.6;
+    const wander = 5 * Math.sin(y / 23 + (x > cx ? 1 : 0)) + 4 * Math.sin(x / 31);
+    const spill = -19 + 27 * smoothstep(560, 690, y) + wander;
+    return y > 322 + wander * 1.4 && pointInPoly(geo.face.poly, x - Math.sign(x - cx) * spill, y);
   };
   const rim = Array.from({ length: 96 }, (_, i): Point => {
     const a = (i / 96) * Math.PI * 2;
@@ -346,50 +343,124 @@ function foamShape(geo: Geometry): FoamShape {
     }
     return { x: cx + Math.cos(a) * lo, y: 560 + Math.sin(a) * lo };
   });
+  const toHole = (x: number, y: number): number => Math.min(...holes.map((o) => (Math.hypot((x - o.cx) / o.rx, (y - o.cy) / o.ry) - 1) * Math.min(o.rx, o.ry)));
   const depth = (x: number, y: number): number => {
     const toRim = Math.min(...rim.map((p) => Math.hypot(p.x - x, p.y - y)));
-    return Math.min(pointInPoly(rim, x, y) ? toRim : -toRim, ...holes.map((o) => outside(x, y, o)));
+    return Math.min(pointInPoly(rim, x, y) ? toRim : -toRim, toHole(x, y));
   };
-  return { rim, holes, depth };
+  return { rim, holes, toHole, depth };
 }
 
-/** Puffs strung along every edge, so the foam ends in soft scallops and never in a cut line. */
+/** Puffs of every size along the edges, so the foam ends in soft clouds and never in a cut line. */
 function edgePuffs(shape: FoamShape, cx: number, rnd: Random): Puff[] {
   const out: Puff[] = [];
-  const walk = (ring: readonly Point[], centre: Point, lo: number, hi: number, side: 1 | -1): void => {
+  const walk = (ring: readonly Point[], centre: Point, lo: number, hi: number, side: Side): void => {
     let next = 0;
     ring.forEach((a, i) => {
       const b = ring[(i + 1) % ring.length] as Point;
       const len = Math.hypot(b.x - a.x, b.y - a.y);
       while (next < len) {
-        const r = rnd(lo, hi) * (side < 0 ? 1 + 0.35 * smoothstep(700, 840, a.y) : 1);
         const p = { x: a.x + ((b.x - a.x) * next) / len, y: a.y + ((b.y - a.y) * next) / len };
+        // Between a temple and an eye there is only room for a small one.
+        const r = side < 0 ? Math.min(rnd(lo, hi), Math.max(8, shape.toHole(p.x, p.y) / 2)) : rnd(lo, hi);
         const k = (side * (r - 3)) / (Math.hypot(p.x - centre.x, p.y - centre.y) || 1);
-        if (side > 0 || p.y > FOAM_TOP + 24) out.push({ x: p.x + (p.x - centre.x) * k, y: p.y + (p.y - centre.y) * k, r });
-        next += r * rnd(1.05, 1.4);
+        out.push({ x: p.x + (p.x - centre.x) * k, y: p.y + (p.y - centre.y) * k, r });
+        next += r * rnd(0.8, 1.3);
       }
       next -= len;
     });
   };
-  walk(shape.rim, { x: cx, y: 560 }, 10, 22, -1);
-  shape.holes.forEach((o, i) => walk(ovalRing(o, 48), { x: o.cx, y: o.cy }, i < 2 ? 8 : 7, i < 2 ? 21 : 17, 1));
+  walk(shape.rim, { x: cx, y: 560 }, 15, 32, -1);
+  shape.holes.forEach((o, i) => walk(ovalRing(o, 48), { x: o.cx, y: o.cy }, i < 2 ? 12 : 9, i < 2 ? 25 : 16, 1));
   return out;
 }
 
-/** Fills the middle with lumps: big mounds first, then smaller ones between them. */
-function innerPuffs(shape: FoamShape, area: Rect, rnd: Random): Puff[] {
+/** Big lazy mounds in the middle, a few smaller ones between them. */
+function mounds(shape: FoamShape, area: Rect, rnd: Random): Puff[] {
   const placed: Puff[] = [];
   const pass = (tries: number, lo: number, hi: number, gap: number): void => {
     for (let i = 0; i < tries; i++) {
       const x = rnd(area.x, area.x + area.w);
       const y = rnd(area.y, area.y + area.h);
-      const r = Math.min(rnd(lo, hi), shape.depth(x, y) + 1);
+      const r = Math.min(rnd(lo, hi), shape.depth(x, y) + 2);
       if (r >= lo && placed.every((q) => Math.hypot(q.x - x, q.y - y) > (q.r + r) * gap)) placed.push({ x, y, r });
     }
   };
-  pass(500, 30, 46, 0.78);
-  pass(900, 15, 28, 0.62);
+  pass(500, 32, 54, 0.66);
+  pass(300, 18, 30, 0.72);
   return placed;
+}
+
+/** A finger-thick stroke of whipped foam along `pts`: a white back rolling over into lilac, and its own shadow on the foam below. */
+function whip(id: string, pts: readonly Point[], w: number, belly = 0.3, tail = 0.3): string {
+  const along = (count: number): Sample[] => sampleLine(smoothLine(pts), count, 'right');
+  // Fattest at `belly`, thinner at the end, and round at both tips.
+  const cap = (t: number): number => Math.sqrt(clamp01(Math.min(t, 1 - t) / 0.07));
+  const fat = (t: number): number => w * cap(t) * (t < belly ? Math.sin((Math.PI / 2) * clamp01(0.22 + (0.78 * t) / belly)) : tail + (1 - tail) * Math.cos((Math.PI / 2) * ((t - belly) / (1 - belly))) ** 0.8);
+  // One shape, laid down again and again toward the light: each copy is paler, so the lower edge turns. Then the lit back.
+  const copy = (up: number, fill: string, a = 1): string => `<use href="#${id}" transform="translate(${n(up * -0.35)} ${n(-up)})" fill="${fill}"${a < 1 ? ` fill-opacity="${a}"` : ''}/>`;
+  return (
+    `<defs><path id="${id}" d="${ribbon(along(pts.length * 3 + 1), fat, fat)}"/></defs>` +
+    copy(-8, FOAM.line, 0.12) +
+    copy(-4.5, FOAM.line, 0.2) +
+    [0, 1, 2, 3].map((i) => copy(i * w * 0.06, mix(FOAM.deep, WHITE, 0.2 + 0.2 * i))).join('') +
+    `<path d="${ribbon(along(pts.length * 2 + 1), (t) => fat(t) * 0.62, (t) => fat(t) * 0.62)}" transform="translate(${n(w * -0.1)} ${n(w * -0.24)})" fill="${WHITE}"/>`
+  );
+}
+
+/** Rounds a rough centre line into a flowing one. */
+function smoothLine(pts: readonly Point[]): Point[] {
+  const at = (i: number): Point => pts[Math.max(0, Math.min(pts.length - 1, i))] as Point;
+  return Array.from({ length: (pts.length - 1) * 8 + 1 }, (_, k): Point => {
+    const i = Math.min(pts.length - 2, Math.floor(k / 8));
+    const t = k / 8 - i;
+    const f = (a: number, b: number, c: number, d: number): number => b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
+    const [a, b, c, d] = [at(i - 1), at(i), at(i + 1), at(i + 2)];
+    return { x: f(a.x, b.x, c.x, d.x), y: f(a.y, b.y, c.y, d.y) };
+  });
+}
+
+/** Grandpa: wild foam eyebrows, a waxed moustache with curled tips, and a ruffled beard with a flick at the end. Back to front. */
+function whiskers(ctx: ArtContext, id: (name: string) => string): string {
+  const { geo } = ctx;
+  const { cx, mouth, brows } = geo;
+  const face = polyBounds(geo.face.poly);
+  const chinY = face.y + face.h;
+  const hw = geo.faceHalfWidthAt;
+  const both = (fn: (d: Side) => string): string => fn(1) + fn(-1);
+  let strokes = 0;
+  const run = (d: Side, w: number, pts: ReadonlyArray<readonly [number, number]>, belly?: number, tail?: number): string =>
+    whip(id(`whip${strokes++}`), pts.map(([x, y]) => ({ x: cx + d * x, y })), w, belly, tail);
+  const browY = brows.right.peak.y;
+  const lip = mouth.cy - mouth.upperH - 9;
+  const curl = mouth.w / 2 + 52;
+  return (
+    // A quiff on her forehead, a stroke on each cheek, then the beard: ruffles laid from the tip up, like soft serve.
+    run(1, 19, [[-104, 384], [-62, 346], [-4, 334], [46, 346], [54, 376], [22, 386], [8, 366]], 0.4, 0.3) +
+    both((d) => run(d, 17, [[hw(600) - 14, 604], [hw(640) - 22, 654], [116, 690], [96, 668]], 0.35, 0.4)) +
+    run(1, 21, [[-30, chinY + 62], [-4, chinY + 80], [26, chinY + 78], [44, chinY + 58], [32, chinY + 46]], 0.3, 0.3) +
+    run(1, 23, [[-66, chinY + 26], [-34, chinY + 50], [14, chinY + 52], [56, chinY + 30]], 0.5, 0.45) +
+    run(-1, 24, [[-88, chinY - 14], [-46, chinY + 14], [16, chinY + 18], [78, chinY - 8]], 0.5, 0.45) +
+    run(1, 24, [[-104, 740], [-58, chinY - 28], [6, chinY - 18], [70, chinY - 30], [108, 742]], 0.5, 0.45) +
+    both((d) => run(d, 19, [[38, browY + 16], [76, browY - 10], [128, browY - 16], [172, browY + 6], [202, browY - 4 - 8 * d]], 0.42)) +
+    both((d) => run(d, 17, [[1, lip + 1], [44, lip - 3], [curl - 34, lip + 14], [curl, lip + 6], [curl + 14, lip - 20], [curl - 4, lip - 40], [curl - 24, lip - 28], [curl - 13, lip - 16]], 0.24, 0.3))
+  );
+}
+
+/** The shower duck, up to its chest in her beard and wearing some of it as a hat. */
+function duckling(ctx: ArtContext, id: (name: string) => string): string {
+  const face = polyBounds(ctx.geo.face.poly);
+  const hat: readonly Puff[] = [{ x: -11, y: -20, r: 8 }, { x: 9, y: -21, r: 8.5 }, { x: -2, y: -25, r: 10 }, { x: 2, y: -34, r: 6 }];
+  return (
+    `<g transform="translate(${n(ctx.geo.cx + 66)} ${n(face.y + face.h + 2)}) rotate(7) scale(1.12)">` +
+    `<ellipse cx="2" cy="16" rx="27" ry="13" fill="${FOAM.line}" fill-opacity="0.4"/>` +
+    `<circle r="21" fill="${url(id('duck'))}"/>` +
+    `<path d="M-15 1C-23 0 -31 3 -34 7C-29 10 -31 12 -27 13C-20 14 -13 11 -11 7Z" fill="#E8762F"/><path d="M-13 0C-21 -4 -31 1 -35 6C-28 8 -18 8 -11 7Z" fill="#FF9F55"/>` +
+    `<circle cx="-6" cy="-5" r="4.2" fill="#2C1B22"/><circle cx="-7.4" cy="-6.6" r="1.6" fill="${WHITE}"/>` +
+    `<ellipse cx="3" cy="4" rx="4.6" ry="3" fill="#FF9A6A" fill-opacity="0.6"/>` +
+    `<g fill="${url(id('puff'))}">${hat.map((p) => `<circle cx="${p.x}" cy="${p.y}" r="${p.r}"/>`).join('')}` +
+    `${([[-21, 19, 10], [-6, 23, 11], [11, 22, 11], [24, 17, 9]] as const).map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}"/>`).join('')}</g></g>`
+  );
 }
 
 /** A big glossy soap bubble: clear in the middle, a pink and mint sheen near the rim. */
@@ -407,80 +478,49 @@ function bubble(id: (name: string) => string, { x, y, r }: Puff): string {
   );
 }
 
-/** Tiny bubbles caught between the lumps: rings with a glint, all in one path. */
-function froth(shape: FoamShape, lumps: readonly Puff[], area: Rect, rnd: Random): string {
-  let rings = '';
-  let glints = '';
-  for (let i = 0, count = 0; i < 700 && count < 64; i++) {
-    const p = { x: rnd(area.x, area.x + area.w), y: rnd(area.y + 40, area.y + area.h), r: rnd(2.2, 5.6) };
-    // They gather in the hollows, never on top of a mound.
-    if (shape.depth(p.x, p.y) < 8 || lumps.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < q.r * 0.82)) continue;
-    rings += circlePath(p);
-    glints += circlePath({ x: p.x - p.r * 0.3, y: p.y - p.r * 0.35, r: p.r * 0.3 });
-    count++;
-  }
-  return `<path d="${rings}" fill="#EFE7FD" stroke="${FOAM.line}" stroke-opacity="0.6" stroke-width="1.1"/><path d="${glints}" fill="${WHITE}"/>`;
-}
-
 function foamFace(ctx: ArtContext): string {
   const { geo, skin } = ctx;
   const id = (name: string): string => sid(ctx, 'foamFace', name);
   const rnd = seeded(41);
   const shape = foamShape(geo);
+  // Light comes from the upper left, so puffs are laid down from the lower right. Each one carries its own soft shadow.
   const edge = edgePuffs(shape, geo.cx, rnd);
-  const lumps = innerPuffs(shape, foamBounds(ctx), rnd);
+  const lumps = [...edge, ...mounds(shape, foamBounds(ctx), rnd)].map((p) => ({ p, k: p.x + p.y + rnd(-50, 50) })).sort((a, b) => b.k - a.k);
   const body = ringPath(shape.rim) + shape.holes.map(ovalPath).join('');
-  const scallops = edge.map(circlePath).join('');
-  // Light comes from the upper left, so lumps are laid down from the lower right: each one casts onto the next.
-  const order = [...edge, ...lumps].map((p) => ({ p, k: p.x + p.y + rnd(-60, 60) })).sort((a, b) => b.k - a.k);
+  const { cx } = geo;
+  const chinY = polyBounds(geo.face.poly).y + polyBounds(geo.face.poly).h;
+  const side = geo.faceHalfWidthAt(600);
   const defs =
-    radial(id('puff'), [{ o: 0, c: FOAM.top }, { o: 0.5, c: FOAM.top }, { o: 0.72, c: FOAM.body }, { o: 0.9, c: FOAM.side }, { o: 1, c: FOAM.deep }], 0.38, 0.34, 0.68) +
+    radial(id('puff'), [{ o: 0, c: FOAM.top }, { o: 0.4, c: FOAM.top }, { o: 0.7, c: FOAM.body }, { o: 0.9, c: FOAM.side }, { o: 0.91, c: FOAM.line, a: 0.22 }, { o: 1, c: FOAM.line, a: 0 }], 0.5, 0.5, 0.5, 0.34, 0.28) +
     radial(id('bubble'), [{ o: 0, c: WHITE, a: 0.55 }, { o: 0.5, c: '#EDE4FF', a: 0.6 }, { o: 0.78, c: '#D9C8FA', a: 0.8 }, { o: 0.92, c: '#F6BFE0', a: 0.95 }, { o: 1, c: '#B79FE8' }], 0.44, 0.42, 0.6) +
-    feather(id('hollow'), FOAM.line) +
-    `<path id="${id('scallops')}" d="${scallops}"/>` +
-    `<clipPath id="${id('all')}"><path d="${body}" clip-rule="evenodd"/><use href="#${id('scallops')}"/></clipPath>`;
-  // The face underneath still shows as form: the shaded side of the nose, under the cheeks and lip, the turn of the jaw.
-  const { cx, nose, mouth } = geo;
-  const face = polyBounds(geo.face.poly);
-  const chinY = face.y + face.h;
-  const half = geo.faceHalfWidthAt(600);
-  const form =
-    puff(id('hollow'), cx + 35, 552, 21, 62, 0.62, -8) +
-    puff(id('hollow'), cx - 40, 562, 13, 48, 0.3, 8) +
-    puff(id('hollow'), cx + half * 0.62, 690, 80, 32, 0.58, -48) +
-    puff(id('hollow'), cx - half * 0.66, 694, 66, 25, 0.4, 48) +
-    puff(id('hollow'), cx, mouth.cy + mouth.lowerH + 31, 66, 16, 0.5) +
-    puff(id('hollow'), cx + half * 0.98, 600, 34, 150, 0.5, 8) +
-    puff(id('hollow'), cx + 26, chinY + 62, 130, 44, 0.5, -12) +
-    puff(id('hollow'), cx, nose.nostrilY + 24, 60, 9, 0.2);
-  const spots: Puff[] = [
-    { x: cx + 74, y: 352, r: 21 },
-    { x: cx + 106, y: 372, r: 11 },
-    { x: cx - half * 0.72, y: 618, r: 24 },
-    { x: cx - half * 0.5, y: 646, r: 12 },
-    { x: cx + half * 0.6, y: 640, r: 17 },
-    { x: cx + 24, y: 590, r: 13 },
-    { x: cx - 62, y: chinY + 4, r: 19 },
-    { x: cx + 44, y: chinY + 34, r: 25 },
-    { x: cx + 14, y: chinY + 52, r: 12 },
-  ];
+    radial(id('duck'), [{ o: 0, c: '#FFF1A6' }, { o: 0.5, c: '#FFDB5E' }, { o: 0.86, c: '#F4B63F' }, { o: 1, c: '#DD9130' }], 0.4, 0.34, 0.68) +
+    `<path id="${id('scallops')}" d="${edge.map(circlePath).join('')}"/>`;
   const shadow = mix(skin.deep, '#6B4A8E', 0.35);
   const drop = (dx: number, dy: number, a: number): string => `<use href="#${id('scallops')}" transform="translate(${dx} ${dy})" fill="${shadow}" fill-opacity="${a}"/>`;
+  const spots: readonly Puff[] = [
+    { x: cx + 96, y: 330, r: 17 },
+    { x: cx + 120, y: 348, r: 8 },
+    { x: cx - side * 0.82, y: 590, r: 18 },
+    { x: cx - side * 0.68, y: 614, r: 9 },
+    { x: cx + side * 0.86, y: 574, r: 12 },
+    { x: cx - 78, y: chinY + 6, r: 15 },
+    { x: cx - 56, y: chinY + 24, r: 8 },
+  ];
   return (
     `<defs>${defs}</defs>` +
     drop(2, 7, 0.12) +
     drop(1, 4, 0.2) +
     `<path d="${body}" fill="${FOAM.body}" fill-rule="evenodd"/>` +
-    `<g fill="${url(id('puff'))}">${order.map(({ p }) => `<circle cx="${n(p.x)}" cy="${n(p.y)}" r="${n(p.r)}"/>`).join('')}</g>` +
-    `<g clip-path="${url(id('all'))}">${form}</g>` +
-    froth(shape, [...edge, ...lumps], foamBounds(ctx), rnd) +
+    `<g fill="${url(id('puff'))}">${lumps.map(({ p }) => `<circle cx="${n(p.x + p.r * 0.03)}" cy="${n(p.y + p.r * 0.05)}" r="${n(p.r * 1.11)}"/>`).join('')}</g>` +
+    whiskers(ctx, id) +
+    duckling(ctx, id) +
     spots.map((b) => bubble(id, b)).join('')
   );
 }
 
 const foamBounds = ({ geo }: ArtContext): Rect => {
   const b = polyBounds(geo.face.poly);
-  return { x: Math.floor(b.x) - 16, y: 250, w: Math.ceil(b.w) + 32, h: Math.ceil(b.y + b.h) + 112 - 250 };
+  return { x: Math.floor(b.x) - 22, y: 286, w: Math.ceil(b.w) + 44, h: Math.ceil(b.y + b.h) + 130 - 286 };
 };
 
 export const spaFaceLayers: LayerDef[] = [

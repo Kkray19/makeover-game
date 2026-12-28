@@ -253,16 +253,17 @@ const cuticleStick = tool({
 
 // ---- Polish brush ----
 
-/** The cap of a polish bottle with its brush, a fat bead of the picked shade on the bristles. */
+/** The cap of a polish bottle with its brush, a fat bead of the picked shade on the bristles. A clear coat is a glassy bead: the bristles show through. */
 const polishBrush = tool({
   id: 'polish-brush',
   bounds: { x: 0, y: 0, w: 182, h: 254 },
   tip: { x: 34, y: 222 },
   shadow: [-12, -204, 30],
   draw: (id, tint) => {
-    // Clear coats still need an edge to be seen, so pale shades borrow a rosy shadow.
+    // Pale shades still need an edge to be seen, so they borrow a cool shadow.
     const pale = Math.max(0, (luminance(tint) - 0.55) / 0.45);
-    const deep = mix(darken(tint, 0.38), '#D79AB4', pale * 0.85);
+    const deep = mix(darken(tint, 0.38), '#8FA0BE', pale * 0.85);
+    const clear = luminance(tint) > 0.85;
     const cap = '#F8F2FB';
     const defs =
       linear(id('bristle'), [{ o: 0, c: mix(tint, deep, 0.75) }, { o: 0.2, c: mix(tint, deep, 0.12) }, { o: 0.38, c: lighten(tint, 0.42) }, { o: 0.6, c: tint }, { o: 1, c: deep }], -11, 0, 11, 0, true) +
@@ -274,8 +275,8 @@ const polishBrush = tool({
     const art =
       shape(turned([[4, -50], [4, -92]], 0), url(id('stem'))) +
       shape('M-5.500 -44L-5 -62H5L5.500 -44Z', url(id('hair'))) +
-      shape(bristles, deep, ` stroke="${deep}" stroke-width="2.400" stroke-linejoin="round"`) +
-      shape(bristles, url(id('bristle'))) +
+      shape(bristles, clear ? url(id('hair')) : deep, ` stroke="${deep}" stroke-width="2.400" stroke-linejoin="round"`) +
+      shape(bristles, url(id('bristle')), clear ? ' fill-opacity="0.62"' : '') +
       mark('M-1 -46C-1.500 -34 -2 -20 -1.500 -8M3.500 -44C5 -32 6 -20 5.500 -9M-4.500 -42C-6 -32 -7 -22 -7 -13', deep, 1.1, 0.42) +
       mark('M-6 -30C-7.600 -22 -8 -16 -7 -10', WHITE, 2.8, 0.9) +
       `<circle cx="-4.500" cy="-5.500" r="1.500" fill="${WHITE}" fill-opacity="0.9"/>` +

@@ -8,8 +8,8 @@
  *
  * @author Krish Kowli
  */
-import { darken, hexToRgb, luminance, mix, rgbToHex } from '../color';
-import { FIGURE, headToFigure } from '../figure';
+import { darken, hexToRgb, lighten, luminance, mix, rgbToHex } from '../color';
+import { FIGURE, HEAD, headToFigure, onFoot, OPEN_TOE, tilted } from '../figure';
 import { polyBounds, pointInPoly } from '../shapes';
 import { linear, radial, sid, url, type Stop } from '../svg';
 import type { ArtContext, LayerDef, Point } from '../types';
@@ -270,8 +270,8 @@ function crease(id: Ids, k: string, x0: number, y0: number, x1: number, y1: numb
 
 /* Sunset Twirl: the dress ------------------------------------------------------------------- */
 
-const TWIRL_L = curve(-52, 522, -104, 584, -118, 716, -194, 826);
-const TWIRL_R = curve(52, 522, 104, 590, 116, 712, 178, 838);
+const TWIRL_L = curve(-52, 522, -104, 576, -118, 692, -190, 790);
+const TWIRL_R = curve(52, 522, 104, 582, 116, 688, 176, 801);
 
 function dress(c: ArtContext): string {
   const id: Ids = (name) => sid(c, 'figOutfit', name);
@@ -282,8 +282,8 @@ function dress(c: ArtContext): string {
 
   // Three layers of skirt, each a little longer and paler than the one above.
   const top = fan(TWIRL_L, TWIRL_R, [0, 0.12, 0.31, 0.44, 0.63, 0.76, 0.9, 1], 40, 22);
-  const mid = fan(curve(-50, 540, -98, 600, -120, 732, -200, 850), curve(50, 540, 98, 600, 118, 728, 184, 862), [0, 0.08, 0.2, 0.36, 0.5, 0.58, 0.72, 0.84, 0.94, 1], 42, 18);
-  const low = fan(curve(-46, 560, -92, 620, -116, 752, -190, 868), curve(46, 560, 92, 620, 114, 746, 176, 880), [0, 0.1, 0.17, 0.27, 0.41, 0.54, 0.67, 0.78, 0.88, 1], 43, 14);
+  const mid = fan(curve(-50, 540, -98, 594, -120, 706, -196, 812), curve(50, 540, 98, 594, 118, 702, 181, 823), [0, 0.08, 0.2, 0.36, 0.5, 0.58, 0.72, 0.84, 0.94, 1], 42, 18);
+  const low = fan(curve(-46, 560, -92, 614, -116, 726, -187, 829), curve(46, 560, 92, 614, 114, 720, 174, 840), [0, 0.1, 0.17, 0.27, 0.41, 0.54, 0.67, 0.78, 0.88, 1], 43, 14);
   const topDrop = (i: number): number => [16, 25, 18, 25, 19, 20, 12][i] ?? 18;
   const midDrop = (i: number): number => [10, 16, 21, 17, 11, 19, 16, 13, 9][i] ?? 14;
   const midD = outlineOf(mid, midDrop);
@@ -293,11 +293,11 @@ function dress(c: ArtContext): string {
     `<defs>` +
     fabric(id, 'm', m) +
     fabric(id, 's', { ...s, shade: warm, deep: mix(warm, main, 0.4) }) +
-    vertical(id('ombre'), [{ o: 0, c: main }, { o: 0.45, c: main }, { o: 0.8, c: mix(main, second, 0.62) }, { o: 1, c: second }], 520, 895) +
-    vertical(id('fold-dark'), [{ o: 0, c: m.deep, a: 0 }, { o: 0.16, c: m.deep, a: 0.6 }, { o: 0.45, c: m.deep, a: 0.95 }, { o: 0.75, c: m.shade }, { o: 1, c: mix(main, warm, 0.5) }], 524, 900) +
-    vertical(id('fold-light'), [{ o: 0, c: m.lit, a: 0 }, { o: 0.2, c: m.lit, a: 0.35 }, { o: 0.6, c: mix(m.lit, second, 0.25), a: 0.85 }, { o: 1, c: accent }], 524, 900) +
-    vertical(id('mid-paint'), [{ o: 0, c: second }, { o: 1, c: mix(second, accent, 0.45) }], 840, 920) +
-    vertical(id('low-paint'), [{ o: 0, c: mix(second, accent, 0.6) }, { o: 1, c: mix(accent, '#FFFFFF', 0.35) }], 860, 940) +
+    vertical(id('ombre'), [{ o: 0, c: main }, { o: 0.45, c: main }, { o: 0.8, c: mix(main, second, 0.62) }, { o: 1, c: second }], 520, 858) +
+    vertical(id('fold-dark'), [{ o: 0, c: m.deep, a: 0 }, { o: 0.16, c: m.deep, a: 0.6 }, { o: 0.45, c: m.deep, a: 0.95 }, { o: 0.75, c: m.shade }, { o: 1, c: mix(main, warm, 0.5) }], 524, 862) +
+    vertical(id('fold-light'), [{ o: 0, c: m.lit, a: 0 }, { o: 0.2, c: m.lit, a: 0.35 }, { o: 0.6, c: mix(m.lit, second, 0.25), a: 0.85 }, { o: 1, c: accent }], 524, 862) +
+    vertical(id('mid-paint'), [{ o: 0, c: second }, { o: 1, c: mix(second, accent, 0.45) }], 802, 882) +
+    vertical(id('low-paint'), [{ o: 0, c: mix(second, accent, 0.6) }, { o: 1, c: mix(accent, '#FFFFFF', 0.35) }], 822, 902) +
     linear(id('side'), [{ o: 0, c: m.lit, a: 0.3 }, { o: 0.35, c: m.lit, a: 0 }, { o: 0.6, c: m.deep, a: 0 }, { o: 1, c: m.deep, a: 0.45 }], CX - 150, 0, CX + 165, 0, true) +
     linear(id('bodice'), [{ o: 0, c: mix(main, m.lit, 0.3) }, { o: 0.45, c: main }, { o: 1, c: m.shade }], CX - 80, 340, CX + 84, 470, true) +
     linear(id('satin'), [{ o: 0, c: s.lit }, { o: 0.45, c: second }, { o: 1, c: warm }]) +
@@ -305,8 +305,8 @@ function dress(c: ArtContext): string {
     `</defs>`;
 
   // Glitter falls down the skirt and gathers at the hem.
-  const field = polyOf(TWIRL_L, TWIRL_R).map((q) => ({ x: lerp(CX, q.x, 0.96), y: q.y + (q.y > 800 ? 34 : 0) }));
-  const falling = (_x: number, y: number): number => Math.max(0, (y - 580) / 300) ** 1.5;
+  const field = polyOf(TWIRL_L, TWIRL_R).map((q) => ({ x: lerp(CX, q.x, 0.96), y: q.y + (q.y > 762 ? 34 : 0) }));
+  const falling = (_x: number, y: number): number => Math.max(0, (y - 570) / 275) ** 1.5;
   const stars = scatter(field, 27, 8, falling);
   const dust = scatter(field, 11, 11, (x, y) => (stars.some(([sx, sy]) => Math.hypot(sx - x, sy - y) < 11) ? 0 : falling(x, y)));
   const gleam = mix(accent, '#FFFFFF', 0.25);
@@ -490,15 +490,16 @@ function midi(c: ArtContext, id: Ids, s: Ramp): string {
 
 /** Cream blouse: round collar, puff sleeves, tied in a knot at the waist. */
 function blouse(id: Ids, m: Ramp, a: Ramp): string {
+  // The neckline sits under the collar, so no skin shows between the two.
   const body =
-    `M${p2(at(-56, 322))}L${p2(at(-88, 336))}C${p2(at(-96, 360))} ${p2(at(-84, 384))} ${p2(at(-77, 402))}C${p2(at(-78, 440))} ${p2(at(-70, 474))} ${p2(at(-60, 506))}` +
+    `M${p2(at(-34, 306))}C${p2(at(-54, 312))} ${p2(at(-74, 322))} ${p2(at(-90, 335))}C${p2(at(-96, 360))} ${p2(at(-84, 384))} ${p2(at(-77, 402))}C${p2(at(-78, 440))} ${p2(at(-70, 474))} ${p2(at(-60, 506))}` +
     `C${p2(at(-48, 520))} ${p2(at(-26, 516))} ${p2(at(-6, 500))}L${p2(at(6, 500))}C${p2(at(26, 517))} ${p2(at(48, 520))} ${p2(at(60, 506))}` +
-    `C${p2(at(70, 474))} ${p2(at(78, 440))} ${p2(at(77, 402))}C${p2(at(84, 384))} ${p2(at(96, 360))} ${p2(at(88, 336))}L${p2(at(56, 322))}C${p2(at(44, 344))} ${p2(at(18, 352))} ${p2(at(0, 366))}C${p2(at(-18, 352))} ${p2(at(-44, 344))} ${p2(at(-56, 322))}Z`;
+    `C${p2(at(70, 474))} ${p2(at(78, 440))} ${p2(at(77, 402))}C${p2(at(84, 384))} ${p2(at(96, 360))} ${p2(at(90, 335))}C${p2(at(74, 322))} ${p2(at(54, 312))} ${p2(at(34, 306))}C${p2(at(38, 326))} ${p2(at(24, 344))} ${p2(at(0, 353))}C${p2(at(-24, 344))} ${p2(at(-38, 326))} ${p2(at(-34, 306))}Z`;
   const tail = (k: 1 | -1, dx: number, len: number): string =>
     `M${p2(at(2 * k, 498))}C${p2(at(16 * k, 506))} ${p2(at((dx + 10) * k, 500 + len * 0.45))} ${p2(at((dx + 8) * k, 500 + len))}C${p2(at((dx - 8) * k, 500 + len * 1.02))} ${p2(at(8 * k, 500 + len * 0.62))} ${p2(at(-4 * k, 508))}Z`;
   const wing = (k: 1 | -1): string =>
-    `M${p2(at(35 * k, 312))}C${p2(at(56 * k, 314))} ${p2(at(74 * k, 326))} ${p2(at(75 * k, 344))}C${p2(at(76 * k, 366))} ${p2(at(54 * k, 380))} ${p2(at(34 * k, 382))}C${p2(at(16 * k, 383))} ${p2(at(5 * k, 374))} ${p2(at(2 * k, 360))}C${p2(at(22 * k, 350))} ${p2(at(33 * k, 334))} ${p2(at(35 * k, 312))}Z`;
-  const seam = (k: 1 | -1): string => `M${p2(at(60 * k, 322))}C${p2(at(69 * k, 330))} ${p2(at(70 * k, 344))} ${p2(at(68 * k, 350))}C${p2(at(62 * k, 366))} ${p2(at(46 * k, 374))} ${p2(at(33 * k, 375.5))}C${p2(at(20 * k, 376))} ${p2(at(12 * k, 372))} ${p2(at(9 * k, 364))}`;
+    `M${p2(at(27 * k, 296))}C${p2(at(46 * k, 300))} ${p2(at(75 * k, 318))} ${p2(at(76 * k, 344))}C${p2(at(76 * k, 366))} ${p2(at(54 * k, 380))} ${p2(at(34 * k, 382))}C${p2(at(16 * k, 383))} ${p2(at(4 * k, 374))} ${p2(at(-1 * k, 356))}C${p2(at(20 * k, 346))} ${p2(at(35 * k, 332))} ${p2(at(33 * k, 316))}C${p2(at(32 * k, 308))} ${p2(at(29 * k, 302))} ${p2(at(27 * k, 296))}Z`;
+  const seam = (k: 1 | -1): string => `M${p2(at(56 * k, 314))}C${p2(at(66 * k, 322))} ${p2(at(71 * k, 338))} ${p2(at(69 * k, 349))}C${p2(at(62 * k, 366))} ${p2(at(46 * k, 374))} ${p2(at(33 * k, 375.5))}C${p2(at(20 * k, 376))} ${p2(at(12 * k, 372))} ${p2(at(9 * k, 364))}`;
   const knot = `M${p2(at(-11, 492))}C${p2(at(-16, 500))} ${p2(at(-14, 512))} ${p2(at(-7, 516))}C${p2(at(0, 520))} ${p2(at(9, 518))} ${p2(at(13, 510))}C${p2(at(16, 502))} ${p2(at(13, 493))} ${p2(at(8, 489))}C${p2(at(2, 486))} ${p2(at(-6, 487))} ${p2(at(-11, 492))}Z`;
   const rays: [number, number, number, number, number, number, number][] = [
     [-70, 420, -10, 502, 2, 13, 0.7],
@@ -530,7 +531,7 @@ function blouse(id: Ids, m: Ramp, a: Ramp): string {
     `<defs>${linear(id('m-knot'), [{ o: 0, c: m.lit }, { o: 0.5, c: m.base }, { o: 1, c: m.shade }], 0.1, 0, 0.8, 1)}</defs>` +
     stroke(`M${p2(at(-5, 491))}Q${p2(at(-8, 503))} ${p2(at(-3, 514))}M${p2(at(6, 490))}Q${p2(at(8, 502))} ${p2(at(5, 514))}`, m.shade, 1.8, 0.9) +
     ([-1, 1] as const)
-      .map((k) => fill(wing(k), k === 1 ? mix(m.lit, m.half, 0.35) : m.lit) + clipped(id(`wing-${k}`), puff(id('m-dusk'), CX + k * 38, 312, 34, 22, 0.45) + puff(id('m-dusk'), CX + k * 78, 350, 12, 40, 0.3)) + stroke(seam(k), a.base, 2.4))
+      .map((k) => fill(wing(k), k === 1 ? mix(m.lit, m.half, 0.35) : m.lit) + clipped(id(`wing-${k}`), puff(id('m-dusk'), CX + k * 30, 300, 26, 20, 0.6) + puff(id('m-dusk'), CX + k * 78, 346, 12, 40, 0.3) + stroke(`M${p2(at(27 * k, 294))}C${p2(at(40 * k, 316))} ${p2(at(36 * k, 338))} ${p2(at(0, 358))}`, m.shade, 2.4, 0.45)) + stroke(seam(k), a.base, 2.4))
       .join('')
   );
 }
@@ -579,10 +580,16 @@ const shoes = (c: ArtContext): string => {
     linear(id('foam'), [{ o: 0, c: r.lit }, { o: 0.5, c: r.base }, { o: 1, c: r.shade }]) +
     linear(id('metal'), [{ o: 0, c: r.half }, { o: 0.14, c: r.base }, { o: 0.36, c: mix(r.lit, '#FFFFFF', 0.35) }, { o: 0.6, c: mix(r.base, r.lit, 0.35) }, { o: 1, c: r.half }], 0, 0, 1, 0.12) +
     feather(id('shine'), '#FFFFFF') +
+    feather(id('ground'), '#5B3F78') +
+    feather(id('hollow'), mix(a.deep, r.deep, 0.5)) +
+    linear(id('bed'), [{ o: 0, c: mix(a.base, r.base, 0.35) }, { o: 0.6, c: a.base }, { o: 1, c: a.lit }]) +
     linear(id('trim'), [{ o: 0, c: a.lit }, { o: 0.5, c: a.base }, { o: 1, c: a.shade }], 0, 0, 0.7, 1) +
     `</defs>`;
-  return defs + ([-1, 1] as const).map((k) => (c.shoes.style === 'heels' ? sandal(id, r, a, k) : sneaker(id, r, a, k))).join('');
+  return defs + ([-1, 1] as const).map((k) => onFoot(c.pose, k, c.shoes.style === 'heels' ? sandal(id, r, a, k) : sneaker(id, r, a, k))).join('');
 };
+
+/** Under both soles, so they stand on whatever is below them. */
+const contact = (id: Ids, k: 1 | -1): string => puff(id('ground'), CX + k * 33, 1146, 38, 8, 0.42);
 
 /** A strap wrapping over a rounded form: ends at (`u0`, `y0`) and (`u1`, `y1`), middle lifted by `rise`. */
 function strap(id: Ids, r: Ramp, k: 1 | -1, u0: number, y0: number, u1: number, y1: number, rise: number, w: number): string {
@@ -598,20 +605,35 @@ function strap(id: Ids, r: Ramp, k: 1 | -1, u0: number, y0: number, u1: number, 
   );
 }
 
-/** Strappy sandal on a small block heel. Her toes show, so the sole only wraps around them. */
+/** Strappy platform sandal: a soft footbed, wide straps and an open toe. Her toes lie on the footbed, drawn by `figFront`. */
 function sandal(id: Ids, r: Ramp, a: Ramp, k: 1 | -1): string {
   const q = (u: number, y: number): string => p2(at(u * k, y));
-  const charm = star(CX + k * 31, 1111, 9, k * 8);
-  const sole = `M${q(4, 1114)}C${q(3, 1130)} ${q(8, 1136)} ${q(20, 1137)}C${q(34, 1137)} ${q(47, 1132)} ${q(54, 1111)}C${q(61, 1122)} ${q(58, 1136)} ${q(48, 1143)}C${q(38, 1150)} ${q(14, 1150)} ${q(7, 1144)}C${q(1, 1138)} ${q(1, 1124)} ${q(4, 1114)}Z`;
+  const charm = star(CX + k * 30, 1103, 8.6, k * 8);
+  const sole = `M${q(3, 1106)}C${q(0.4, 1122)} ${q(0.6, 1136)} ${q(6.5, 1143)}C${q(14, 1149.5)} ${q(37, 1149.5)} ${q(48, 1142)}C${q(59, 1134)} ${q(62.5, 1120)} ${q(56, 1104)}Z`;
+  const bed = `M${q(5, 1104)}C${q(2.6, 1122)} ${q(4.6, 1134)} ${q(11, 1138.6)}C${q(20, 1142.6)} ${q(36, 1141)} ${q(46.4, 1134.6)}C${q(56, 1128)} ${q(59.6, 1117)} ${q(54, 1102)}Z`;
+  // The straps follow the rounded sides of her foot.
+  const upper = `M${q(OPEN_TOE[0][0] - 0.6, OPEN_TOE[0][1] + 2)}C${q(3.4, 1106)} ${q(5.4, 1090)} ${q(9.6, 1074)}Q${q(23, 1066)} ${q(36.6, 1074)}C${q(44, 1083)} ${q(54, 1092)} ${q(OPEN_TOE[2][0] + 1.4, OPEN_TOE[2][1] + 2)}Q${q(30, 1132)} ${q(OPEN_TOE[0][0] - 0.6, OPEN_TOE[0][1] + 2)}Z`;
+  const [clip, sides] = [id(`bed-${k}`), id(`sides-${k}`)];
   return (
-    fill(`M${q(2, 1102)}L${q(9, 1102)}L${q(9.5, 1147)}Q${q(5, 1149)} ${q(0.5, 1147)}Z`, url(id('sole'))) +
+    contact(id, k) +
     fill(sole, url(id('cork'))) +
-    stroke(`M${q(4.5, 1118)}C${q(4, 1131)} ${q(10, 1138)} ${q(21, 1138.5)}C${q(35, 1138.5)} ${q(49, 1133)} ${q(55.5, 1115)}`, r.base, 2.6) +
-    strap(id, r, k, 5.5, 1099, 50, 1096, 5, 5.4) +
-    fill(`M${q(20.5, 1086)}L${q(27.5, 1086)}L${q(35, 1108)}L${q(27, 1109)}Z`, url(id('metal'))) +
-    strap(id, r, k, 4.5, 1115, 55, 1109, 7, 9.5) +
-    strap(id, r, k, 9, 1076, 38, 1077, -4, 6.6) +
-    `<rect x="${f1(CX + k * 33 - 3.4)}" y="1076" width="6.8" height="7.6" rx="2" fill="none" stroke="${a.lit}" stroke-width="1.8"/>` +
+    `<defs>${clipDef(clip, bed)}${clipDef(sides, upper)}</defs>` +
+    fill(bed, url(id('bed'))) +
+    // The hollow under the straps, and the edge that holds her foot.
+    clipped(clip, puff(id('hollow'), CX + k * 29, 1110, 40, 20, 0.85, k * -8) + stroke(bed, r.shade, 3.4, 0.35)) +
+    stroke(`M${q(4.2, 1112)}C${q(3.2, 1128)} ${q(5.6, 1136)} ${q(12, 1139.6)}C${q(21, 1143.4)} ${q(37, 1141.6)} ${q(47, 1135.4)}C${q(55, 1129)} ${q(59, 1120)} ${q(57, 1110)}`, r.base, 2) +
+    fill(`M${q(8, 1090)}Q${q(27, 1078)} ${q(46, 1087)}L${q(55, 1106)}Q${q(28, 1122)} ${q(4.4, 1112)}Z`, r.shade) +
+    clipped(
+      sides,
+      strap(id, r, k, 6, 1075, 42, 1076, -4, 6.6) +
+        fill(`M${q(20, 1083)}L${q(27, 1083)}L${q(30, 1094)}L${q(21, 1094)}Z`, url(id('metal'))) +
+        strap(id, r, k, 3, 1091.5, 52, 1087, 4.4, 7.4) +
+        strap(id, r, k, 1, 1099.5, 57, 1093.5, 2.2, 8.2) +
+        strap(id, r, k, OPEN_TOE[0][0] - 3, OPEN_TOE[0][1] - 9.6, OPEN_TOE[2][0] + 3, OPEN_TOE[2][1] - 9.6, -2.6, 10) +
+        // The straps turn away at the outer side.
+        puff(id('hollow'), CX + k * 58, 1098, 13, 24, 0.5),
+    ) +
+    `<rect x="${f1(CX + k * 32 - 3.4)}" y="1076" width="6.8" height="7.6" rx="2" fill="none" stroke="${a.lit}" stroke-width="1.8"/>` +
     cast(id(`charm-${k}`), charm, r.deep, 3, 0.6, 3) +
     fill(charm, url(id('trim'))) +
     stroke(charm, r.deep, 0.8, 0.45)
@@ -625,7 +647,7 @@ function sneaker(id: Ids, r: Ramp, a: Ramp, k: 1 | -1): string {
   const sole = `M${q(2, 1123)}C${q(0.6, 1129)} ${q(0.6, 1140)} ${q(4, 1144)}C${q(6, 1152)} ${q(17, 1153)} ${q(21, 1147)}C${q(26, 1154)} ${q(39, 1154)} ${q(43, 1147)}C${q(48, 1153)} ${q(60, 1151)} ${q(62, 1143)}C${q(69, 1139)} ${q(69, 1128)} ${q(64, 1123)}C${q(50, 1133)} ${q(14, 1133)} ${q(2, 1123)}Z`;
   const toe = `M${q(4, 1129)}C${q(6, 1112)} ${q(20, 1106)} ${q(34, 1106)}C${q(50, 1106)} ${q(61, 1115)} ${q(62, 1129)}C${q(46, 1136)} ${q(16, 1136)} ${q(4, 1129)}Z`;
   const tongue = `M${q(13, 1072)}C${q(17, 1065)} ${q(31, 1065)} ${q(35, 1072)}L${q(43, 1108)}L${q(17, 1109)}Z`;
-  const frill = [9, 16, 23.5, 31, 38].map((u, i): Curve => curve((13 + i * 5.4) * k, 1061 - 0.8 * (i - 2) ** 2, (12.5 + i * 5.6) * k, 1063, u * k, 1066, u * k, 1070));
+  const frill = [9, 16, 23.5, 31, 38].map((u, i): Curve => curve((13 + i * 5.4) * k, 1061 - 0.3 * (i - 2) ** 2, (12.5 + i * 5.6) * k, 1063, u * k, 1066, u * k, 1070));
   const sock = k === 1 ? frill : [...frill].reverse();
   const lace = (y: number, i: number): string => {
     const d = `M${q(12.5 + i * 1.2, y + 1)}Q${q(25 + i * 1.8, y - 4)} ${q(37.5 + i * 2.6, y)}`;
@@ -637,6 +659,7 @@ function sneaker(id: Ids, r: Ramp, a: Ramp, k: 1 | -1): string {
   const clip = id(`toe-${k}`);
   return (
     `<defs>${clipDef(clip, toe)}</defs>` +
+    contact(id, k) +
     drape({ id, name: `sock-${k}`, folds: sock, drop: () => 4, paint: a.lit, dark: a.base, light: '#FFFFFF', deep: 0.8, steps: 3, cutTo: (ext) => panel(ext, true) }) +
     fill(upper, url(id('upper'))) +
     fill(tongue, r.lit) +
@@ -659,6 +682,7 @@ function sneaker(id: Ids, r: Ramp, a: Ramp, k: 1 | -1): string {
 
 const GRIP = FIGURE.right.grip;
 
+/** Drawn hanging from 0 0, the point where the handle runs through her fingers. */
 const bag = (c: ArtContext): string => {
   const id: Ids = (name) => sid(c, 'figBag', name);
   const r = ramp(c.bag.color);
@@ -672,82 +696,87 @@ const bag = (c: ArtContext): string => {
     linear(id('satin-x'), [{ o: 0, c: a.lit }, { o: 0.5, c: a.base }, { o: 1, c: a.shade }], 0, 0, 1, 0.4) +
     radial(id('body'), [{ o: 0, c: r.lit }, { o: 0.35, c: r.base }, { o: 0.75, c: r.half }, { o: 1, c: r.shade }], 0.32, 0.4, 0.75) +
     `</defs>`;
-  return defs + (c.bag.style === 'crescent' ? moonBag(id, r, a) : basket(id, r, a));
+  return `${defs}<g transform="translate(${GRIP.x} ${GRIP.y})">${c.bag.style === 'crescent' ? moonBag(id, r, a) : basket(id, r, a)}</g>`;
 };
 
 /** A crescent-moon bag on a short gold chain, with a star charm. */
 function moonBag(id: Ids, r: Ramp, a: Ramp): string {
-  const q = (x: number, y: number): string => p2([GRIP.x + x, y]);
-  const moon = `M${q(-56, 758)}C${q(-72, 800)} ${q(-46, 862)} ${q(2, 862)}C${q(50, 862)} ${q(74, 800)} ${q(58, 758)}C${q(56, 750)} ${q(47, 750)} ${q(45, 758)}C${q(38, 786)} ${q(22, 800)} ${q(1, 800)}C${q(-20, 800)} ${q(-36, 786)} ${q(-43, 758)}C${q(-45, 750)} ${q(-54, 750)} ${q(-56, 758)}Z`;
+  const moon = 'M-56 104C-72 146 -46 208 2 208C50 208 74 146 58 104C56 96 47 96 45 104C38 132 22 146 1 146C-20 146 -36 132 -43 104C-45 96 -54 96 -56 104Z';
+  // The links sit evenly along the chain, one round, one bead.
   const chain = ([-1, 1] as const).map((k) => {
-    const line: Curve = [[GRIP.x + k * 50, 757], [GRIP.x + k * 46, 712], [GRIP.x + k * 28, 668], [GRIP.x - 5, 654]];
-    return Array.from({ length: k === 1 ? 12 : 13 }, (_, i) => {
+    const line: Curve = [[0, 0], [k * 30, 10], [k * 48, 58], [k * 50, 103]];
+    return Array.from({ length: 13 }, (_, i) => {
       const [x, y] = along(line, i / 12);
-      return i % 2 ? `<circle cx="${f1(x)}" cy="${f1(y)}" r="3.4" fill="${url(id('gold'))}"/>` : `<circle cx="${f1(x)}" cy="${f1(y)}" r="4.8" fill="none" stroke="${a.base}" stroke-width="3"/>`;
+      if (i === 0 && k === 1) return '';
+      return i % 2 ? `<circle cx="${f1(x)}" cy="${f1(y)}" r="3.4" fill="${url(id('gold'))}"/>` : `<circle cx="${f1(x)}" cy="${f1(y)}" r="4.8" fill="none" stroke="${a.shade}" stroke-width="3.6"/><circle cx="${f1(x)}" cy="${f1(y - 0.4)}" r="4.8" fill="none" stroke="${a.base}" stroke-width="2.6"/>`;
     }).join('');
   });
-  const cord = `M${q(-50, 757)}C${q(-46, 712)} ${q(-28, 668)} ${q(-5, 654)}C${q(28, 668)} ${q(46, 712)} ${q(50, 757)}`;
   return (
     `<defs>${clipDef(id('moon'), moon)}</defs>` +
-    stroke(cord, a.shade, 2) +
+    stroke('M-50 103C-48 58 -30 10 0 0C30 10 48 58 50 103', a.shade, 2) +
     chain.join('') +
     cast(id('fall-moon'), moon, r.deep, 5, 0.25, 3) +
     fill(moon, url(id('body'))) +
-    clipped(id('moon'), puff(id('r-dusk'), GRIP.x + 20, 866, 70, 34, 0.8) + puff(id('r-glow'), GRIP.x - 36, 808, 16, 36, 0.55, 22)) +
-    stroke(`M${q(-57, 772)}C${q(-62, 806)} ${q(-42, 846)} ${q(-14, 855)}`, r.lit, 2.4, 0.7) +
-    stroke(`M${q(-46, 764)}C${q(-38, 794)} ${q(-20, 806)} ${q(1, 806)}C${q(22, 806)} ${q(40, 794)} ${q(48, 764)}`, a.base, 4.5) +
-    stroke(`M${q(-45, 764)}C${q(-37, 792)} ${q(-19, 804)} ${q(1, 804)}`, a.lit, 1.6) +
-    [[-34, 822, 5.5], [-16, 844, 4], [24, 844, 6], [43, 812, 5], [38, 830, 3]].map(([x = 0, y = 0, s = 0]) => fill(sparkle(GRIP.x + x, y, s), a.lit, 0.95)).join('') +
-    stroke(`M${q(1, 806)}L${q(1, 818)}`, a.shade, 2) +
-    fill(star(GRIP.x + 1, 828, 14, 10), url(id('gold')))
+    clipped(id('moon'), puff(id('r-dusk'), 20, 212, 70, 34, 0.8) + puff(id('r-glow'), -36, 154, 16, 36, 0.55, 22)) +
+    stroke('M-57 118C-62 152 -42 192 -14 201', r.lit, 2.4, 0.7) +
+    stroke('M-46 110C-38 140 -20 152 1 152C22 152 40 140 48 110', a.base, 4.5) +
+    stroke('M-45 110C-37 138 -19 150 1 150', a.lit, 1.6) +
+    [[-34, 168, 5.5], [-16, 190, 4], [24, 190, 6], [43, 158, 5], [38, 176, 3]].map(([x = 0, y = 0, s = 0]) => fill(sparkle(x, y, s), a.lit, 0.95)).join('') +
+    stroke('M1 152V164', a.shade, 2) +
+    fill(star(1, 174, 14, 10), url(id('gold')))
   );
 }
 
 /** A little wicker basket of strawberries with a ribbon on the handle. */
 function basket(id: Ids, r: Ramp, a: Ramp): string {
-  const q = (x: number, y: number): string => p2([GRIP.x + x, y]);
-  const body = `M${q(-54, 800)}C${q(-52, 824)} ${q(-48, 846)} ${q(-42, 860)}Q${q(0, 873)} ${q(42, 860)}C${q(48, 846)} ${q(52, 824)} ${q(54, 800)}Q${q(0, 813)} ${q(-54, 800)}Z`;
-  const hoop = `M${q(-48, 800)}C${q(-50, 712)} ${q(-32, 654)} ${q(-5, 653)}C${q(24, 653)} ${q(50, 712)} ${q(48, 800)}`;
+  const body = 'M-54 146C-52 170 -48 192 -42 206Q0 219 42 206C48 192 52 170 54 146Q0 159 -54 146Z';
+  const hoop = 'M-48 146C-52 58 -34 0 0 0C34 0 52 58 48 146';
   // Willow rods pass over and under: each row is shifted by half a stitch.
   const weave = Array.from({ length: 4 }, (_, row) =>
     Array.from({ length: 10 }, (_, i) => {
       const half = 53 - row * 3;
       const t = (i + (row % 2 ? 0.5 : 0)) / 9;
-      const x = GRIP.x + Math.sin((t - 0.5) * Math.PI * 0.94) * half;
+      const x = Math.sin((t - 0.5) * Math.PI * 0.94) * half;
       const w = 16.4 * Math.max(0.4, Math.cos((t - 0.5) * Math.PI * 0.84));
-      const y = 806 + row * 13.4 + 9.5 * (1 - ((x - GRIP.x) / 54) ** 2);
+      const y = 152 + row * 13.4 + 9.5 * (1 - (x / 54) ** 2);
       return `<rect x="${f1(x - w / 2)}" y="${f1(y)}" width="${f1(w)}" height="12.2" rx="4.2"/>`;
     }).join(''),
   ).join('');
   const berry = (x: number, y: number, s: number, deg: number): string =>
-    `<g transform="translate(${f1(GRIP.x + x)} ${y}) rotate(${deg}) scale(${s})"><path d="M0 15C-15 6 -16 -8 -7 -10C-3 -11 3 -11 7 -10C16 -8 15 6 0 15Z" fill="${url(id('fruit'))}"/>` +
+    `<g transform="translate(${x} ${y}) rotate(${deg}) scale(${s})"><path d="M0 15C-15 6 -16 -8 -7 -10C-3 -11 3 -11 7 -10C16 -8 15 6 0 15Z" fill="${url(id('fruit'))}"/>` +
     `<g fill="#FFF0C8"><circle cx="-6" cy="-3" r="1.1"/><circle cx="0" cy="-1" r="1.1"/><circle cx="6" cy="-4" r="1.1"/><circle cx="-3" cy="5" r="1.1"/><circle cx="4" cy="5" r="1.1"/></g>` +
     `<path d="M-10 -8Q-7 -14 -2 -12Q0 -17 2 -12Q8 -14 10 -8Q5 -8 4 -5Q1 -9 0 -4Q-2 -9 -4 -5Q-5 -8 -10 -8Z" fill="${url(id('leaf'))}"/></g>`;
-  const rim = (dy: number): string => `M${q(-55, 799 + dy)}Q${q(0, 813 + dy)} ${q(55, 799 + dy)}`;
+  const rim = (dy: number): string => `M-55 ${f1(145 + dy)}Q0 ${f1(159 + dy)} 55 ${f1(145 + dy)}`;
   return (
     `<defs>${clipDef(id('wicker'), body)}${linear(id('leaf'), [{ o: 0, c: '#9CCB78' }, { o: 1, c: '#4E9A63' }])}${radial(id('fruit'), [{ o: 0, c: a.lit }, { o: 0.4, c: a.base }, { o: 1, c: a.shade }], 0.34, 0.3, 0.75)}</defs>` +
     stroke(hoop, r.deep, 10.5) + stroke(hoop, r.base, 8) + `<path d="${hoop}" fill="none" stroke="${r.half}" stroke-width="8" stroke-dasharray="2.2 7"/>` + stroke(hoop, r.lit, 2, 0.7) +
-    fill(`M${q(-46, 800)}C${q(-40, 776)} ${q(40, 776)} ${q(46, 800)}Q${q(0, 814)} ${q(-46, 800)}Z`, r.deep) +
-    berry(-15, 780, 1.15, -8) + berry(16, 779, 1.15, 12) + berry(-32, 790, 1.25, -24) + berry(33, 789, 1.25, 22) + berry(1, 788, 1.45, 3) +
+    fill('M-46 146C-40 122 40 122 46 146Q0 160 -46 146Z', r.deep) +
+    berry(-15, 126, 1.15, -8) + berry(16, 125, 1.15, 12) + berry(-32, 136, 1.25, -24) + berry(33, 135, 1.25, 22) + berry(1, 134, 1.45, 3) +
     fill(body, mix(r.shade, r.deep, 0.6)) +
-    clipped(id('wicker'), `<g fill="${url(id('r-weave'))}">${weave}</g>` + puff(id('r-dusk'), GRIP.x + 50, 836, 36, 52, 0.75) + puff(id('r-glow'), GRIP.x - 24, 830, 20, 26, 0.55)) +
+    clipped(id('wicker'), `<g fill="${url(id('r-weave'))}">${weave}</g>` + puff(id('r-dusk'), 50, 182, 36, 52, 0.75) + puff(id('r-glow'), -24, 176, 20, 26, 0.55)) +
     stroke(rim(1.4), r.deep, 10) + stroke(rim(0), r.base, 7.6) + `<path d="${rim(0)}" fill="none" stroke="${r.half}" stroke-width="7.6" stroke-dasharray="2.2 7"/>` + stroke(rim(-1.8), r.lit, 1.8, 0.9) +
-    stroke(`M${q(-41, 861)}Q${q(0, 874)} ${q(41, 861)}`, r.deep, 6) + stroke(`M${q(-41, 860)}Q${q(0, 873)} ${q(41, 860)}`, r.base, 4.2) +
-    bow(id, 'bow', GRIP.x - 40, 746, 0.52, a.shade, a.deep, a.lit, [[-14, 62, 22, 4], [16, 72, 20, -4]])
+    stroke('M-41 207Q0 220 41 207', r.deep, 6) + stroke('M-41 206Q0 219 41 206', r.base, 4.2) +
+    bow(id, 'bow', -43, 88, 0.52, a.shade, a.deep, a.lit, [[-14, 62, 22, 4], [16, 72, 20, -4]])
   );
 }
 
 /* Jewelry ----------------------------------------------------------------------------------- */
 
-/** The bottom of an ear, on the figure. */
-const lobe = (ear: readonly Point[]): Point => headToFigure(ear.reduce((a, b) => (b.y > a.y ? b : a)));
+interface Jewels {
+  defs: string;
+  /** Half a necklace runs down `half` and is mirrored at `cx`; `k` is its size. Without the pendant and with it. */
+  strand: (half: Curve, cx: number, k: number) => string;
+  /** The piece at the middle of the necklace. */
+  pendant: (x: number, y: number, k: number) => string;
+  /** One earring, hanging from its hook at `x`, `y`. */
+  drop: (x: number, y: number, k: number) => string;
+}
 
-const jewelry = (c: ArtContext): string => {
-  const id: Ids = (name) => sid(c, 'figJewelry', name);
+/** Both sets, for wearing and for the card. */
+function jewels(c: ArtContext, layer: 'figJewelry' | 'jewelryCard'): Jewels {
+  const id: Ids = (name) => sid(c, layer, name);
   const r = ramp(c.jewelry.color);
   const a = ramp(c.jewelry.accent);
-  const ears = [lobe(c.geo.ears.left.poly), lobe(c.geo.ears.right.poly)];
-  const half: Curve = curve(-25.5, 291, -29, 318, -17, 338, 0, 338);
   const defs =
     `<defs>` +
     radial(id('pearl'), [{ o: 0, c: '#FFFFFF' }, { o: 0.35, c: r.lit }, { o: 0.75, c: r.half }, { o: 1, c: r.shade }], 0.36, 0.32, 0.72) +
@@ -755,27 +784,114 @@ const jewelry = (c: ArtContext): string => {
     linear(id('star'), [{ o: 0, c: r.lit }, { o: 0.5, c: r.base }, { o: 1, c: r.shade }], 0, 0, 0.8, 1) +
     radial(id('gem'), [{ o: 0, c: '#FFFFFF' }, { o: 0.4, c: a.base }, { o: 1, c: a.shade }], 0.36, 0.32, 0.75) +
     `</defs>`;
-  const line = `M${p2(half[0])}${down(half)}${up(flip(half))}`;
   const ball = (x: number, y: number, rad: number, paint: string): string => `<circle cx="${f1(x)}" cy="${f1(y)}" r="${f1(rad)}" fill="${url(id(paint))}"/>`;
+  const both = (half: Curve, cx: number): string => `M${p2(half[0])}${down(half)}${up(half.map(([x, y]) => [2 * cx - x, y] as const) as unknown as Curve)}`;
   if (c.jewelry.style === 'pearls') {
-    const beads = [0, 0.14, 0.28, 0.42, 0.56, 0.7, 0.85].map((t, i) => [along(half, t), 4 + i * 0.36] as const);
-    const strand = beads.flatMap(([[x, y], rad]) => [ball(x, y, rad, 'pearl'), ball(2 * CX - x, y, rad, 'pearl')]).join('') + ball(CX, 338, 6.9, 'pearl');
-    const drop = ({ x, y }: Point): string => stroke(`M${f1(x)} ${f1(y + 3)}V${f1(y + 11)}`, a.shade, 2.4) + ball(x, y, 4.8, 'gold') + ball(x, y + 19, 9, 'pearl');
-    return defs + strand + ball(CX, 347.5, 2.8, 'gold') + ball(CX, 358, 8.6, 'pearl') + ears.map(drop).join('');
+    return {
+      defs,
+      strand: (half, cx, k) => {
+        // Bead by bead up from the middle, touching, a little smaller each time.
+        const beads: [XY, number][] = [];
+        let [t, rad] = [1, 5.6 * k];
+        while (t > 0 && beads.length < 24) {
+          const here = along(half, t);
+          beads.unshift([here, rad]);
+          const next = Math.max(3.5 * k, rad - 0.24 * k);
+          let s = t;
+          while (s > 0 && Math.hypot(along(half, s)[0] - here[0], along(half, s)[1] - here[1]) < (rad + next) * 0.96) s -= 0.004;
+          [t, rad] = [s, next];
+        }
+        return beads.map(([[x, y], size]) => ball(x, y, size, 'pearl') + (x === cx ? '' : ball(2 * cx - x, y, size, 'pearl'))).join('');
+      },
+      pendant: (x, y, k) => ball(x, y + 8.6 * k, 2.6 * k, 'gold') + ball(x, y + 18 * k, 8 * k, 'pearl') + ball(x, y + 10.4 * k, 1.8 * k, 'gold'),
+      drop: (x, y, k) => stroke(`M${f1(x)} ${f1(y)}V${f1(y + 9 * k)}`, a.shade, 1.8 * k) + ball(x, y, 3.4 * k, 'gold') + ball(x, y + 14.6 * k, 7.4 * k, 'pearl') + ball(x, y + 7.8 * k, 2.2 * k, 'gold'),
+    };
   }
-  const pendant = (x: number, y: number, s: number, deg = 0): string => `<path d="${star(x, y, s, deg)}" fill="${url(id('star'))}" stroke="${r.shade}" stroke-width="0.8" stroke-opacity="0.6"/>`;
+  const charm = (x: number, y: number, s: number, deg = 0): string => `<path d="${star(x, y, s, deg)}" fill="${url(id('star'))}" stroke="${r.shade}" stroke-width="${f1(s * 0.06)}" stroke-opacity="0.7"/>`;
+  return {
+    defs,
+    strand: (half, cx, k) => {
+      const [x, y] = along(half, 0.76);
+      const line = both(half, cx);
+      return stroke(line, r.deep, 3 * k, 0.85) + stroke(line, mix(r.base, r.lit, 0.4), 1.7 * k) + `<path d="${line}" fill="none" stroke="${r.lit}" stroke-width="${f1(2.6 * k)}" stroke-linecap="round" stroke-dasharray="0.1 ${f1(4.6 * k)}"/>` + charm(x, y + 1.5 * k, 7.4 * k, -16) + charm(2 * cx - x, y + 1.5 * k, 7.4 * k, 16);
+    },
+    pendant: (x, y, k) => charm(x, y + 9 * k, 14.5 * k) + ball(x, y + 9.4 * k, 4.6 * k, 'gem'),
+    drop: (x, y, k) => stroke(`M${f1(x)} ${f1(y + 6 * k)}V${f1(y + 15 * k)}`, r.shade, 1.8 * k) + charm(x, y + 3 * k, 9.4 * k) + ball(x, y + 18 * k, 5 * k, 'gem'),
+  };
+}
+
+/** Her ear between the curls: she tucks her hair back when she puts earrings on. Drawn on the face rig, for the viewer's right side. */
+function tuckedEar(c: ArtContext, id: Ids): string {
+  const { skin, hair, geo } = c;
+  const { d, poly } = geo.ears.right;
+  const b = polyBounds(poly);
+  const q = (u: number, v: number): string => p2([b.x + u * b.w, b.y + v * b.h]);
+  const lock = `M${q(-0.3, -0.62)}C${q(0.5, -0.66)} ${q(1.5, -0.3)} ${q(1.42, 0.62)}C${q(1.4, 0.86)} ${q(1.24, 1)} ${q(1.1, 1.08)}C${q(1.3, 0.66)} ${q(1.06, 0.3)} ${q(0.62, 0.24)}C${q(0.3, 0.2)} ${q(0.02, 0.26)} ${q(-0.24, 0.4)}Z`;
+  const strand = (t: number): string => `M${q(-0.26, lerp(-0.54, 0.32, t))}C${q(lerp(0.5, 0.36, t), lerp(-0.56, 0.18, t))} ${q(lerp(1.42, 1.02, t), lerp(-0.26, 0.24, t))} ${q(lerp(1.34, 1.14, t), lerp(0.6, 0.8, t))}`;
   return (
-    defs + stroke(line, r.shade, 3.6) + stroke(line, mix(r.base, r.lit, 0.4), 2) +
-    pendant(CX, 351, 16) + ball(CX, 351.5, 4.8, 'gem') + pendant(CX - 18, 330, 7.5, -14) + pendant(CX + 18, 330, 7.5, 14) +
-    ears.map(({ x, y }) => stroke(`M${f1(x)} ${f1(y + 9)}V${f1(y + 17)}`, r.shade, 2.2) + pendant(x, y + 2, 11.5) + ball(x, y + 22, 5.8, 'gem')).join('')
+    `<defs>` +
+    linear(id('ear'), [{ o: 0, c: mix(skin.shade, skin.deep, 0.25) }, { o: 0.45, c: mix(skin.base, skin.shade, 0.4) }, { o: 1, c: mix(skin.base, skin.light, 0.35) }], b.x - 6, b.y + b.h * 0.6, b.x + b.w, b.y + b.h * 0.4, true) +
+    linear(id('lock'), [{ o: 0, c: hair.shade }, { o: 0.35, c: hair.base }, { o: 0.6, c: hair.light }, { o: 1, c: hair.shade }], 0, 0, 0.7, 1) +
+    feather(id('nest'), hair.shade) +
+    `</defs>` +
+    puff(id('nest'), b.x + b.w * 0.62, b.y + b.h * 0.66, b.w * 0.95, b.h * 0.72, 0.95) +
+    fill(d, url(id('ear'))) +
+    fill(`M${q(0, 0.42)}C${q(0.3, 0.3)} ${q(0.72, 0.36)} ${q(0.66, 0.56)}C${q(0.62, 0.7)} ${q(0.44, 0.72)} ${q(0.38, 0.84)}C${q(0.2, 0.86)} ${q(0.02, 0.8)} ${q(0, 0.7)}Z`, mix(skin.shade, skin.deep, 0.55), 0.7) +
+    stroke(`M${q(0.86, 0.36)}C${q(0.94, 0.56)} ${q(0.84, 0.76)} ${q(0.66, 0.88)}`, mix(skin.light, skin.highlight, 0.4), b.w * 0.07, 0.8) +
+    fill(lock, url(id('lock'))) +
+    [0.12, 0.34, 0.56, 0.8].map((t, i) => stroke(strand(t), i % 2 ? hair.line : hair.shine, b.w * 0.045, i % 2 ? 0.5 : 0.6)).join('')
+  );
+}
+
+/** Around her neck and gone behind it; an earring from each lobe. */
+const jewelry = (c: ArtContext): string => {
+  const id: Ids = (name) => sid(c, 'figJewelry', name);
+  const { defs, strand, pendant, drop } = jewels(c, 'figJewelry');
+  const half = curve(-26, 294, -27.5, 320, -17, 339, 0, 339);
+  const cxRig = c.geo.cx;
+  const ear = c.geo.ears.right.poly;
+  const lobe = headToFigure(ear.reduce((a, b) => (b.y > a.y ? b : a)));
+  const line = `M${p2(half[0])}${down(half)}${up(flip(half))}`;
+  const shadow = mix(c.skin.shade, c.skin.deep, 0.6);
+  return (
+    defs +
+    `<defs>${clipDef(id('neck'), FIGURE.torso.d)}<clipPath id="${id('beside')}"><path d="M0 0H900V900H0Z${c.geo.face.d}" clip-rule="evenodd"/></clipPath></defs>` +
+    tilted(
+      c,
+      clipped(id('neck'), [7, 4.5].map((w) => `<g transform="translate(1.4 3.4)">${stroke(line, shadow, w, 0.24)}</g>`).join('') + strand(half, CX, 1)) +
+      pendant(CX, 339, 1) +
+      `<g transform="translate(${HEAD.dx} ${HEAD.dy}) scale(${HEAD.scale})"><g clip-path="${url(id('beside'))}">${tuckedEar(c, id)}<g transform="translate(${2 * cxRig} 0) scale(-1 1)">${tuckedEar(c, (name) => id(`l-${name}`))}</g></g></g>` +
+      [lobe.x + 1.6, 2 * CX - lobe.x - 1.6].map((x) => drop(x, lobe.y - 2.4, 1)).join(''),
+    )
   );
 };
 
+/** The set on a velvet card, while it waits to be picked. */
+function jewelryCard(c: ArtContext): string {
+  const id: Ids = (name) => sid(c, 'jewelryCard', name);
+  const { defs, strand, pendant, drop } = jewels(c, 'jewelryCard');
+  const velvet = '#C4608B';
+  const half = curve(-33, 522, -34, 560, -20, 577, 0, 577);
+  const box = (inset: number, rx: number, paint: string, extra = ''): string => `<rect x="${394 + inset}" y="${503 + inset}" width="${112 - inset * 2}" height="${142 - inset * 2}" rx="${rx}" fill="${paint}"${extra}/>`;
+  const line = `M${p2(half[0])}${down(half)}${up(flip(half))}`;
+  return (
+    defs +
+    `<defs>${linear(id('card'), [{ o: 0, c: '#FFFDF8' }, { o: 1, c: '#F6E3DC' }])}${radial(id('velvet'), [{ o: 0, c: lighten(velvet, 0.26) }, { o: 0.6, c: velvet }, { o: 1, c: mix(velvet, PLUM, 0.35) }], 0.34, 0.24, 0.95)}</defs>` +
+    `<g transform="translate(1 3)">${box(0, 15, '#7D5C97', ' fill-opacity="0.35"')}</g>` +
+    box(0, 15, url(id('card'))) +
+    box(5.4, 11, '#E8BE72') +
+    box(7, 10, url(id('velvet'))) +
+    `<g transform="translate(1.6 3.4)">${stroke(line, mix(velvet, PLUM, 0.75), 9, 0.4)}</g>` +
+    strand(half, CX, 1.12) +
+    pendant(CX, 577, 1.12) +
+    [-1, 1].map((k) => `<circle cx="${CX + k * 33}" cy="521" r="4" fill="#B98549"/><circle cx="${CX + k * 33 - 0.6}" cy="520.2" r="3" fill="#FFE3A0"/>` + drop(CX + k * 30, 598, 1.3)).join('')
+  );
+}
+
 export const garmentLayers: LayerDef[] = [
-  { id: 'figShoes', z: 32, bounds: () => ({ x: 379, y: 1055, w: 142, h: 100 }), build: shoes, uses: (c) => c.shoes, detail: 1.8 },
-  { id: 'figOutfit', z: 45, bounds: () => ({ x: 245, y: 309, w: 394, h: 623 }), build: outfit, uses: (c) => c.outfit, detail: 1.2 },
-  { id: 'figJewelry', z: 65, bounds: () => ({ x: 354, y: 186, w: 192, h: 184 }), build: jewelry, uses: (c) => c.jewelry, detail: 2 },
-  // The set on a little card, while it waits to be picked.
-  { id: 'jewelryCard', z: 66, bounds: () => ({ x: 390, y: 500, w: 120, h: 150 }), build: () => '<rect x="394" y="504" width="112" height="142" rx="16" fill="#fff8fb"/>', uses: (c) => c.jewelry, detail: 1.8 },
-  { id: 'figBag', z: 80, bounds: () => ({ x: 520, y: 642, w: 144, h: 236 }), build: bag, uses: (c) => c.bag, detail: 1.4 },
+  { id: 'figShoes', z: 32, bounds: () => ({ x: 374, y: 1054, w: 168, h: 112 }), build: shoes, uses: (c) => [c.shoes, c.pose], detail: 1.8 },
+  { id: 'figOutfit', z: 45, bounds: () => ({ x: 245, y: 290, w: 394, h: 640 }), build: outfit, uses: (c) => c.outfit, detail: 1.2 },
+  { id: 'figJewelry', z: 65, bounds: ({ pose }) => (pose === 'meet' ? { x: 336, y: 150, w: 236, h: 230 } : { x: 346, y: 160, w: 208, h: 214 }), build: jewelry, uses: (c) => [c.jewelry, c.hair, c.pose], detail: 2 },
+  { id: 'jewelryCard', z: 66, bounds: () => ({ x: 390, y: 500, w: 120, h: 150 }), build: jewelryCard, uses: (c) => c.jewelry, detail: 1.8 },
+  { id: 'figBag', z: 80, bounds: () => ({ x: 518, y: 644, w: 144, h: 234 }), build: bag, uses: (c) => c.bag, detail: 1.4 },
 ];

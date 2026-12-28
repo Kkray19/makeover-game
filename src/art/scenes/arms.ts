@@ -10,13 +10,14 @@
  * @author Krish Kowli
  */
 import type { TargetShape } from '../../core/coverage';
-import { darken, lighten, luminance, mix } from '../color';
+import { darken, hexToRgb, lighten, luminance, mix } from '../color';
 import { softLine } from '../layers/body';
 import { FULL_STAGE } from '../layers/common';
-import { feather, puff } from '../layers/skin';
+import { falloff, feather, puff } from '../layers/skin';
 import { PathBuilder, mirrorPoint, padRect, polyBounds, rotateAbout } from '../shapes';
 import { linear, n, radial, sid, url, type Stop } from '../svg';
 import type { ArtContext, LayerDef, Point, Rect, Shape, SkinPalette } from '../types';
+import { MUSTARD } from './hands';
 
 type Tf = (p: Point) => Point;
 export type Pt = readonly [x: number, y: number];
@@ -45,6 +46,18 @@ export function curve(pts: readonly Point[], closed = false, tf?: Tf): Shape {
   const { d, poly } = b.build();
   // One decimal is plenty on a 900 px stage, and keeps the markup small.
   return { d: d.replace(/(\.\d)\d/g, '$1'), poly };
+}
+
+/** The same idea in far less markup: quadratics through the midpoints. `to` is the number of decimals. */
+function flow(pts: readonly Point[], to: 0 | 1 = 1, start = 'M'): string {
+  const v = to ? f1 : (q: number): string => String(Math.round(q));
+  return pts
+    .map((p, i) => {
+      const q = pts[i + 1];
+      if (i === 0) return `${start}${v(p.x)} ${v(p.y)}`;
+      return q ? `Q${v(p.x)} ${v(p.y)} ${v((p.x + q.x) / 2)} ${v((p.y + q.y) / 2)}` : `L${v(p.x)} ${v(p.y)}`;
+    })
+    .join('');
 }
 
 /** Height-ordered polyline read at `y`. */
@@ -248,7 +261,7 @@ export function sliver(pts: readonly Point[], w: number): string {
       const k = (s * w * Math.sin((Math.PI * i) / last) ** 0.7) / 2;
       return P(p.x - ((b.y - a.y) / l) * k, p.y + ((b.x - a.x) / l) * k);
     });
-  return curve([...side(1), ...side(-1).reverse().slice(1, -1)], true).d;
+  return `${flow([...side(1), ...side(-1).reverse().slice(1)])}Z`;
 }
 
 /** A thin curved sliver from `a` to `b` through `m`, pointed at both ends. */
@@ -259,82 +272,138 @@ export function crease(a: Point, m: Point, b: Point, w: number): string {
   return `M${f1(a.x)} ${f1(a.y)}Q${f1(m.x - nx)} ${f1(m.y - ny)} ${f1(b.x)} ${f1(b.y)}Q${f1(m.x + nx)} ${f1(m.y + ny)} ${f1(a.x)} ${f1(a.y)}Z`;
 }
 
-/** A line whose ends melt away: `softLine` painted with a gradient that runs from `a` to `b`. */
-export function meltLine(id: string, d: string, color: string, w: number, alpha: number, blur: number, a: Point, b: Point, melt = 0.2, steps = 9): string {
+/** A soft line that melts away at both ends: strokes that shrink in length as well as in width, all one solid colour. */
+export function meltLine(id: string, pts: readonly Point[], color: string, w: number, alpha: number, blur: number, melt = 0.2, steps = 9): string {
+  const { d, poly } = curve(pts);
+  const len = poly.reduce((sum, p, i) => sum + (i ? Math.hypot(p.x - (poly[i - 1]?.x ?? 0), p.y - (poly[i - 1]?.y ?? 0)) : 0), 0);
+  const outer = w + 3.4 * blur;
+  const inner = Math.max(1, w - 3.4 * blur);
   return (
-    `<defs>${linear(`${id}-m`, [{ o: 0, c: color, a: 0 }, { o: melt, c: color }, { o: 1 - melt, c: color }, { o: 1, c: color, a: 0 }], a.x, a.y, b.x, b.y, true)}</defs>` +
-    softLine(id, d, url(`${id}-m`), w, alpha, blur, steps)
+    `<defs><path id="${id}" d="${d}"/></defs><g fill="none" stroke="${color}" stroke-linecap="round" stroke-linejoin="round">` +
+    falloff(alpha * Math.min(1, 0.35 + w / (5.2 * blur)), steps)
+      .map((a, i) => {
+        const t = i / (steps - 1);
+        const cut = len * melt * t;
+        return `<use href="#${id}" stroke-width="${f1(outer - (outer - inner) * t)}" stroke-opacity="${a.toFixed(3)}" stroke-dasharray="${f1(len - 2 * cut)} ${f1(len * 2)}" stroke-dashoffset="${f1(-cut)}"/>`;
+      })
+      .join('') +
+    `</g>`
   );
 }
 
-/** Form shading shared by arms and legs: core shadow, turning edge and broad light. */
-export function limbShading(ctx: ArtContext, id: Id, k: string, l: Limb, y0: number, y1: number, ridge = -0.38): string {
-  const { skin } = ctx;
-  const t = skinTones(skin);
-  const line = (name: string, u: number, color: string, w: number, alpha: number, blur: number, melt: number, steps: number): string =>
-    meltLine(id(`${k}-${name}`), l.along(u, y0, y1).d, color, w, alpha, blur, l.at(u, y0), l.at(u, y1), melt, steps);
-  return (
-    line('c2', 0.98, skin.shade, 74, 0.85, 26, 0.16, 12) +
-    line('c1', 1.02, t.core, 30, 0.8, 13, 0.16, 9) +
-    line('tu', -1.04, t.turn, 20, 0.75, 9, 0.1, 6) +
-    line('br', ridge, skin.light, 58, 0.95, 26, 0.24, 12)
-  );
+/** Skin tones across a limb by `u`, from the lit edge (-1) to the shaded edge (1), with a little light bounced back at the end. */
+function limbTone(skin: SkinPalette, shine: number): (u: number) => string {
+  const { core } = skinTones(skin);
+  const keys: readonly (readonly [number, string])[] = [
+    [-1, mix(skin.base, skin.shade, 0.9)],
+    [-0.9, mix(skin.base, skin.shade, 0.3)],
+    [-0.76, mix(skin.base, skin.light, 0.35)],
+    [shine - 0.12, mix(skin.light, skin.highlight, 0.18)],
+    [shine + 0.12, mix(skin.light, skin.highlight, 0.1)],
+    [0.02, mix(skin.base, skin.light, 0.5)],
+    [0.3, skin.base],
+    [0.62, mix(skin.base, skin.shade, 0.55)],
+    [0.84, mix(skin.shade, core, 0.3)],
+    [0.95, core],
+    [1, mix(core, skin.base, 0.3)],
+  ];
+  return (u) => {
+    const i = Math.max(1, keys.findIndex(([k]) => k >= u));
+    const [[u0, c0], [u1, c1]] = [keys[i - 1] ?? [-1, skin.base], keys[i] ?? [1, core]];
+    return mix(c0, c1, Math.max(0, Math.min(1, (u - u0) / (u1 - u0))));
+  };
 }
 
-/** A four-pointed glint. */
+/** How far apart two colours are, in 8-bit steps. */
+const apart = (a: string, b: string): number => Math.max(...hexToRgb(a).map((v, i) => Math.abs(v - (hexToRgb(b)[i] ?? 0))));
+
+/** Rounds a limb with light from the left: solid bands that follow its form, each a barely visible step from the last. Stacked gradients would weave a grid into the skin. `rows` are the heights its form is read at. */
+export function roundLimb(ctx: ArtContext, l: Limb, rows: readonly number[]): string {
+  const tone = limbTone(ctx.skin, l.shine.u);
+  let out = `<path d="M0 0H900V1200H0Z" fill="${tone(-1)}"/>`;
+  let last = tone(-1);
+  let from = -1;
+  for (let u = -1; u < 1; u += 0.004) {
+    const c = tone(u);
+    if (u - from < 0.024 || apart(c, last) < 2) continue;
+    out += `<path d="${flow(rows.map((y) => l.at(u, y)))}H900V0Z" fill="${c}"/>`;
+    last = c;
+    from = u;
+  }
+  return out;
+}
+
+/** A soft streak that tapers to nothing at both ends. */
+const streak = (pts: readonly Point[], w: number, color: string, a: number, steps = 6): string =>
+  `<g fill="${color}">${falloff(a, steps).map((alpha, i) => `<path d="${sliver(pts, w * (1 - i / (steps + 0.6)))}" fill-opacity="${alpha.toFixed(3)}"/>`).join('')}</g>`;
+
+/** A four-pointed glint with hollow sides. */
 const glint = (p: Point, r: number): string => {
-  const k = r * 0.2;
-  return `M${f1(p.x)} ${f1(p.y - r)}l${f1(k)} ${f1(r - k)}l${f1(r - k)} ${f1(k)}l${f1(k - r)} ${f1(k)}l${f1(-k)} ${f1(r - k)}l${f1(-k)} ${f1(k - r)}l${f1(k - r)} ${f1(-k)}l${f1(r - k)} ${f1(-k)}Z`;
+  const q = r * 0.1;
+  return `M${f1(p.x)} ${f1(p.y - r)}Q${f1(p.x + q)} ${f1(p.y - q)} ${f1(p.x + r)} ${f1(p.y)}Q${f1(p.x + q)} ${f1(p.y + q)} ${f1(p.x)} ${f1(p.y + r)}Q${f1(p.x - q)} ${f1(p.y + q)} ${f1(p.x - r)} ${f1(p.y)}Q${f1(p.x - q)} ${f1(p.y - q)} ${f1(p.x)} ${f1(p.y - r)}Z`;
 };
 
 /** The clean gleam that says "smooth": a long soft streak with a bright core, and two glints. `fuzz` dulls it again. */
-export function gleam(ctx: ArtContext, id: Id, k: string, l: Limb, w = 11): string {
+export function gleam(ctx: ArtContext, l: Limb, w = 11): string {
   const t = skinTones(ctx.skin);
   const { u, y0, y1 } = l.shine;
   const pts = (a: number, b: number): Point[] => Array.from({ length: 6 }, (_, i) => l.at(u, a + ((b - a) * i) / 5));
-  const long = y0 + (y1 - y0) * 0.64;
-  const side = luminance(ctx.skin.base) > 0.5 ? mix(ctx.skin.base, ctx.skin.shade, 0.55) : ctx.skin.base;
+  const long = y0 + (y1 - y0) * 0.7;
   return (
-    // On very fair skin the light needs a warmer tone beside it to show.
-    meltLine(id(`${k}-gs`), l.along(u + 0.24, y0, y1).d, side, 22, 0.5, 10, l.at(u, y0), l.at(u, y1), 0.24, 6) +
-    meltLine(id(`${k}-gl`), l.along(u, y0, y1).d, ctx.skin.highlight, 22, 0.95, 9, l.at(u, y0), l.at(u, y1), 0.24, 7) +
-    `<path d="${sliver(pts(y0 + 40, long), w)}${sliver(pts(long + 26, long + 72), w * 0.82)}" fill="${t.gloss}" fill-opacity="0.8"/>` +
-    `<path d="${glint(l.at(u - 0.02, y0 + 96), w * 2)}${glint(l.at(u + 0.62, y1 - 128), w * 1.35)}" fill="#FFFFFF" fill-opacity="0.92"/>`
+    streak(pts(y0, y1), w * 4, ctx.skin.highlight, 0.62, 7) +
+    streak(pts(y0 + 40, long), w * 1.2, t.gloss, 0.86, 3) +
+    streak(pts(long + 20, long + 70), w, t.gloss, 0.8, 2) +
+    `<path d="${glint(l.at(u, y0 + 96), w * 2.2)}${glint(l.at(u + 0.62, y1 - 118), w * 1.4)}" fill="#FFFFFF" fill-opacity="0.92"/>`
   );
 }
 
-/** A plain, tidy natural nail. */
-export function plainNail(ctx: ArtContext, id: Id, k: string, d: Digit): string {
+/** Nails she stopped looking after: grown past the fingertip, torn, and still wearing last season's polish. `[u, v]`, cuticle at 1 and fingertip at -1. */
+const TORN: readonly (readonly Pt[])[] = [
+  [[0.98, -1.5], [0.66, -1.86], [0.4, -1.42], [0.08, -1.74], [-0.28, -2.06], [-0.6, -1.7], [-0.97, -1.86]],
+  [[0.98, -1.98], [0.6, -2.08], [0.3, -1.66], [0.02, -1.8], [-0.36, -1.34], [-0.68, -1.6], [-0.97, -1.4]],
+  [[0.98, -1.62], [0.7, -1.48], [0.44, -1.88], [0.04, -2.1], [-0.24, -1.62], [-0.62, -1.84], [-0.97, -1.56]],
+];
+const POLISH: readonly (readonly Pt[])[] = [
+  [[1.1, 0.42], [1.1, -0.36], [0.5, -0.5], [0.62, -1.02], [1.1, -1.1], [0.62, -1.5], [0.2, -1.16], [-0.24, -1.6], [-0.6, -1.3], [-1.1, -1.44], [-1.1, 0.4], [0, 0.6]],
+  [[1.1, 0.34], [1.1, -1.42], [0.5, -1.62], [0.2, -1.2], [-0.2, -1.36], [-0.5, -0.96], [-1.1, -1.06], [-1.1, -0.5], [-0.44, -0.34], [-0.52, 0.1], [-1.1, 0.2], [-0.7, 0.44], [0, 0.56]],
+  [[1.1, 0.4], [1.1, -0.94], [0.56, -0.86], [0.42, -1.3], [0.02, -1.62], [-0.3, -1.14], [-1.1, -1.24], [-1.1, 0.36], [-0.2, 0.58], [-0.12, 0.04], [0.26, 0.1], [0.3, 0.56]],
+];
+
+function oldNail(ctx: ArtContext, id: Id, k: string, d: Digit, i: number): string {
   const { skin } = ctx;
-  const bed = mix(lighten(skin.light, 0.16), skin.blush, 0.26);
-  const q = (u: number, v: number): Point => d.nailAt(u, v);
-  const a = q(-0.6, -0.6);
-  const b = q(0.6, 0.7);
-  const edge = [q(-0.72, -0.72), q(0, -0.5), q(0.72, -0.72), q(0, -1.42)].map((p) => `${f1(p.x)} ${f1(p.y)}`);
+  const edge = mix(skin.deep, '#6A4A2A', 0.45);
+  const line = (pts: readonly Pt[]): string => pts.map(([u, v]) => d.nailAt(u, v)).map((p) => `${f1(p.x)} ${f1(p.y)}`).join('L');
+  const pt = (u: number, v: number): string => { const p = d.nailAt(u, v); return `${f1(p.x)} ${f1(p.y)}`; };
+  const nail = `M${pt(-0.97, -0.4)}Q${pt(-0.94, 0.66)} ${pt(-0.5, 0.94)}Q${pt(0, 1.12)} ${pt(0.5, 0.94)}Q${pt(0.94, 0.66)} ${pt(0.97, -0.4)}L${line(TORN[i % 3] ?? [])}Z`;
   return (
-    `<defs>${linear(id(`${k}-nail`), [{ o: 0, c: lighten(bed, 0.42) }, { o: 0.5, c: bed }, { o: 1, c: mix(bed, skin.shade, 0.45) }], a.x, a.y, b.x, b.y, true)}</defs>` +
-    `<path d="${d.nail.d}" fill="${url(id(`${k}-nail`))}" stroke="${mix(skin.shade, skin.deep, 0.5)}" stroke-width="1.5" stroke-opacity="0.5"/>` +
-    `<path d="M${edge[0]}Q${edge[1]} ${edge[2]}Q${edge[3]} ${edge[0]}Z" fill="${lighten(bed, 0.55)}" fill-opacity="0.8"/>` +
-    `<path d="${crease(q(-0.52, -0.46), q(-0.68, 0), q(-0.46, 0.5), 2.6)}" fill="#FFFFFF" fill-opacity="0.85"/>`
+    `<defs>${clip(id(`${k}-nail`), nail)}</defs>` +
+    `<path d="${nail}" fill="${mix('#EFE4C2', skin.light, 0.15)}" stroke="${edge}" stroke-width="2.6" stroke-opacity="0.6" stroke-linejoin="round"/>` +
+    `<g clip-path="${url(id(`${k}-nail`))}"><path d="M${pt(-1.2, -0.62)}Q${pt(0, -0.9)} ${pt(1.2, -0.62)}L${pt(1.2, 1.3)}L${pt(-1.2, 1.3)}Z" fill="${mix('#D9A79A', skin.base, 0.3)}"/>` +
+    `<path d="M${line(POLISH[i % 3] ?? [])}Z" fill="${MUSTARD.base}" stroke="${MUSTARD.dark}" stroke-width="1.6" stroke-opacity="0.7" stroke-linejoin="round"/>` +
+    `<path d="${crease(d.nailAt(-0.5, -0.9), d.nailAt(-0.66, -0.3), d.nailAt(-0.5, 0.2), 2.6)}" fill="${lighten(MUSTARD.light, 0.35)}"/></g>`
   );
 }
 
-/** One finger or toe: rounded by light from the left, soft folds at the joints, a nail. */
-export function paintDigit(ctx: ArtContext, id: Id, k: string, d: Digit): string {
+/** One finger or toe: rounded by light from the left, soft folds at the joints, a nail. `i` picks how the nail is torn. */
+export function paintDigit(ctx: ArtContext, id: Id, k: string, d: Digit, i: number): string {
   const { skin } = ctx;
   const t = skinTones(skin);
-  const fold = (at: number, i: number): string => {
+  const fold = (at: number, j: number): string => {
     const arc = (dt: number, w: number, u: number): string => crease(d.at(at + dt, -u), d.at(at + dt + 0.034, 0), d.at(at + dt, u), w);
-    return `${arc(0, 2.8, 0.62 - i * 0.1)}${arc(0.045, 2, 0.42)}`;
+    return `${arc(0, 2.6, 0.6 - j * 0.1)}${arc(0.045, 1.8, 0.42)}`;
   };
   const a = d.at(0.55, -1);
   const b = d.at(0.55, 1);
-  const stops = [{ o: 0, c: mix(skin.base, skin.shade, 0.4) }, { o: 0.14, c: mix(skin.base, skin.light, 0.6) }, { o: 0.32, c: mix(skin.light, skin.highlight, 0.35) }, { o: 0.56, c: skin.base }, { o: 0.82, c: mix(skin.shade, skin.base, 0.2) }, { o: 1, c: t.core }];
+  const stops = [{ o: 0, c: mix(skin.base, skin.shade, 0.5) }, { o: 0.13, c: mix(skin.base, skin.light, 0.5) }, { o: 0.32, c: mix(skin.light, skin.highlight, 0.3) }, { o: 0.56, c: mix(skin.base, skin.light, 0.15) }, { o: 0.82, c: mix(skin.shade, skin.base, 0.2) }, { o: 0.95, c: t.core }, { o: 1, c: mix(t.core, skin.base, 0.3) }];
+  const tip = d.at(0.92, 0);
   return (
     `<defs>${linear(id(`${k}-g`), stops, a.x, a.y, b.x, b.y, true)}</defs>` +
     `<use href="#${id(`${k}-o`)}" fill="${url(id(`${k}-g`))}"/>` +
-    `<path d="${d.folds.map(fold).join('')}" fill="${t.fold}" fill-opacity="0.5"/>` +
-    plainNail(ctx, id, k, d)
+    d.folds.map((f, j) => { const p = d.at(f - 0.05, -0.2); return puff(id('glow'), p.x, p.y, d.half(f) * 0.55, d.half(f) * (j ? 0.6 : 0.85), 0.4); }).join('') +
+    `<path d="${d.folds.map(fold).join('')}" fill="${t.fold}" fill-opacity="0.42"/>` +
+    // A warm fingertip.
+    puff(id('blush'), tip.x, tip.y, d.half(1) * 1.15, d.half(1) * 1.6, 0.26) +
+    oldNail(ctx, id, k, d, i)
   );
 }
 
@@ -437,16 +506,7 @@ function blade(x: number, y: number, len: number, a0: number, curl: number, w: n
       const k = (s * w * (i === 0 ? 0.4 : (1 - i / steps) ** 0.8)) / 2;
       return P(p.x - ((q.y - o.y) / l) * k, p.y + ((q.x - o.x) / l) * k);
     });
-  const run = (pts: readonly Point[], start: string): string => {
-    let d = `${start}${f1(pts[0]?.x ?? 0)} ${f1(pts[0]?.y ?? 0)}`;
-    for (let i = 1; i < pts.length; i++) {
-      const p = pts[i] ?? P(0, 0);
-      const q = pts[i + 1];
-      d += q ? `Q${f1(p.x)} ${f1(p.y)} ${f1((p.x + q.x) / 2)} ${f1((p.y + q.y) / 2)}` : `L${f1(p.x)} ${f1(p.y)}`;
-    }
-    return d;
-  };
-  return `${run(edge(1), 'M')}${run(edge(-1).reverse(), 'L')}Z`;
+  return `${flow(edge(1))}${flow(edge(-1).reverse(), 1, 'L')}Z`;
 }
 
 /** Locks of five hairs combed the same way, centred on the origin and growing up. Placed with `<use>`. */
@@ -469,11 +529,11 @@ export const fuzzUses = ({ hair }: ArtContext): unknown => [hair.base, hair.shad
 
 /** Colours that keep the fuzz readable on her skin: deep strands, a softer body, and a lit few. */
 const fuzzTones = ({ hair, skin }: ArtContext): { deep: string; body: string; soft: string; lit: string; wash: string } => ({
-  deep: hair.line,
-  body: hair.shade,
-  soft: mix(hair.base, hair.light, 0.25),
-  lit: mix(hair.light, hair.shine, 0.5),
-  wash: mix(hair.shade, skin.deep, 0.4),
+  deep: mix(hair.line, hair.shade, 0.5),
+  body: mix(hair.shade, hair.base, 0.6),
+  soft: mix(hair.light, hair.shine, 0.12),
+  lit: hair.shine,
+  wash: mix(hair.shade, skin.deep, 0.55),
 });
 
 /** A springy curl: three loops that tighten towards the tip. */
@@ -487,70 +547,81 @@ function corkscrew(at: Point, deg: number, len: number, dir: 1 | -1): string {
     const y = -(q * len) + r * 0.95 * Math.sin(th);
     return P(at.x + x * Math.cos(a) - y * Math.sin(a), at.y + x * Math.sin(a) + y * Math.cos(a));
   });
-  return pts.map((p, i) => {
-    const q = pts[i + 1];
-    if (i === 0) return `M${f1(p.x)} ${f1(p.y)}`;
-    return q ? `Q${f1(p.x)} ${f1(p.y)} ${f1((p.x + q.x) / 2)} ${f1((p.y + q.y) / 2)}` : '';
-  }).join('');
+  return flow(pts);
 }
 
-/** A comic pelt on one limb: a soft dark coat, springy tufts that lean outwards, a few lit curls. */
-export function fuzz(ctx: ArtContext, id: Id, k: string, l: Limb, seed: number, clear: readonly { p: Point; r: number }[] = []): string {
+/** A little wisp of hair growing out of one spot, for places the pelt has no business being. */
+export function wisp(ctx: ArtContext, at: Point, deg: number, sc: number): string {
+  const t = fuzzTones(ctx);
+  const hairs = (list: readonly (readonly [number, number, number])[]): string => list.map(([a, len, curl], i) => blade(a * 0.32, (i % 3) * 4 - 4, len, a, curl, 5, 4)).join('');
+  return (
+    `<g transform="translate(${f1(at.x)} ${f1(at.y)}) rotate(${deg}) scale(${sc})"><path d="${hairs([[-32, 26, -46], [-23, 33, -34], [-13, 39, -40], [-4, 43, 26], [6, 38, -24], [13, 42, 40], [23, 34, 30], [32, 27, 48]])}" fill="${t.deep}"/>` +
+    `<path d="${hairs([[-19, 28, -36], [1, 34, 24], [18, 29, 38]])}" fill="${t.lit}"/></g>`
+  );
+}
+
+/** A comic pelt on one limb: a soft dark coat, springy tufts that lean outwards, a few lit curls. It thins out raggedly towards the hand, and slips under the robe along `hem`. */
+export function fuzz(ctx: ArtContext, id: Id, k: string, l: Limb, seed: number, hem: readonly Point[], clear: readonly { p: Point; r: number }[] = []): string {
   const t = fuzzTones(ctx);
   const rng = seeded(seed);
   const { from, to } = l;
-  // Fine down between the tufts.
+  const wave = (u: number, s: number): number => Math.sin(u * 4.6 + s) * 0.6 + Math.sin(u * 10.5 + s * 2.3) * 0.4;
+  /** 0 outside the pelt, 1 where it is thick. Every column starts at its own height, so the end is ragged. */
+  const thick = (u: number, y: number): number => Math.max(0, Math.min(1, (y - from - 8 - 34 * wave(u, seed)) / 92, (to + 62 - y) / 40));
+  // Fine down between the tufts, and lone hairs that thin out towards the hand.
   let down = '';
-  for (let i = 0; i < 70; i++) {
-    const u = (rng() * 2 - 1) * 0.8;
-    const p = l.at(u, from + 20 + rng() * (to - from - 24));
-    const a = u * 0.7 + (rng() - 0.5) * 0.9;
+  for (let i = 0; i < 110; i++) {
+    const stray = i > 69;
+    const u = (rng() * 2 - 1) * 0.84;
+    const p = l.at(u, stray ? from + 62 - 96 * rng() ** 1.7 : from + 60 + rng() * (to - from - 40));
+    const a = u * (stray ? 1 : 0.7) + (rng() - 0.5) * 0.9;
     const len = 12 + rng() * 12;
-    const bend = (rng() - 0.5) * 13;
+    const bend = (stray ? Math.sign(u) * -5 : 0) + (rng() - 0.5) * 11;
     const dx = Math.sin(a) * len;
     const dy = -Math.cos(a) * len;
     down += `M${Math.round(p.x)} ${Math.round(p.y)}q${f1(dx / 2 - (dy / len) * bend)} ${f1(dy / 2 + (dx / len) * bend)} ${f1(dx)} ${f1(dy)}`;
   }
   const spots: { u: number; y: number }[] = [];
-  for (let y = from + 28; y < to + 4; y += 20) {
-    const cols = Math.max(4, Math.round(l.half(y) / 12.5));
-    for (let c = 0; c <= cols; c++) spots.push({ u: ((c + rng() * 0.8 - 0.4) / cols) * 1.78 - 0.89, y: y + (rng() - 0.5) * 22 });
+  for (let y = from - 24; y < to + 50; y += 23) {
+    const cols = Math.max(4, Math.round(l.half(y) / 14));
+    for (let c = 0; c <= cols; c++) spots.push({ u: ((c + rng() * 0.8 - 0.4) / cols) * 1.9 - 0.95, y: y + (rng() - 0.5) * 24 });
   }
   spots.sort((a, b) => a.y - b.y);
   const tufts = spots
-    .map(({ u: u0, y: y0 }) => {
-      const u = Math.max(-0.78, Math.min(0.78, u0));
-      const y = Math.max(from + 32, Math.min(to - 10, y0));
+    .map(({ u: u0, y }) => {
+      const u = Math.max(-0.88, Math.min(0.88, u0));
       const p = l.at(u, y);
-      if (clear.some((q) => Math.hypot(q.p.x - p.x, q.p.y - p.y) < q.r)) return '';
-      const edge = Math.max(0, Math.abs(u) - 0.42) / 0.36;
-      const sc = (0.84 + rng() * 0.3) * (1 - edge * 0.2);
+      const full = thick(u, y);
+      if (full <= 0 || rng() > 0.3 + full || clear.some((q) => Math.hypot(q.p.x - p.x, q.p.y - p.y) < q.r)) return '';
+      const edge = Math.max(0, Math.abs(u) - 0.42) / 0.46;
+      const sc = (0.96 + rng() * 0.32) * (1 - edge * 0.24) * (0.56 + 0.44 * full);
       // Near the edge, pick a lock that curls back in.
       const lock = Math.floor(rng() * 3) * 2 + (edge > 0.05 ? (u > 0 ? 0 : 1) : Math.floor(rng() * 2));
       const pick = rng();
-      const tone = pick < 0.4 ? t.deep : pick < 0.7 ? t.body : pick < 0.92 ? t.soft : t.lit;
+      const tone = pick < 0.36 ? t.deep : pick < 0.7 ? t.body : pick < 0.93 ? t.soft : t.lit;
       // The nap wanders: it fans outwards and waves down the limb.
-      const deg = Math.max(-30, Math.min(30, u * 34 + 22 * (1 - edge * 0.8) * Math.sin(y / 46 + seed + u * 1.6) + (rng() - 0.5) * 14));
-      return `<use href="#${id(`t${lock}`)}" transform="translate(${Math.round(p.x)} ${Math.round(p.y)}) rotate(${Math.round(deg)}) scale(${f1(sc)})"${tone === t.deep ? '' : ` fill="${tone}"`}/>`;
+      const deg = Math.max(-34, Math.min(34, u * 34 + 22 * (1 - edge * 0.8) * Math.sin(y / 46 + seed + u * 1.6) + (rng() - 0.5) * (14 + 26 * (1 - full))));
+      return `<use href="#${id(`t${lock}`)}" transform="translate(${Math.round(p.x)} ${Math.round(p.y)})rotate(${Math.round(deg)})scale(${f1(sc)})"${tone === t.deep ? '' : ` fill="${tone}"`}/>`;
     })
     .join('');
   // A few springy corkscrew curls on top.
   let curls = '';
   for (let i = 0; i < 4; i++) {
     const u = (i % 2 ? 1 : -1) * (0.12 + rng() * 0.22);
-    const p = l.at(u * Math.min(1, l.half(from + 120) / 80), from + 122 + ((to - from - 126) * (i + rng() * 0.4)) / 3.6);
+    const p = l.at(u * Math.min(1, l.half(from + 120) / 80), from + 142 + ((to - from - 146) * (i + rng() * 0.4)) / 3.6);
     if (!clear.some((q) => Math.hypot(q.p.x - p.x, q.p.y - p.y) < q.r + 30)) curls += corkscrew(p, u * 60 + (rng() - 0.5) * 30, 66 + rng() * 16, i % 2 ? 1 : -1);
   }
+  const matte = Array.from({ length: 6 }, (_, i) => l.at(l.shine.u, l.shine.y0 - 14 + ((l.shine.y1 - l.shine.y0 + 28) * i) / 5));
+  const spark = l.at(l.shine.u + 0.62, l.shine.y1 - 118);
+  const first = hem[0] ?? P(0, 0);
   return (
-    `<defs>${clip(id(`${k}-c`), l.area.d)}</defs>` +
+    `<defs>${clip(id(`${k}-c`), l.skin.d)}${clip(id(`${k}-h`), `${curve(hem).d}V0H${f1(first.x)}Z`)}</defs><g clip-path="${url(id(`${k}-h`))}">` +
     // Fuzzy skin does not shine: a matte coat over the gleam first, then the shadow of the fur.
-    `<g clip-path="${url(id(`${k}-c`))}">${meltLine(id(`${k}-d`), l.along(l.shine.u, from - 10, to).d, mix(ctx.skin.base, ctx.skin.light, 0.2), 58, 1, 9, l.at(0, from - 10), l.at(0, to + 10), 0.1, 6)}` +
-    `<path d="${sliver([l.at(0.26, l.shine.y1 - 176), l.at(0.26, l.shine.y1 - 128), l.at(0.26, l.shine.y1 - 80)], 62)}" fill="${ctx.skin.base}"/>` +
-    `${meltLine(id(`${k}-w`), l.along(0, from - 20, to + 20).d, t.wash, l.half((from + to) / 2) * 1.74, 0.68, 22, l.at(0, from - 6), l.at(0, to + 14), 0.14, 9)}</g>` +
-    `<path d="${down}" fill="none" stroke="${t.body}" stroke-width="2.1" stroke-opacity="0.8" stroke-linecap="round"/>` +
+    `<g clip-path="${url(id(`${k}-c`))}">${streak(matte, 74, mix(ctx.skin.base, ctx.skin.light, 0.4), 1, 5)}<circle cx="${f1(spark.x)}" cy="${f1(spark.y)}" r="20" fill="${mix(ctx.skin.base, ctx.skin.shade, 0.2)}"/>` +
+    `${meltLine(id(`${k}-w`), Array.from({ length: 6 }, (_, i) => l.at(0, from + 92 + ((to - from - 30) * i) / 5)), t.wash, l.half((from + to) / 2) * 1.5, 0.56, 24, 0.06, 9)}</g>` +
+    `<path d="${down}" fill="none" stroke="${t.deep}" stroke-width="2" stroke-opacity="0.85" stroke-linecap="round"/>` +
     `<g fill="${t.deep}">${tufts}</g>` +
-    `<g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="${curls}" stroke="${t.wash}" stroke-width="11" stroke-opacity="0.6"/><path d="${curls}" stroke="${t.deep}" stroke-width="6.6"/>` +
-    `<path d="${curls}" stroke="${t.lit}" stroke-width="2.3" transform="translate(-1.2 -1.4)"/></g>`
+    `<g fill="none" stroke-linecap="round" stroke-linejoin="round"><defs><path id="${id(`${k}-q`)}" d="${curls}"/></defs>${[[t.wash, 11, 0.6, 0], [t.deep, 6.6, 1, 0], [t.lit, 2.8, 1, -1.3]].map(([c, w, a, o]) => `<use href="#${id(`${k}-q`)}" x="${o}" y="${o}" stroke="${c}" stroke-width="${w}" stroke-opacity="${a}"/>`).join('')}</g></g>`
   );
 }
 
@@ -651,58 +722,63 @@ export function suds(centres: readonly (readonly [number, number, number])[], rn
   return list.sort((a, b) => a.y + a.r * 0.4 - b.y - b.r * 0.4);
 }
 
-/** Thick shaving foam over one limb: heaped puffs, brighter on the lit side, with a scalloped rim. */
+/** Thick shaving foam over one limb: one creamy mass with a lumpy rim and ragged ends, and a fat zigzag of fresh foam squirted down the middle. */
 export function lather(id: Id, k: string, l: Limb, seed: number): string {
   const rng = seeded(seed);
-  const list: Dollop[] = [];
-  const rim = walk([...l.area.poly, l.area.poly[0] ?? P(0, 0)], () => 30 + rng() * 14);
-  const c0 = l.at(0, (l.from + l.to) / 2);
-  for (const { p, nx, ny } of rim) {
-    const r = 23 + rng() * 9;
-    // Point the normal inwards, whichever way the outline runs.
-    const s = (c0.x - p.x) * nx * 4 + (c0.y - p.y) * ny * 0.4 > 0 ? 1 : -1;
-    const inset = r - 15 - rng() * 5;
-    const x = p.x + nx * s * inset;
-    list.push({ x, y: p.y + ny * s * inset, r, tone: x < c0.x - 20 ? 0 : x < c0.x + 58 ? 1 : 2 });
-  }
-  let row = 0;
-  for (let y = l.from + 40; y < l.to - 10; y += 44, row++) {
-    const cols = l.half(y) > 88 ? 2 : 1;
-    for (let c = 0; c <= cols; c++) {
-      const r = 42 + rng() * 14;
-      const lim = Math.max(0, 1 - (r - 13) / l.half(y));
-      const u = Math.max(-lim, Math.min(lim, ((c + (row % 2 ? 0.28 : -0.1) + (rng() - 0.5) * 0.36) / cols) * 1.1 - 0.62));
-      const p = l.at(u, y + (rng() - 0.5) * 22);
-      list.push({ x: p.x, y: p.y, r, k: 0.78 + rng() * 0.12, deg: u * 24 - 8, tone: u < 0 ? 0 : u < 0.5 ? 1 : 2 });
-    }
-  }
-  list.sort((a, b) => a.y + a.r * 0.4 - b.y - b.r * 0.4);
-  // Peaks where the foam was squirted on: a dollop with a curled tip.
-  const peak = (u: number, y: number, sc: number): string => {
+  const { from, to } = l;
+  // The mass, as overlapping lumps. Drawn three times, each smaller and nearer the light, it shades like a single soft body.
+  // Lumps of one size share a path of dots, so the mass can be laid down again and again.
+  const sizes = [22, 27, 33, 40];
+  const dots = sizes.map(() => '');
+  const lump = (u: number, y: number, r: number): void => {
     const p = l.at(u, y);
-    return (
-      `<g transform="translate(${f1(p.x)} ${f1(p.y)}) scale(${sc})">` +
-      `<ellipse cx="3" cy="13" rx="45" ry="25" fill="${FOAM.deep}" fill-opacity="0.34"/>` +
-      `<ellipse cx="0" cy="6" rx="43" ry="25" fill="${url(id('p1'))}"/>` +
-      `<ellipse cx="-3" cy="-8" rx="31" ry="19" fill="${url(id('p1'))}"/>` +
-      `<path d="M-22 -16C-20 -32 -4 -40 10 -36C20 -33 23 -25 18 -21C15 -26 9 -26 9 -20C10 -12 -4 -6 -14 -8C-20 -10 -23 -12 -22 -16Z" fill="${url(id('p0'))}"/></g>`
-    );
+    const size = sizes.reduce((best, v, i) => (Math.abs(v - r) < Math.abs((sizes[best] ?? 0) - r) ? i : best), 0);
+    dots[size] += `M${f1(p.x)} ${f1(p.y)}h.1`;
   };
-  const bubbles = Array.from({ length: 8 }, () => {
-    const p = l.at((rng() * 2 - 1) * 0.8, l.from + 30 + rng() * (l.to - l.from - 60));
-    const r = 4 + rng() * 5;
-    return `<circle cx="${f1(p.x)}" cy="${f1(p.y)}" r="${f1(r)}" fill="${url(id('bub'))}"/><circle cx="${f1(p.x - r * 0.35)}" cy="${f1(p.y - r * 0.4)}" r="${f1(r * 0.24)}" fill="#FFFFFF"/>`;
+  const reach = (u: number, s: number): number => Math.sin(u * 5 + seed + s) * 0.6 + Math.sin(u * 11 + seed * 2 + s) * 0.4;
+  for (let y = from + 44; y < to - 14; y += 30) {
+    const r = l.half(y);
+    lump(-0.94 + 22 / r + (rng() - 0.5) * 0.08, y + (rng() - 0.5) * 12, 27 + rng() * 10);
+    lump(0.94 - 22 / r + (rng() - 0.5) * 0.08, y + (rng() - 0.5) * 12, 27 + rng() * 10);
+    lump(-0.3, y, 40);
+    lump(0.3, y, 40);
+  }
+  for (const u of [-0.72, -0.36, 0, 0.36, 0.72]) {
+    lump(u, from + 32 + 30 * reach(u, 0), 21 + rng() * 9);
+    lump(u, to - 4 + 24 * reach(u, 2), 22 + rng() * 9);
+  }
+  const mass = (color: string, dr: number, dx: number, dy: number): string =>
+    `<g fill="none" stroke="${color}" stroke-linecap="round" transform="translate(${dx} ${dy})">${sizes.map((r, i) => `<use href="#${id(`${k}-m${i}`)}" stroke-width="${2 * (r - dr)}"/>`).join('')}</g>`;
+  // The rope: each run is laid over the end of the last, so it folds on itself like cream.
+  const rows = Math.round((to - from - 104) / 52);
+  const turn = (i: number): Point => l.at((i % 2 ? 1 : -1) * (0.5 + 0.06 * Math.sin(i * 2.1 + seed)), from + 58 + ((to - from - 116) * i) / rows);
+  const rope = Array.from({ length: rows }, (_, i) => {
+    const [a, b] = [turn(i), turn(i + 1)];
+    const run = `M${f1(a.x)} ${f1(a.y)}C${f1(a.x + (b.x - a.x) * 0.3)} ${f1(a.y - 10)} ${f1(a.x + (b.x - a.x) * 0.72)} ${f1(b.y - 34)} ${f1(b.x)} ${f1(b.y)}`;
+    const pass = (color: string, w: number, dx: number, dy: number, o = 1): string => `<use href="#${id(`${k}-r${i}`)}" x="${dx}" y="${dy}" stroke="${color}" stroke-width="${w}"${o === 1 ? '' : ` stroke-opacity="${o}"`}/>`;
+    return (
+      `<defs><path id="${id(`${k}-r${i}`)}" d="${run}"/></defs>` +
+      pass(FOAM.deep, 50, 3, 9, 0.4) + pass('#CFC3E6', 47, 1, 3) + pass('#E9E2F5', 43, 0, 1) + pass('#F8F5FD', 35, -1, -2) + pass(FOAM.white, 23, -2, -5) +
+      // Ridges from the nozzle.
+      pass('#DCD2EE', 2.6, 2, 9, 0.8) + pass('#E9E2F5', 2.4, 1, 1, 0.9)
+    );
   }).join('');
-  const h = l.to - l.from;
+  const tail = turn(rows);
+  const peak =
+    `<g transform="translate(${f1(tail.x)} ${f1(tail.y - 6)})">` +
+    `<ellipse cx="3" cy="9" rx="34" ry="21" fill="${url(id('p1'))}"/><ellipse cx="0" cy="-5" rx="24" ry="16" fill="${url(id('p1'))}"/>` +
+    `<path d="M-17 -10C-16 -25 -4 -34 9 -32C19 -30 22 -21 17 -17C14 -22 8 -22 8 -16C9 -8 -3 -2 -11 -4C-16 -5 -18 -7 -17 -10Z" fill="${url(id('p0'))}"/></g>`;
+  // Flecks that missed.
+  const flecks = [[-0.5, from - 6, 8], [0.42, from - 12, 5.5], [0.62, from + 2, 9], [-0.16, from - 20, 5], [-0.7, to + 34, 7], [0.3, to + 30, 9]].map(([u = 0, y = 0, r = 0]) => ({ ...l.at(u, y), r: r + rng() * 2, tone: u > 0 ? 1 : 0 }) as Dollop);
+  const bubbles = Array.from({ length: 6 }, () => {
+    const p = l.at((rng() * 2 - 1) * 0.86, from + 40 + rng() * (to - from - 80));
+    const r = 4 + rng() * 4;
+    return `<circle cx="${f1(p.x)}" cy="${f1(p.y)}" r="${f1(r)}" fill="${url(id('bub'))}"/><circle cx="${f1(p.x - r * 0.35)}" cy="${f1(p.y - r * 0.4)}" r="${f1(r * 0.26)}" fill="#FFFFFF"/>`;
+  }).join('');
   return (
-    `<defs><path id="${id(`${k}-a`)}" d="${l.area.d}"/></defs>` +
-    `<use href="#${id(`${k}-a`)}" x="6" y="9" fill="#4B3A78" fill-opacity="0.14" stroke="#4B3A78" stroke-opacity="0.14" stroke-width="22" stroke-linejoin="round"/>` +
-    `<use href="#${id(`${k}-a`)}" fill="${FOAM.soft}" stroke="${FOAM.soft}" stroke-width="32" stroke-linejoin="round"/>` +
-    dollops(id, list) +
-    peak(-0.24, l.from + h * 0.2, 0.86) +
-    peak(0.2, l.from + h * 0.52, 1.08) +
-    peak(-0.2, l.from + h * 0.82, 1) +
-    bubbles
+    `<defs>${dots.map((d, i) => `<path id="${id(`${k}-m${i}`)}" d="${d}"/>`).join('')}</defs><g opacity="0.16">${mass('#4B3A78', -4, 6, 10)}</g>` +
+    mass('#C3B6DF', 0, 0, 0) + mass('#DED5F0', 2.5, -1.5, -2) + mass('#F1ECF9', 6, -3, -4.5) + mass('#FDFCFF', 11, -4.5, -7) +
+    `<g fill="none" stroke-linecap="round">${rope}</g>${peak}${dollops(id, flecks)}${bubbles}`
   );
 }
 
@@ -804,7 +880,7 @@ export function leaf(x: number, y: number, len: number, deg: number, tone: 0 | 1
 
 /** Steam curling up from the bath. */
 export const steam = (id: Id, name: string, x: number, y: number, s: number, a: number): string =>
-  meltLine(id(name), `M${x} ${y}c${f1(-34 * s)} ${f1(-46 * s)} ${f1(40 * s)} ${f1(-84 * s)} ${f1(4 * s)} ${f1(-140 * s)}c${f1(-24 * s)} ${f1(-40 * s)} ${f1(22 * s)} ${f1(-66 * s)} ${f1(12 * s)} ${f1(-104 * s)}`, '#FFFFFF', 14 * s, a, 6 * s, P(x, y), P(x, y - 250 * s), 0.35, 7);
+  meltLine(id(name), ([[0, 0], [-11, -46], [15, -92], [4, -140], [-7, -182], [16, -214], [12, -250]] as const).map(([dx, dy]) => P(x + dx * s, y + dy * s)), '#FFFFFF', 13 * s, a, 8 * s, 0.46, 14);
 
 /** A robe cuff or hem folded over a limb: a thick towelling band with mint piping, and the cloth behind it. */
 export function cuff(ctx: ArtContext, id: Id, k: string, edge: readonly Point[], band: number, spread: number, seed: number): string {
@@ -825,7 +901,7 @@ export function cuff(ctx: ArtContext, id: Id, k: string, edge: readonly Point[],
   const lineAt = (dy: number, col: string, w: number, o: number): string => `<use href="#${id(`${k}-r`)}" y="${dy}" stroke="${col}" stroke-width="${w}" stroke-opacity="${o}"/>`;
   const box = (y: number, h: number): Rect => ({ x: a.x - spread - 10, y, w: b.x - a.x + spread * 2 + 20, h });
   const fold = (x0: number, x1: number, w: number, i: number): string =>
-    meltLine(id(`${k}-fo${i}`), `M${f1(mid + x0 * half)} ${f1(y0 + band)}Q${f1(mid + ((x0 + x1) / 2) * half)} 1170 ${f1(mid + x1 * half)} 1212`, c.deep, w, 0.8, w * 0.42, P(0, y0 + band - 10), P(0, 1310), 0.3, 6);
+    meltLine(id(`${k}-fo${i}`), [P(mid + x0 * half, y0 + band), P(mid + ((x0 + x1) / 2) * half, 1160), P(mid + x1 * half, 1300)], c.deep, w, 0.8, w * 0.42, 0.3, 6);
   return (
     `<defs><clipPath id="${id(`${k}-sl`)}"><use href="#${id(`${k}-s`)}"/></clipPath><clipPath id="${id(`${k}-cu`)}"><use href="#${id(`${k}-f`)}"/></clipPath><path id="${id(`${k}-r`)}" d="${rim.d}"/><path id="${id(`${k}-s`)}" d="${sleeve}"/><path id="${id(`${k}-f`)}" d="${folded}"/>` +
     linear(id(`${k}-g`), [{ o: 0, c: c.half }, { o: 0.14, c: c.base }, { o: 0.36, c: c.lit }, { o: 0.66, c: c.base }, { o: 1, c: c.half }], a.x, 0, b.x, 0, true) +
@@ -847,23 +923,22 @@ export function cuff(ctx: ArtContext, id: Id, k: string, edge: readonly Point[],
 
 interface Hand {
   limb: Limb;
-  web: Shape;
   digits: Digit[];
   tf: Tf;
 }
 
 const FINGERS: readonly DigitPlan[] = [
-  { base: [231, 366], tip: [206, 218], bow: -4, w: [18, 17.6, 16.4, 17, 15.3, 15, 13], round: 1.14, nail: { d: -3, w: 9, h: 12.5 }, folds: [0.46, 0.75] },
-  { base: [266, 346], tip: [258, 154], bow: -4, w: [20, 19.4, 18.2, 19, 17.2, 17, 14.6], round: 1.16, nail: { d: -3, w: 10.6, h: 14.5 }, folds: [0.46, 0.75] },
-  { base: [303, 338], tip: [306, 126], bow: 1, w: [20.5, 20, 18.8, 19.6, 17.8, 17.4, 15], round: 1.16, nail: { d: -3, w: 11, h: 15 }, folds: [0.46, 0.75] },
-  { base: [343, 350], tip: [353, 158], bow: 5, w: [20.5, 19.8, 18.4, 19.2, 17.4, 17, 14.6], round: 1.16, nail: { d: -3, w: 10.8, h: 14.5 }, folds: [0.46, 0.75] },
+  { base: [236, 406], tip: [206, 238], bow: -4, w: [18, 18.4, 17.4, 17.2, 16.6, 15.6, 13.6], round: 1.14, nail: { d: -4, w: 10.6, h: 13.5 }, folds: [0.56, 0.8] },
+  { base: [266, 392], tip: [257, 180], bow: -3, w: [19, 20, 18.8, 18.8, 18, 17, 15], round: 1.16, nail: { d: -4, w: 12, h: 15.5 }, folds: [0.58, 0.81] },
+  { base: [303, 388], tip: [306, 154], bow: 1, w: [19, 20.5, 19.4, 19.4, 18.4, 17.4, 15.4], round: 1.16, nail: { d: -4, w: 12.4, h: 16 }, folds: [0.58, 0.81] },
+  { base: [340, 394], tip: [354, 184], bow: 4, w: [19, 20.2, 19, 19, 18.2, 17, 15], round: 1.16, nail: { d: -4, w: 12, h: 15.5 }, folds: [0.58, 0.81] },
 ];
-const THUMB: DigitPlan = { base: [330, 474], tip: [408, 318], bow: 14, w: [22, 25, 23.5, 21.5, 21, 19.6, 15.8], round: 1.22, nail: { d: -1, w: 10.4, h: 15, shift: 2.6 }, folds: [0.7] };
+const THUMB: DigitPlan = { base: [326, 478], tip: [406, 326], bow: 14, w: [22, 26, 24.5, 21.8, 21, 19.6, 16], round: 1.2, nail: { d: -2, w: 12.4, h: 16, shift: 2 }, folds: [0.7] };
 
-const CAP: readonly Pt[] = [[226, 334], [262, 316], [302, 308], [342, 318]];
-const WEB: readonly Pt[] = [[350, 332], [363, 356], [369, 382], [380, 398], [396, 384], [386, 440], [350, 450]];
-const OUTER: readonly Pt[] = [[211, 356], [207, 396], [211, 440], [221, 480], [227, 508], [224, 538], [216, 580], [204, 650], [191, 730], [181, 810], [175, 890], [174, 970], [176, 1060], [180, 1230]];
-const INNER: readonly Pt[] = [[365, 346], [368, 400], [368, 446], [359, 488], [351, 524], [353, 570], [359, 640], [365, 720], [369, 800], [369, 880], [365, 960], [361, 1060], [359, 1230]];
+const CAP: readonly Pt[] = [[224, 332], [262, 327], [302, 322], [344, 326]];
+const OUTER: readonly Pt[] = [[208, 342], [206, 376], [207, 410], [211, 446], [221, 484], [227, 510], [224, 540], [216, 582], [204, 650], [191, 730], [181, 810], [175, 890], [174, 970], [176, 1060], [180, 1230]];
+/** The inner side runs out into the root of the thumb. */
+const INNER: readonly Pt[] = [[364, 334], [368, 374], [380, 396], [393, 412], [390, 440], [374, 470], [358, 500], [351, 528], [353, 572], [359, 640], [365, 720], [369, 800], [369, 880], [365, 960], [361, 1060], [359, 1230]];
 
 /** Both arms: the right one is mirrored, a touch lower and turned in, so they do not look stamped. */
 function arms(): [Hand, Hand] {
@@ -871,8 +946,7 @@ function arms(): [Hand, Hand] {
     const turn = rotateAbout(P(640, 1100), -1.6, mirrorPoint(450));
     const tf: Tf = mirrored ? (p) => { const q = turn(p); return P(q.x + 4, q.y + 14); } : rotateAbout(P(260, 1100), 1);
     return {
-      limb: makeLimb({ outer: OUTER, inner: INNER, cap: CAP, from: 560, to: 1036, shine: -0.36, tf, mirrored }),
-      web: curve(WEB.map(([x, y]) => P(x, y)), true, tf),
+      limb: makeLimb({ outer: OUTER, inner: INNER, cap: CAP, from: 556, to: 1056, shine: -0.36, tf, mirrored }),
       digits: [...FINGERS, THUMB].map((f) => makeDigit(f, tf, mirrored)),
       tf,
     };
@@ -880,40 +954,34 @@ function arms(): [Hand, Hand] {
   return [make(false), make(true)];
 }
 
+/** Fingers and toes fade into the hand or foot at their roots, between `a` (gone) and `b` (solid). */
+export const rooted = (id: string, a: Point, b: Point, inner: string): string =>
+  `<defs>${linear(`${id}-m`, [{ o: 0, c: '#FFFFFF', a: 0 }, { o: 1, c: '#FFFFFF' }], a.x, a.y, b.x, b.y, true)}<mask id="${id}" maskUnits="userSpaceOnUse" x="0" y="0" width="900" height="1200"><rect width="900" height="1200" fill="${url(`${id}-m`)}"/></mask></defs><g mask="${url(id)}">${inner}</g>`;
+
 function paintHand(ctx: ArtContext, id: Id, k: string, h: Hand): string {
   const { skin } = ctx;
   const t = skinTones(skin);
-  const mirrored = h.digits[0]?.mirrored ?? false;
-  const s = mirrored ? -1 : 1;
+  const s = h.digits[0]?.mirrored ? -1 : 1;
+  const at = (x: number, y: number): Point => h.tf(P(x, y));
   const dab = (tone: string, x: number, y: number, rx: number, ry: number, a: number, deg = 0): string => {
-    const p = h.tf(P(x, y));
+    const p = at(x, y);
     return puff(id(tone), p.x, p.y, rx, ry, a, deg * s);
   };
   // Tendons fan out from the wrist to each knuckle: a soft ridge with its shadow on the right.
-  const tendons: readonly [number, number, number][] = [[258, 412, -20], [280, 402, -9], [303, 398, 1], [327, 404, 11]];
-  const knuckles: readonly Pt[] = [[234, 366], [268, 346], [304, 340], [341, 350]];
-  const webs: readonly [Pt, Pt][] = [[[243, 316], [246, 352]], [[284, 284], [286, 328]], [[324, 286], [323, 332]]];
-  const thumb = h.digits[4];
+  const tendons: readonly (readonly [number, number, number])[] = [[255, 432, -16], [275, 426, -6], [299, 424, 5], [323, 430, 18]];
+  const knuckles: readonly Pt[] = [[234, 378], [266, 360], [303, 354], [339, 363]];
+  const webs: readonly (readonly [Pt, Pt])[] = [[[246, 326], [249, 362]], [[285, 300], [285, 346]], [[322, 302], [322, 348]]];
+  const digit = (i: number): string => { const d = h.digits[i]; return d ? paintDigit(ctx, id, `${k}f${i}`, d, i + (s < 0 ? 1 : 0)) : ''; };
   return (
-    // The thumb first: the back of the hand laps over its root.
-    (thumb ? paintDigit(ctx, id, `${k}f4`, thumb) : '') +
-    `<use href="#${id(`${k}l`)}" fill="${skin.base}"/>` +
-    h.digits.slice(0, 4).map((d, i) => paintDigit(ctx, id, `${k}f${i}`, d)).join('') +
-    `<g clip-path="${url(id(`${k}-all`))}">` +
-    // Everything melts into the back of the hand.
-    knuckles.map(([x, y]) => dab('melt', x, y + 26, 27, 50, 1)).join('') +
-    dab('melt', 288, 430, 90, 84, 1) +
-    dab('melt', 350, 470, 40, 62, 1, 16) +
-    dab('lit', mirrored ? 312 : 262, 418, 60, 66, 0.9) +
-    (mirrored ? dab('lit', 374, 440, 15, 60, 0.6, 26) : dab('dim', 384, 446, 16, 74, 0.75, 24)) +
-    tendons.map(([x, y, deg]) => dab('dim', x + 7 * s, y, 7, 50, 0.24, deg) + dab('glow', x - s, y, 5.5, 46, 0.34, deg)).join('') +
-    knuckles.map(([x, y]) => dab('blush', x, y + 2, 24, 22, 0.2) + dab('dim', x + 6 * s, y + 15, 21, 11, 0.24) + dab('glow', x - 4 * s, y, 13, 14, 0.42)).join('') +
-    `<path d="${webs.map(([a, b]) => sliver([h.tf(P(...a)), h.tf(P((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)), h.tf(P(...b))], 4)).join('')}" fill="${t.fold}" fill-opacity="0.45"/>` +
-    dab('dim', 371, 408, 9, 30, 0.42, 20) +
-    `</g>` +
-    `<path d="${sliver([h.tf(P(365, 358)), h.tf(P(367, 380)), h.tf(P(370, 404)), h.tf(P(368, 432))], 3)}" fill="${t.fold}" fill-opacity="0.5"/>` +
-    // Warm fingertips.
-    h.digits.map((d) => { const p = d.at(0.86, 0); return puff(id('blush'), p.x, p.y, 17, 24, 0.22); }).join('')
+    rooted(id(`${k}-th`), at(352, 446), at(372, 404), digit(4)) +
+    rooted(id(`${k}-fi`), at(294, 378), at(294, 336), [0, 1, 2, 3].map(digit).join('')) +
+    `<path d="${webs.map(([a, b]) => sliver([at(...a), at((a[0] + b[0]) / 2, (a[1] + b[1]) / 2), at(...b)], 5)).join('')}" fill="${t.fold}" fill-opacity="0.5"/>` +
+    tendons.map(([x, y, deg]) => dab('dim', x + 8 * s, y, 7, 50, 0.16, deg) + dab('glow', x - s, y, 7, 46, 0.24, deg)).join('') +
+    knuckles.map(([x, y]) => dab('blush', x, y - 2, 26, 26, 0.09) + dab('dim', x + 4 * s, y + 15, 24, 14, 0.2) + dab('glow', x - 3 * s, y - 2, 18, 20, 0.34)).join('') +
+    // The fold between thumb and forefinger, and the bone at the wrist.
+    dab('dim', 374, 404, 12, 26, 0.4, 30) +
+    dab('dim', 248, 556, 28, 28, 0.22) +
+    dab('glow', 240, 536, 24, 28, 0.32)
   );
 }
 
@@ -942,16 +1010,12 @@ function handShadow(id: Id, k: string, h: Hand): string {
 function armsSkin(ctx: ArtContext): string {
   const id: Id = (name) => sid(ctx, 'armsSkin', name);
   const { skin } = ctx;
-  const t = skinTones(skin);
   const both = arms();
   const use = (name: string): string => `<use href="#${id(name)}"/>`;
   return (
     `<defs>` +
-    feather(id('lit'), skin.light) +
     feather(id('glow'), skin.highlight) +
-    feather(id('dim'), t.core) +
-    feather(id('fold'), t.fold) +
-    radial(id('melt'), [{ o: 0, c: skin.base }, { o: 0.42, c: skin.base }, { o: 0.62, c: skin.base, a: 0.72 }, { o: 0.82, c: skin.base, a: 0.24 }, { o: 1, c: skin.base, a: 0 }]) +
+    feather(id('dim'), skinTones(skin).core) +
     feather(id('blush'), skin.blush) +
     feather(id('cast'), '#4B4380') +
     pileTile(id) +
@@ -961,19 +1025,14 @@ function armsSkin(ctx: ArtContext): string {
       .map((h, i) => {
         const l = h.limb;
         const k = `${i}`;
-        const names = [`${k}l`, `${k}w`, ...h.digits.map((_, j) => `${k}f${j}-o`)];
-        const outline = (name: string, q: Shape): string => `<path id="${id(name)}" d="${q.d}"/>`;
-        const ulna = h.tf(P(240, 540));
+        const names = [`${k}l`, ...h.digits.map((_, j) => `${k}f${j}-o`)];
         return (
-          `<defs>${[l.skin, h.web, ...h.digits.map((d) => d.shape)].map((q, j) => outline(names[j] ?? '', q)).join('')}` +
-          `<clipPath id="${id(`${k}-all`)}">${names.map(use).join('')}</clipPath></defs>` +
-          `<g fill="${skin.base}">${names.map(use).join('')}</g>` +
+          `<defs>${[l.skin, ...h.digits.map((d) => d.shape)].map((q, j) => `<path id="${id(names[j] ?? '')}" d="${q.d}"/>`).join('')}` +
+          `<clipPath id="${id(`${k}-c`)}">${use(`${k}l`)}</clipPath><clipPath id="${id(`${k}-all`)}">${names.map(use).join('')}</clipPath></defs>` +
+          `<g clip-path="${url(id(`${k}-c`))}">${roundLimb(ctx, l, [300, 400, 465, 530, 640, 800, 980, 1240])}</g>` +
           paintHand(ctx, id, k, h) +
           `<g clip-path="${url(id(`${k}-all`))}">` +
-          limbShading(ctx, id, k, l, 380, 1240) +
-          puff(id('dim'), ulna.x + 9, ulna.y + 13, 24, 24, 0.26) +
-          puff(id('glow'), ulna.x, ulna.y, 17, 20, 0.36) +
-          gleam(ctx, id, k, l) +
+          gleam(ctx, l) +
           softLine(id(`${k}-cs`), curve(sleeveEdge(h, -4)).d, mix(skin.shade, skin.deep, 0.7), 24, 0.75, 9, 9) +
           `</g>` +
           cuff(ctx, id, `${k}s`, sleeveEdge(h), 66, 26, 61 + i)
@@ -995,9 +1054,9 @@ function armsHair(ctx: ArtContext): string {
   const bow = b.limb.at(0.02, 830);
   return (
     `<defs>${lockDefs(id)}</defs>` +
-    fuzz(ctx, id, 'a', a.limb, 11, [{ p: swirl, r: 40 }]) +
+    fuzz(ctx, id, 'a', a.limb, 11, sleeveEdge(a), [{ p: swirl, r: 40 }]) +
     whorl(ctx, id, swirl, 50, 20) +
-    fuzz(ctx, id, 'b', b.limb, 12, [{ p: P(bow.x, bow.y - 40), r: 30 }]) +
+    fuzz(ctx, id, 'b', b.limb, 12, sleeveEdge(b), [{ p: P(bow.x, bow.y - 40), r: 30 }]) +
     bowTail(ctx, bow, 6, 1.35, '#FF9FB9')
   );
 }
@@ -1018,7 +1077,7 @@ function armsBg(ctx: ArtContext): string {
   const rollTop = curve([P(30, 498), P(34, 452), P(64, 430), P(200, 426), P(450, 424), P(700, 426), P(838, 430), P(866, 456), P(872, 498)]).poly;
   const rollLow = curve([P(872, 498), P(866, 542), P(836, 566), P(700, 570), P(450, 572), P(200, 570), P(66, 566), P(36, 544), P(30, 498)]).poly;
   const roll = `M30 498${fluffy(rollTop, 11, 3, rng)}${fluffy(rollLow, 11, 3, rng)}Z`;
-  const fold = (name: string, d: string, y0: number, y1: number, w: number, a: number): string => meltLine(id(name), d, M.mintShade, w, a, w * 0.4, P(0, y0), P(0, y1), 0.3, 8);
+  const fold = (name: string, pts: readonly Pt[], w: number, a: number): string => meltLine(id(name), pts.map(([x, y]) => P(x, y)), M.mintShade, w, a, w * 0.4, 0.3, 8);
   const bank = suds([[24, 66, 38], [82, 62, 30], [132, 66, 16], [586, 62, 34], [640, 66, 24], [812, 62, 30], [868, 58, 42]], seeded(3));
   const petal = (x: number, y: number, deg: number, s: number): string =>
     `<g transform="translate(${x} ${y}) rotate(${deg}) scale(${s})"><path d="M0 18C-20 8 -17 -17 0 -20C17 -17 20 8 0 18Z" fill="${mix(M.blush, '#FF9FB9', 0.4)}"/><path d="M0 14C-9 5 -9 -10 -2 -15" fill="none" stroke="#FFF1F3" stroke-width="3" stroke-linecap="round" stroke-opacity="0.9"/></g>`;
@@ -1060,9 +1119,9 @@ function armsBg(ctx: ArtContext): string {
     `<path d="${sheet}" fill="${M.shadow}" fill-opacity="0.32" transform="translate(9 8)"/>` +
     `<path d="${sheet}" fill="${url(id('towel'))}"/><g clip-path="${url(id('sheet'))}">` +
     pile(id, { x: 36, y: 500, w: 830, h: 704 }, M.mintDeep, M.mintLit, 0.9) +
-    fold('f1', 'M118 600Q92 820 110 1200', 560, 1260, 34, 0.7) +
-    fold('f2', 'M452 590Q470 800 450 1200', 560, 1260, 44, 0.75) +
-    fold('f3', 'M800 600Q824 860 796 1200', 560, 1260, 38, 0.85) +
+    fold('f1', [[118, 580], [102, 820], [110, 1240]], 34, 0.7) +
+    fold('f2', [[452, 580], [462, 800], [450, 1240]], 44, 0.75) +
+    fold('f3', [[800, 580], [814, 860], [796, 1240]], 38, 0.85) +
     [628, 676].map((y) => `<path d="M30 ${y}H870" stroke="${mix(M.mintLit, '#FFFFFF', 0.6)}" stroke-width="9" stroke-opacity="0.85"/><path d="M30 ${y + 6}H870" stroke="${M.mintShade}" stroke-width="2.5" stroke-opacity="0.7"/>`).join('') +
     softLine(id('under'), 'M20 580H880', M.mintDeep, 30, 0.85, 11, 10) +
     `</g><path d="${roll}" fill="${url(id('rolled'))}"/><g clip-path="${url(id('roll'))}">` +
@@ -1081,6 +1140,6 @@ function armsBg(ctx: ArtContext): string {
 export const armsLayers: LayerDef[] = [
   { id: 'armsBg', z: 0, bounds: () => FULL_STAGE, build: armsBg },
   { id: 'armsSkin', z: 10, bounds: () => FULL_STAGE, build: armsSkin },
-  { id: 'armsHair', z: 20, bounds: () => limbBounds(arms().map((h) => h.limb), 36), build: armsHair, uses: fuzzUses },
-  { id: 'armsFoam', z: 30, bounds: () => limbBounds(arms().map((h) => h.limb), 30), build: armsFoam },
+  { id: 'armsHair', z: 20, bounds: () => limbBounds(arms().map((h) => h.limb), 64), build: armsHair, uses: fuzzUses },
+  { id: 'armsFoam', z: 30, bounds: () => limbBounds(arms().map((h) => h.limb), 48), build: armsFoam },
 ];

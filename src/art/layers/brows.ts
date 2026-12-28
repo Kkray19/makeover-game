@@ -63,7 +63,7 @@ function groomedLine(b: Brow, tilt: number): Sample[] {
   const rise = 5 + 18 * Math.max(0, lift - 0.6);
   const crisp = clamp01(0.7 * smoothstep(0.88, 1.12, full) * smoothstep(0.75, 1.05, lift) + 0.5 * smoothstep(1.2, 1.45, lift));
   const reach = (b.tail.x - b.inner.x) * (0.86 + 0.02 * tilt);
-  const front = b.inner.y - 8.5 - 0.32 * rise;
+  const front = b.inner.y - 14.5 - 0.32 * rise;
   const peakAt = 0.6 + 0.05 * crisp;
   const pts = Array.from({ length: 41 }, (_, i): Point => {
     const u = i / 40;
@@ -262,12 +262,20 @@ function unibrow(ctx: ArtContext): string {
     fur(t, rnd(-0.75, 0.9), i % 3 === 0 ? 'light' : 'base', rnd(-0.35, 0.35));
     fur(t, rnd(-0.6, 0.6), i % 2 ? 'dark' : 'light', rnd(-0.35, 0.35));
     if (i % 4 === 1) fur(t, rnd() < 0.62 ? 1.05 : -1.05, 'dark', rnd(0.5, 1) * (rnd() < 0.5 ? 1 : -0.4));
+    fur(t, rnd(-0.5, 0.95), i % 3 ? 'base' : 'light', rnd(-0.3, 0.3));
+  }
+  // Lit fur over the bridge, and the proud little tuft on top of it.
+  for (let i = 0; i < 26; i++) fur(rnd(0.43, 0.57), rnd(-0.75, 0.3), i % 2 ? 'light' : 'base', rnd(-0.4, 0.4));
+  const root = line[100] as Sample;
+  for (let i = 0; i < 11; i++) {
+    const k = i / 5 - 1;
+    paths[i % 3 === 1 ? 'light' : i % 3 ? 'base' : 'dark'] += strandPath(shift(root, h * 0.2, k * 9), heading(root) - Math.PI / 2 + k * 0.6 + 0.12, rnd(15, 20) * (1 - 0.3 * Math.abs(k)), 2.1, 0.12 * Math.sign(k || 1));
   }
   return (
     `<path d="${ribbon(line.filter((_, i) => i % 5 === 0), above, below)}" fill="${tones.dark}" fill-opacity="0.95"/>` +
     `<path d="${paths.dark}" fill="${tones.dark}"/>` +
     `<path d="${paths.base}" fill="${mix(tones.base, tones.light, 0.18)}"/>` +
-    `<path d="${paths.light}" fill="${tones.light}" fill-opacity="0.85"/>`
+    `<path d="${paths.light}" fill="${tones.light}" fill-opacity="0.9"/>`
   );
 }
 

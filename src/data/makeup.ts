@@ -4,7 +4,7 @@
  *
  * @author Krish Kowli
  */
-import { lighten, mix } from '../art/color';
+import { hexToRgb, mix, rgbToHex } from '../art/color';
 import type { SkinTone } from './skinTones';
 
 export interface Shade {
@@ -23,9 +23,15 @@ export interface ShadowPalette extends Shade {
 
 const deep = (tone: SkinTone): boolean => tone.id === 'black' || tone.id === 'brown';
 
+/** The same depth as her skin with a nudge towards gold or rose, so no shade can be too light or too dark. */
+function undertone(base: string, r: number, g: number, b: number): string {
+  const [r0, g0, b0] = hexToRgb(base);
+  return rgbToHex([r0 + r, g0 + g, b0 + b]);
+}
+
 export const FOUNDATIONS: readonly Shade[] = [
-  { id: 'warm', name: 'Warm match', color: (t) => mix(t.palette.base, '#E8A050', 0.1) },
-  { id: 'soft', name: 'Soft match', color: (t) => mix(t.palette.base, '#D98A9A', 0.08) },
+  { id: 'warm', name: 'Dewy match', color: (t) => undertone(t.palette.base, 2, 1, -8) },
+  { id: 'soft', name: 'Velvet match', color: (t) => undertone(t.palette.base, 2, -2, 3) },
 ];
 
 export const CONCEALERS: readonly Shade[] = [
@@ -38,8 +44,8 @@ export const BLUSHES: readonly Shade[] = [
   { id: 'apricot-hour', name: 'Apricot Hour', color: (t) => (deep(t) ? mix(t.makeup.blush, '#F0803C', 0.55) : mix(t.makeup.blush, '#FFA873', 0.55)) },
 ];
 
-const roseLid = (t: SkinTone): string => mix(t.makeup.shadow, deep(t) ? '#E8A46C' : '#EFB08C', 0.6);
-const plumLid = (t: SkinTone): string => (deep(t) ? '#A565C4' : '#B48ACB');
+const roseLid = (t: SkinTone): string => (deep(t) ? '#F09A8C' : mix(t.makeup.shadow, '#EE8F86', 0.7));
+const plumLid = (t: SkinTone): string => (deep(t) ? '#B072DA' : '#AE82D0');
 
 /** A palette's button shows the lid colour, which is the one she ends up wearing most of. */
 export const SHADOW_PALETTES: readonly ShadowPalette[] = [
@@ -47,19 +53,19 @@ export const SHADOW_PALETTES: readonly ShadowPalette[] = [
     id: 'rose-gold',
     name: 'Rose Gold',
     color: (t) => roseLid(t),
-    base: (t) => t.makeup.shadow,
-    crease: (t) => mix(t.makeup.shadow, t.makeup.liner, 0.42),
+    base: (t) => (t.id === 'black' ? '#CC7A80' : mix(t.makeup.shadow, '#B4586C', deep(t) ? 0.45 : 0.2)),
+    crease: (t) => mix(mix(t.makeup.shadow, '#8A2F4C', 0.5), t.makeup.liner, 0.36),
     lid: roseLid,
-    shimmer: (t) => (deep(t) ? '#FFD8A0' : lighten('#FFD9BE', 0.3)),
+    shimmer: () => '#FFDDA6',
   },
   {
     id: 'midnight-plum',
     name: 'Midnight Plum',
     color: (t) => plumLid(t),
-    base: (t) => mix(t.makeup.shadow, '#A06AA8', 0.5),
+    base: (t) => mix(t.makeup.shadow, '#9560AC', 0.62),
     crease: (t) => mix('#5A2F70', t.makeup.liner, deep(t) ? 0.1 : 0.25),
     lid: plumLid,
-    shimmer: () => '#F1D6FF',
+    shimmer: () => '#F3DCFF',
   },
 ];
 

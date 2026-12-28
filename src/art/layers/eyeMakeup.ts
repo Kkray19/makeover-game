@@ -10,20 +10,22 @@ import { linear, n, radial, sid, url, type Stop } from '../svg';
 import type { ArtContext, Eye, LayerDef, LayerId, Point, Rect } from '../types';
 import {
   clamp01,
+  curveThrough,
   eyeFrame,
   hairPath,
+  joyOf,
   lashCurl,
   lashLean,
   lidLine,
   lidsOf,
   lowerLid,
   outward,
+  r1,
   ribbon,
   sampleLine,
   seeded,
   shift,
   smoothstep,
-  softFocus,
   softRibbon,
   vivid,
   type Lids,
@@ -31,7 +33,7 @@ import {
 } from './eyes';
 
 /** Tight round the ink on every face, and even around the middle: each half of `lashes` is dragged on its own. */
-const SHADOW_AREA: Rect = { x: 234, y: 422, w: 432, h: 128 };
+const SHADOW_AREA: Rect = { x: 226, y: 420, w: 448, h: 134 };
 const INK_AREA: Rect = { x: 246, y: 432, w: 408, h: 108 };
 
 const bell = (t: number, power = 0.7): number => Math.sin(Math.PI * clamp01(t)) ** power;
@@ -57,8 +59,8 @@ interface Canvas {
   fold: Sample[];
 }
 
-function canvasOf(e: Eye): Canvas {
-  const lids = lidsOf(e, 'happy');
+function canvasOf(ctx: ArtContext, e: Eye): Canvas {
+  const lids = lidsOf(e, 'happy', ctx);
   return { e, lids, at: eyeFrame(e), lash: sampleLine(lids.upper, 10, e.side), fold: sampleLine(lids.fold, 10, e.side) };
 }
 
@@ -103,24 +105,11 @@ function patch(c: Canvas, core: Reach, edge: Reach, k: number): string {
   const pts = [start, ...crown, lerp(a.wing, b.wing, k), lerp(a.under, b.under, k), lerp(a.heel, b.heel, k)];
   // Back along the lashes, tucked under the eyeball, which is painted on top.
   const back = [...lash].reverse().slice(1).map((s) => shift(s, -6 * bell(s.t, 0.5)));
-  return `M${n(start.x)} ${n(start.y)}${curve(pts)}L${back.map((p) => `${n(p.x)} ${n(p.y)}`).join('L')}Z`;
+  return `M${r1(start.x)} ${r1(start.y)}${curveThrough(pts)}L${back.map((p) => `${r1(p.x)} ${r1(p.y)}`).join('L')}Z`;
 }
 
-/** Smooth curve through points, continuing an open path. */
-function curve(pts: readonly Point[]): string {
-  let d = '';
-  for (let i = 0; i < pts.length - 1; i++) {
-    const p1 = pts[i] as Point;
-    const p2 = pts[i + 1] as Point;
-    const p0 = pts[i - 1] ?? p1;
-    const p3 = pts[i + 2] ?? p2;
-    d += `C${n(p1.x + (p2.x - p0.x) / 6)} ${n(p1.y + (p2.y - p0.y) / 6)} ${n(p2.x - (p3.x - p1.x) / 6)} ${n(p2.y - (p3.y - p1.y) / 6)} ${n(p2.x)} ${n(p2.y)}`;
-  }
-  return d;
-}
-
-/** Airbrushed paint: a few nested translucent patches from core to edge. The layer's soft focus melts them together. */
-function airbrush(c: Canvas, core: Reach, edge: Reach, fill: string, alpha: number, steps = 6): string {
+/** Airbrushed paint: nested translucent patches from core to edge, close enough to melt together. */
+function airbrush(c: Canvas, core: Reach, edge: Reach, fill: string, alpha: number, steps = 14): string {
   const a = 1 - (1 - alpha) ** (1 / steps);
   const paths = Array.from({ length: steps }, (_, i) => {
     const k = 0.5 - Math.sin(Math.asin(1 - (2 * i + 1) / steps) / 3);
@@ -173,68 +162,65 @@ function clean(shade: string): string {
 // Eyeshadow, step by step
 // ---------------------------------------------------------------------------------------------
 
-/** A matte veil from the lashes to the brow bone, one shade brighter than her skin. */
+/** A smooth matte veil from the lashes to the brow bone, a shade brighter than her skin. */
 function primer(ctx: ArtContext, e: Eye): string {
-  const c = canvasOf(e);
-  const tone = mix(ctx.skin.light, ctx.skin.highlight, 0.88 - 0.72 * luminance(ctx.skin.base));
-  const core: Reach = { lid: () => 1, above: (t) => (6 + 12 * t) * rise(t), inner: 2, wing: 18, lift: 34, drop: 0 };
-  const edge: Reach = { lid: () => 1, above: (t) => (16 + 15 * t) * rise(t), inner: 8, wing: 43, lift: 32, drop: 5 };
-  return airbrush(c, core, edge, tone, 0.88);
+  const c = canvasOf(ctx, e);
+  const tone = mix(ctx.skin.light, ctx.skin.highlight, 0.95 - 0.72 * luminance(ctx.skin.base));
+  const core: Reach = { lid: () => 1, above: (t) => (1 + 5 * t) * rise(t), inner: 0, wing: 6, lift: 34, drop: -1 };
+  const edge: Reach = { lid: () => 1, above: (t) => (18 + 13 * t) * rise(t), inner: 10, wing: 36, lift: 32, drop: 6 };
+  return airbrush(c, core, edge, tone, 0.92);
 }
 
 /** One soft wash over the whole lid, past the crease and winging out. */
 function base(ctx: ArtContext, e: Eye): string {
-  const c = canvasOf(e);
+  const c = canvasOf(ctx, e);
   const { smooth } = c.lids;
   const id = sid(ctx, 'shadowBase', `wash-${e.side}`);
-  const tone = pops(vivid(ctx.makeup.shadow, 0.25), ground(ctx), 0.52);
-  const core: Reach = { lid: () => 1, above: (t) => (1 + 8 * t + 4 * smooth) * rise(t), inner: 0, wing: 15, lift: 34, drop: -2 };
-  const edge: Reach = { lid: () => 1, above: (t) => (15 + 17 * t + 2 * smooth) * rise(t), inner: 9, wing: 47, lift: 32, drop: 7 };
-  const fade = along(c, id, [{ o: 0, c: lighten(tone, 0.12), a: 0.75 }, { o: 0.3, c: tone }, { o: 0.8, c: darken(tone, 0.06) }, { o: 1, c: darken(tone, 0.08), a: 0.6 }]);
-  return `<defs>${fade}</defs>${airbrush(c, core, edge, url(id), 0.82)}`;
+  const tone = pops(vivid(ctx.makeup.shadow, 0.2), ground(ctx), 0.46);
+  const core: Reach = { lid: () => 1, above: (t) => (1 + 5 * t + 4 * smooth) * rise(t), inner: 0, wing: 9, lift: 34, drop: -2 };
+  const edge: Reach = { lid: () => 1, above: (t) => (15 + 13 * t + 2 * smooth) * rise(t), inner: 9, wing: 35, lift: 35, drop: 2 };
+  const fade = along(c, id, [{ o: 0, c: lighten(tone, 0.12), a: 0.75 }, { o: 0.3, c: tone }, { o: 0.8, c: darken(tone, 0.05) }, { o: 1, c: darken(tone, 0.06), a: 0.7 }]);
+  return `<defs>${fade}</defs>${airbrush(c, core, edge, url(id), 0.86)}`;
 }
 
 /** Depth: the fold, a smoky outer corner, and a little of the same under the outer lower lashes. */
 function crease(ctx: ArtContext, e: Eye): string {
-  const c = canvasOf(e);
+  const c = canvasOf(ctx, e);
   const { smooth } = c.lids;
-  const id = sid(ctx, 'shadowCrease', `v-${e.side}`);
+  const id = (name: string): string => sid(ctx, 'shadowCrease', `${name}-${e.side}`);
   const tone = pops(clean(ctx.makeup.shadowCrease), ground(ctx), 0.55 + 1.5 * Math.min(0.33, luminance(ctx.skin.base)));
   const line = c.fold.map((s): Sample => ({ ...s, p: shift(s, 2 + 4 * smooth + 2 * s.t) }));
   const reach = (t: number): number => (5 + 8 * smoothstep(0.2, 0.85, t)) * bell(t, 0.5);
-  const core: Reach = { lid: (t) => smoothstep(0.62, 0.95, t), above: (t) => 5 * smoothstep(0.55, 0.9, t), inner: 0, wing: 14, lift: 33, drop: 0 };
-  const edge: Reach = { lid: (t) => 1.05 * smoothstep(0.42, 0.8, t), above: (t) => 19 * smoothstep(0.35, 0.8, t), inner: 0, wing: 40, lift: 31, drop: 5 };
-  const outer = along(c, id, [{ o: 0.5, c: tone, a: 0 }, { o: 0.7, c: tone, a: 0.9 }, { o: 0.88, c: tone }, { o: 1, c: tone, a: 0.7 }]);
+  const core: Reach = { lid: (t) => smoothstep(0.66, 0.97, t), above: (t) => 3 * smoothstep(0.6, 0.9, t), inner: 0, wing: 10, lift: 33, drop: 0 };
+  const edge: Reach = { lid: (t) => 1.05 * smoothstep(0.48, 0.82, t), above: (t) => 15 * smoothstep(0.4, 0.8, t), inner: 0, wing: 32, lift: 34, drop: 1 };
+  const arc = along(c, id('arc'), [{ o: 0.12, c: tone, a: 0 }, { o: 0.32, c: tone, a: 0.75 }, { o: 0.5, c: tone }]);
+  const outer = along(c, id('v'), [{ o: 0.5, c: tone, a: 0 }, { o: 0.7, c: tone, a: 0.9 }, { o: 0.88, c: tone }, { o: 1, c: tone, a: 0.7 }]);
   const lower = sampleLine(c.lids.lower, 12, e.side);
   return (
-    `<defs>${outer}</defs>` +
-    softRibbon(line, reach, (t) => reach(t) * 0.8, tone, 0.86, 5) +
-    airbrush(c, core, edge, url(id), 0.86) +
-    softRibbon(lower, () => 2, (t) => 9 * smoothstep(0.3, 0.8, t) * (1 - 0.85 * smoothstep(0.84, 1, t)), tone, 0.8, 4)
+    `<defs>${arc}${outer}</defs>` +
+    softRibbon(line, reach, (t) => reach(t) * 0.8, url(id('arc')), 0.88, 12) +
+    airbrush(c, core, edge, url(id('v')), 0.86) +
+    softRibbon(lower, () => 2, (t) => 9 * smoothstep(0.3, 0.8, t) * (1 - 0.85 * smoothstep(0.84, 1, t)), tone, 0.72, 9)
   );
 }
 
-/** Colour pressed on the lid itself: satin, saturated, with a clean edge along the fold. */
+/** Colour pressed on the lid itself, exactly as the button shows it: satin, lit in the middle, crisp along the fold. */
 function lid(ctx: ArtContext, e: Eye): string {
-  const c = canvasOf(e);
+  const c = canvasOf(ctx, e);
   const { smooth } = c.lids;
   const id = (name: string): string => sid(ctx, 'shadowLid', `${name}-${e.side}`);
-  const skin = ground(ctx);
-  // A lid shade close to her own skin tone leans rosy, or pressing it on would change nothing.
-  const near = 1 - clamp01(apart(ctx.makeup.shadowLid, skin) / 0.4);
-  const tone = lighten(pops(mix(ctx.makeup.shadowLid, ctx.skin.blush, 0.24 * near), skin, 0.52), 0.16 - 0.16 * luminance(ctx.skin.base));
-  const lit = lighten(tone, 0.32);
-  const core: Reach = { lid: () => 1, above: (t) => (1 + 6 * smooth) * bell(t, 0.5), inner: 0, wing: 0, lift: 0, drop: -2 };
-  const edge: Reach = { lid: () => 1, above: (t) => (5.5 + 8 * smooth) * bell(t, 0.5), inner: 4, wing: 3, lift: 20, drop: 0 };
+  const tone = ctx.makeup.shadowLid;
+  const core: Reach = { lid: () => 1, above: (t) => (-1.5 + 7 * smooth) * bell(t, 0.5), inner: 0, wing: 0, lift: 0, drop: -2 };
+  const edge: Reach = { lid: () => 1, above: (t) => (2.5 + 8 * smooth) * bell(t, 0.5), inner: 4, wing: 3, lift: 20, drop: 0 };
   const satin = along(c, id('satin'), [
-    { o: 0, c: lighten(tone, 0.2), a: 0.9 },
-    { o: 0.22, c: tone },
-    { o: 0.42, c: lit },
+    { o: 0, c: lighten(tone, 0.25), a: 0.92 },
+    { o: 0.2, c: tone },
+    { o: 0.42, c: lighten(tone, 0.3) },
     { o: 0.6, c: tone },
-    { o: 0.74, c: darken(tone, 0.1), a: 0.7 },
-    { o: 0.82, c: darken(tone, 0.14), a: 0 },
+    { o: 0.74, c: darken(tone, 0.08), a: 0.75 },
+    { o: 0.84, c: darken(tone, 0.12), a: 0 },
   ]);
-  return `<defs>${satin}</defs>${airbrush(c, core, edge, url(id('satin')), 0.96, 4)}`;
+  return `<defs>${satin}</defs>${airbrush(c, core, edge, url(id('satin')), 0.96, 6)}`;
 }
 
 /** A four-point glint. */
@@ -248,12 +234,13 @@ const glint = (p: Point, r: number, turn = 0): string => {
 
 /** Sparkle on the middle of the lid and the inner corner, with a dusting of glitter. */
 function shimmer(ctx: ArtContext, e: Eye): string {
-  const c = canvasOf(e);
+  const c = canvasOf(ctx, e);
   const { at, lids, lash, fold } = c;
   const { smooth } = lids;
   const id = (name: string): string => sid(ctx, 'shadowShimmer', `${name}-${e.side}`);
   const tone = ctx.makeup.shimmer;
-  const bright = lighten(tone, 0.6);
+  // The glow is the lid shade turned to foil, so the colour she just pressed on still shows.
+  const foil = mix(tone, ctx.makeup.shadowLid, 0.3);
   const spot = (t: number, up: number): Point => {
     const i = Math.min(9, Math.floor(t * 10));
     const on = (line: readonly Sample[]): Point => lerp((line[i] as Sample).p, (line[i + 1] as Sample).p, t * 10 - i);
@@ -261,21 +248,22 @@ function shimmer(ctx: ArtContext, e: Eye): string {
     return { x: p.x, y: p.y - 3 * smooth };
   };
   const mid = spot(0.5, 0.55);
-  const nose = at(lids.inner.x + e.w * 0.02, lids.inner.y - e.h * 0.1);
+  const nose = at(lids.inner.x + e.w * 0.02, lids.inner.y - e.h * 0.08);
   const rnd = seeded(e.side === 'left' ? 5 : 9);
-  const dust = Array.from({ length: 24 }, (_, i) => {
-    const p = spot(0.2 + (0.58 * (i + rnd())) / 24, 0.3 + 1.3 * rnd());
-    return `<circle cx="${n(p.x)}" cy="${n(p.y)}" r="${n(rnd(0.5, 1.25))}"/>`;
+  // Glitter: dense over the pupil, thinning out to both sides and up past the fold.
+  const dust = Array.from({ length: 46 }, () => {
+    const p = spot(0.5 + (rnd() + rnd() - 1) * 0.36, 0.12 + 1.35 * rnd());
+    return `<circle cx="${n(p.x)}" cy="${n(p.y)}" r="${n(rnd(0.55, 1.35))}"/>`;
   }).join('');
-  const stars = (k: number): string => glint(spot(0.38, 0.8), 11 * k) + glint(spot(0.6, 0.6), 7.5 * k, 12) + glint(nose, 7 * k, -8);
+  const stars = (k: number): string => glint(spot(0.37, 0.58), 9 * k) + glint(spot(0.63, 0.5), 6.5 * k, 10) + glint(nose, 6.5 * k, -8);
   const glow = (name: string, a: number): string =>
-    radial(id(name), [{ o: 0, c: bright, a }, { o: 0.45, c: lighten(tone, 0.2), a: a * 0.86 }, { o: 1, c: tone, a: 0 }]);
+    radial(id(name), [{ o: 0, c: lighten(foil, 0.45), a }, { o: 0.5, c: foil, a: a * 0.8 }, { o: 1, c: foil, a: 0 }]);
   const tilt = (Math.atan2((lash[6] as Sample).p.y - (lash[4] as Sample).p.y, (lash[6] as Sample).p.x - (lash[4] as Sample).p.x) * 180) / Math.PI;
   return (
-    `<defs>${glow('lid', 0.95)}${glow('nose', 0.9)}</defs>` +
-    `<ellipse cx="${n(mid.x)}" cy="${n(mid.y)}" rx="${n(e.w * 0.3)}" ry="${n(12 + smooth)}" transform="rotate(${n(tilt)} ${n(mid.x)} ${n(mid.y)})" fill="${url(id('lid'))}"/>` +
+    `<defs>${glow('lid', 0.86)}${glow('nose', 0.8)}</defs>` +
+    `<ellipse cx="${n(mid.x)}" cy="${n(mid.y)}" rx="${n(e.w * 0.23)}" ry="${n(11 + smooth)}" transform="rotate(${n(tilt)} ${n(mid.x)} ${n(mid.y)})" fill="${url(id('lid'))}"/>` +
     `<circle cx="${n(nose.x)}" cy="${n(nose.y)}" r="${n(e.w * 0.08)}" fill="${url(id('nose'))}"/>` +
-    `<g fill="${bright}" fill-opacity="0.9">${dust}</g>` +
+    `<g fill="${lighten(tone, 0.75)}" fill-opacity="0.95">${dust}</g>` +
     `<path d="${stars(1.3)}" fill="${vivid(darken(tone, 0.08), 0.9)}" fill-opacity="0.75"/><path d="${stars(1)}" fill="#FFFFFF"/>`
   );
 }
@@ -288,8 +276,8 @@ const inkTone = (ctx: ArtContext): string => darken(ctx.makeup.liner, 0.34);
 
 function liner(ctx: ArtContext, e: Eye): string {
   const ink = inkTone(ctx);
-  const wing = lidLine(e, { inner: 0.8, outer: 4.1, wing: 21 + e.tilt, lift: 37 - 8 * lidsOf(e, 'happy').smooth, join: 0.8, dip: 2.7 }, 'happy');
-  const lower = sampleLine(lowerLid(e, 'happy'), 18, e.side);
+  const wing = lidLine(e, { inner: 0.8, outer: 3.8, wing: 23 + e.tilt, lift: 37 - 8 * lidsOf(e, 'happy').smooth, join: 0.8, dip: 2.7 }, 'happy');
+  const lower = sampleLine(lowerLid(e, 'happy', ctx), 18, e.side);
   const smudge = ribbon(lower, () => 0.4, (t) => 0.1 + 1.4 * smoothstep(0.55, 0.9, t) * (1 - 0.7 * smoothstep(0.92, 1, t)));
   return `<path d="${smudge}" fill="${ink}" fill-opacity="0.7"/><path d="${wing}" fill="${ink}"/>`;
 }
@@ -332,7 +320,7 @@ function curled(ctx: ArtContext, e: Eye): string {
 function coated(ctx: ArtContext, e: Eye): string {
   const lids = lidsOf(e, 'happy');
   const line = sampleLine(lids.upper, 100, e.side);
-  const st: LashStyle = { from: 14, to: 26, width: 3.9, curl: 1.9, stand: 6 };
+  const st: LashStyle = { from: 14, to: 27, width: 3.5, curl: 1.9, stand: 6 };
   const main = ROOTS.map((t) => lashAt(e, lids, line, t, st)).join('');
   const fill = ROOTS.slice(0, -1).map((t) => lashAt(e, lids, line, t + 0.045, st, 0.64)).join('');
   return `<path d="${main}${fill}" fill="${inkTone(ctx)}"/>`;
@@ -364,27 +352,23 @@ function falsies(ctx: ArtContext, e: Eye): string {
 
 type Draw = (ctx: ArtContext, e: Eye) => string;
 
-/** Eyeshadow is painted through one small soft focus per layer (`blur` px, 0 for none). */
-const shadow = (id: LayerId, z: number, draw: Draw, blur: number, uses?: LayerDef['uses']): LayerDef => ({
+const shadow = (id: LayerId, z: number, draw: Draw, uses?: LayerDef['uses']): LayerDef => ({
   id,
   z,
   detail: 2,
   bounds: () => SHADOW_AREA,
-  build: (ctx) => {
-    const focus = sid(ctx, id, 'soft');
-    return blur ? `<defs>${softFocus(focus, SHADOW_AREA, blur)}</defs><g filter="${url(focus)}">${bothEyes(ctx, draw)}</g>` : bothEyes(ctx, draw);
-  },
+  build: (ctx) => bothEyes(ctx, draw),
   ...(uses ? { uses } : {}),
 });
-const inked = (id: LayerId, z: number, draw: Draw): LayerDef => ({ id, z, detail: 2, bounds: () => INK_AREA, build: (ctx) => bothEyes(ctx, draw) });
+const inked = (id: LayerId, z: number, draw: Draw, uses?: LayerDef['uses']): LayerDef => ({ id, z, detail: 2, bounds: () => INK_AREA, build: (ctx) => bothEyes(ctx, draw), ...(uses ? { uses } : {}) });
 
 export const eyeMakeupLayers: LayerDef[] = [
-  shadow('shadowPrimer', 49, primer, 3),
-  shadow('shadowBase', 50, base, 3, (c) => c.makeup.shadow),
-  shadow('shadowCrease', 51, crease, 2.6, (c) => c.makeup.shadowCrease),
-  shadow('shadowLid', 52, lid, 1.1, (c) => c.makeup.shadowLid),
-  shadow('shadowShimmer', 53, shimmer, 0, (c) => c.makeup.shimmer),
-  inked('eyeliner', 58, liner),
+  shadow('shadowPrimer', 49, primer),
+  shadow('shadowBase', 50, base, (c) => c.makeup.shadow),
+  shadow('shadowCrease', 51, crease, (c) => [c.makeup.shadowCrease, joyOf(c)]),
+  shadow('shadowLid', 52, lid, (c) => c.makeup.shadowLid),
+  shadow('shadowShimmer', 53, shimmer, (c) => [c.makeup.shimmer, c.makeup.shadowLid]),
+  inked('eyeliner', 58, liner, joyOf),
   inked('lashesCurled', 59, curled),
   inked('lashesMascara', 60, coated),
   inked('lashes', 61, falsies),

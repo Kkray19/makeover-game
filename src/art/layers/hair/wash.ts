@@ -1,20 +1,21 @@
 /**
  * Hair on wash day: soaking wet, buried in shampoo foam, and combed through with conditioner.
  *
- * Wet hair is one drawing for all three hair types. It is slicked back from a clean hairline over a
- * tight crown, then hangs in heavy ropes: `ROPES` says where they run, `CROWN` how the crown is
- * combed, and how much a rope swings and winds up is data too, so straight, curly and coily hair
- * share every line of painting code. Water makes hair dark with small hard lights, so each rope is
- * one dark body with a few narrow, bright streaks where it turns towards the lamp.
+ * Wet hair hangs in heavy ropes, and all three hair types share every line of painting code. Straight
+ * and coily hair is slicked back over the crown first (`Crown`); curls fall from her own part, along
+ * the very lines they follow when they are dry (`curlLines`), so nothing moves when they dry. Water
+ * makes hair dark with small hard lights, so each rope is one dark body with a few narrow, bright
+ * streaks where it turns towards the lamp.
  *
- * Conditioner is painted along the same ropes and the same comb marks. Foam sits on the wild hair
- * and is built from one pile of puffs.
+ * Foam and conditioner sit on that wet hair: the cloud follows its outline (`rim`), the cream its
+ * ropes.
  *
  * @author Krish Kowli
  */
 import { darken, luminance, mix } from '../../color';
 import { linear, radial, sid, url } from '../../svg';
 import type { ArtContext, HairType, LayerDef, Rect } from '../../types';
+import { curlLines, type CurlLine } from './curly';
 
 type Xy = readonly [x: number, y: number];
 type Shape = (u: number) => number;
@@ -119,6 +120,13 @@ interface Crown {
   marks: number;
 }
 
+/** A crown that her own curls cover, from the part down: what is under them, and hair beside her cheek, over the ear. */
+interface Parted {
+  shapes: readonly string[];
+  hairline: string;
+  panel: string;
+}
+
 /** A rope of wet hair, on the viewer's right; `left` gives the other side its own. */
 interface Rope {
   pts: readonly Xy[];
@@ -137,9 +145,11 @@ interface Rope {
 }
 
 interface WetStyle {
-  crown: Crown;
-  /** Half the outline of the hair behind her head: it fills every gap between the ropes. */
-  mass: readonly Xy[];
+  crown: Crown | Parted;
+  /** The hair behind her head (half of it, or a whole path): it fills every gap between the ropes. */
+  mass: readonly Xy[] | string;
+  /** Half the outline of all this hair, from the top down to where the foam ends. */
+  rim: readonly Xy[];
   back: readonly Rope[];
   right: readonly Rope[];
   left: readonly Rope[];
@@ -152,17 +162,16 @@ interface WetStyle {
 const flip = (list: readonly Rope[]): Rope[] => list.map((k) => ({ ...k, pts: k.pts.map(([x, y]): Xy => [-x, y]) }));
 
 const sleek = (pts: readonly Xy[], half: number, tone: number, drop?: number): Rope => ({ pts, half, tone, swing: [5, 7], turn: [330, 260], wind: [0.4, 1], drop, fade: true });
-const wavy = (pts: readonly Xy[], half: number, tone: number, drop?: number): Rope => ({ pts, half, tone, swing: [9, 25], turn: [210, 92], wind: [0.42, 0.86], drop, fade: true });
 
 /** Behind hair that hangs. */
 const HANGING: readonly Xy[] = [[0, 300], [180, 320], [262, 440], [272, 600], [270, 760], [240, 900], [120, 930], [0, 930]];
 
 const STRAIGHT: WetStyle = {
   mass: HANGING,
+  rim: [[0, 156], [66, 163], [132, 187], [190, 226], [234, 284], [260, 352], [276, 440], [288, 560], [296, 700]],
   crown: { puff: 0, ripple: 0, waves: 0, marks: 38 },
   ears: { left: true, right: true },
   stuck: [
-    { ...sleek([[-20, 306], [-34, 326], [-62, 346], [-84, 368], [-82, 392]], 6, 1, 6), swing: [2, 3] },
     { ...sleek([[196, 380], [212, 430], [216, 510], [200, 590], [188, 640], [196, 672]], 7, 1), swing: [3, 4] },
   ],
   back: [
@@ -183,31 +192,24 @@ const STRAIGHT: WetStyle = {
   ]),
 };
 
-const CURLY: WetStyle = {
-  mass: HANGING,
-  crown: { puff: 8, ripple: 5, waves: 1.3, marks: 30 },
-  ears: { left: true, right: false },
-  stuck: [
-    { ...wavy([[-26, 306], [-44, 326], [-70, 344], [-84, 368], [-80, 396]], 6.5, 1, 6), swing: [3, 9], turn: [60, 34], wind: [0.3, 0.7] },
-    { ...wavy([[-198, 380], [-216, 430], [-218, 500], [-206, 580], [-190, 640], [-196, 690]], 7.5, 1), swing: [4, 10], turn: [110, 44], wind: [0.5, 0.8] },
-  ],
-  back: [
-    ...[-150, -84, 84, 150].map((x) => wavy([[x, 600], [x * 1.04, 760], [x * 1.1, 960]], 34, 0.1)),
-    ...[-236, 236].map((x) => wavy([[x, 480], [x * 1.05, 700], [x * 1.02, 940]], 36, 0)),
-  ],
-  right: [
-    wavy([[90, 246], [186, 258], [250, 350], [280, 500], [298, 670], [322, 820], [308, 950]], 27, 0.35, 11),
-    wavy([[120, 280], [214, 300], [264, 410], [284, 560], [288, 710], [298, 860], [288, 1040]], 28, 0.5),
-    wavy([[150, 306], [226, 336], [262, 440], [266, 570], [256, 730], [250, 890], [262, 1060]], 29, 0.75, 12),
-    wavy([[184, 366], [230, 392], [246, 470], [238, 590], [222, 720], [220, 840], [206, 970]], 28, 0.95, 11),
-  ],
-  left: flip([
-    wavy([[90, 246], [186, 258], [250, 350], [282, 500], [306, 670], [302, 820], [320, 990]], 27, 0.35, 12),
-    wavy([[120, 280], [214, 300], [264, 410], [288, 560], [284, 710], [296, 850], [282, 960]], 28, 0.5),
-    wavy([[160, 310], [232, 340], [268, 440], [276, 570], [256, 730], [262, 890], [248, 1050]], 30, 0.75, 11),
-    wavy([[204, 392], [244, 402], [264, 460], [266, 560], [238, 680], [212, 810], [216, 940]], 27, 0.95, 11),
-  ]),
-};
+const CURLY_RIM: readonly Xy[] = [[0, 106], [92, 102], [190, 126], [278, 228], [320, 360], [342, 490], [350, 600], [346, 700]];
+
+/** Her own curls with the spring washed out of them: the same lines as when they are dry, but heavy, dark and clumped. */
+function wetCurls(ctx: ArtContext): WetStyle {
+  const { locks, back, crown, hairline, panel, behind, flip: part } = curlLines(ctx);
+  const k = ctx.geo.faceHalfWidthAt(452) / 228;
+  const rope = (c: CurlLine, i: number): Rope => ({
+    pts: c.pts.map(({ x, y }): Xy => [(x - ctx.geo.cx) / k, y]),
+    half: c.half * 1.12,
+    tone: clamp((c.tone - 1.4) / 2.4),
+    swing: [9.5, c.swing * 0.78],
+    turn: [c.turn * 1.35, c.turn * 1.02],
+    wind: [0.38, 0.72],
+    drop: c.long ? 10 + (i % 3) : undefined,
+    fade: true,
+  });
+  return { mass: behind, crown: { shapes: crown, hairline, panel }, rim: CURLY_RIM, ears: { left: part < 0, right: part > 0 }, stuck: [], back: back.map(rope), right: locks.map(rope), left: [] };
+}
 
 /** One finger-defined coil: the same rope, wound tight from the root. */
 const coil = (pts: readonly Xy[], tone: number, drop?: number, half = 16): Rope => ({ pts, half, tone, swing: [6, 17], turn: [88, 64], wind: [0, 0.24], drop });
@@ -246,9 +248,10 @@ const COILY_OTHER: readonly Rope[] = [
 
 const COILY: WetStyle = {
   mass: [[0, 122], [76, 128], [150, 156], [214, 210], [262, 286], [292, 380], [300, 480], [294, 590], [274, 690], [236, 776], [160, 830], [0, 850]],
+  rim: [[0, 104], [90, 112], [180, 150], [260, 216], [312, 310], [338, 420], [340, 540], [322, 660], [300, 740]],
   crown: { puff: 0, ripple: 3.6, waves: 3, marks: 28 },
   ears: { left: false, right: false },
-  stuck: [{ ...coil([[-20, 306], [-40, 322], [-66, 342], [-78, 372]], 1, 6, 5.5), swing: [2, 7], turn: [30, 24] }],
+  stuck: [],
   back: [
     ...flopped(OVER_BACK),
     ...[-190, -130, -84, 84, 130, 190].map((x) => coil([[x, 600], [x * 1.1, 720], [x * 1.04, 860]], 0.1, undefined, 17)),
@@ -258,7 +261,8 @@ const COILY: WetStyle = {
   left: flip(COILY_OTHER),
 };
 
-const WET: Record<HairType, WetStyle> = { straight: STRAIGHT, curly: CURLY, coily: COILY };
+const WET: Record<HairType, (ctx: ArtContext) => WetStyle> = { straight: () => STRAIGHT, curly: wetCurls, coily: () => COILY };
+const wetStyle = (ctx: ArtContext): WetStyle => WET[ctx.hair.type](ctx);
 
 // ---------------------------------------------------------------------------------------------
 // Wet hair: how it is painted
@@ -381,11 +385,11 @@ function paintRope(rope: Rope, r: Laid, t: Tones, rand: Rand, id: string, within
     const faces = q[0] < p[0];
     const wide = 2 * r.half(m);
     if (w > 0.5 && !faces) {
-      far += streak(a + 2, b - 2, -1.15, 0.75);
+      far += streak(a + 2, b - 2, -0.95, 0.75);
       rim += streak(lerp(a, b, 0.2), lerp(a, b, 0.8), -0.5, -0.05);
       continue;
     }
-    mid += brush(r.line(a - 3, b + 3, w > 0.5 ? -0.05 : -0.22, Math.max(3, Math.round((b - a) / 45))), wide * (w > 0.5 ? 0.86 : 0.62), w > 0.5 ? petal : lens);
+    mid += brush(r.line(a - 3, b + 3, w > 0.5 ? -0.05 : -0.22, Math.max(3, Math.round((b - a) / 70))), wide * (w > 0.5 ? 0.86 : 0.62), w > 0.5 ? petal : lens);
     if (w > 0.35) {
       dark += curve(r.line(lerp(a, b, 0.12), lerp(a, b, 0.8), 0.34, 2), 'M', 1);
       lit += streak(lerp(a, b, 0.1), lerp(a, b, 0.9), -0.82, 0.2);
@@ -397,19 +401,19 @@ function paintRope(rope: Rope, r: Laid, t: Tones, rand: Rand, id: string, within
   const loose = len * (rope.wind[0] + (rope.wind[1] - rope.wind[0]) * (rope.swing[1] > 12 ? 0.45 : 1));
   const run = (off: number, from: number, long: number, w: number): string => {
     const to = Math.min(loose, from + long);
-    if (!w) return to - from < 30 ? '' : curve(r.line(from, to, off, Math.max(3, Math.round((to - from) / 62))), 'M', 1);
-    return to - from < 30 ? '' : brush(r.line(from, to, off, Math.max(3, Math.round((to - from) / 62))), w);
+    if (!w) return to - from < 30 ? '' : curve(r.line(from, to, off, Math.max(3, Math.round((to - from) / 88))), 'M', 1);
+    return to - from < 30 ? '' : brush(r.line(from, to, off, Math.max(3, Math.round((to - from) / 88))), w);
   };
-  for (const off of [-0.72, -0.34, 0.02, 0.4, 0.74]) for (let s = rand(10, 90); s < loose; s += rand(190, 320)) lit += run(off + rand(-0.08, 0.08), s, rand(130, 260), rope.half * rand(0.14, 0.24));
-  for (const off of [-0.52, -0.14, 0.24, 0.62]) for (let s = rand(0, 60); s < loose; s += rand(160, 260)) dark += run(off + rand(-0.06, 0.06), s, rand(150, 300), 0);
+  for (const off of rope.tone < 0.45 ? [-0.6, 0.1] : [-0.72, -0.34, 0.02, 0.4, 0.74]) for (let s = rand(10, 90); s < loose; s += rand(190, 320)) lit += run(off + rand(-0.08, 0.08), s, rand(130, 260), rope.half * rand(0.14, 0.24));
+  for (const off of rope.tone < 0.45 ? [-0.2, 0.4] : [-0.52, -0.14, 0.24, 0.62]) for (let s = rand(0, 60); s < loose; s += rand(160, 260)) dark += run(off + rand(-0.06, 0.06), s, rand(150, 300), 0);
   for (const [off, w] of [[-0.6, 0.2], [-0.24, 0.12], [0.16, 0.1]] as const)
     for (let s = rand(30, 130); s < loose; s += rand(150, 270)) sheen += run(off + rand(-0.06, 0.06), s, rand(70, 170), rope.half * w);
   for (let s = rand(60, 150); s < loose; s += rand(170, 260)) spec += run(-0.55 + rand(-0.05, 0.05), s, rand(60, 130), rope.half * 0.14);
 
-  const [a, b] = r.line(0, 130, 0, 1) as [Xy, Xy];
+  const [x, y] = r.line(0, 0, 0, 0)[0] as Xy;
   return (
     (within ? `<g clip-path="${url(within)}" fill="none" stroke="${t.cast}" stroke-linecap="round" stroke-opacity=".08"><path id="${id}s" d="${spine}" stroke-width="${num(rope.half * 1.5 + 2)}"/>${[8, 13, 19, 26].map((e) => `<use href="#${id}s" stroke-width="${num(rope.half * 1.5 + e * Math.min(1, rope.half / 22))}"/>`).join('')}</g>` : '') +
-    (rope.fade ? linear(id, [{ o: 0, c: t.edge, a: 0 }, { o: 1, c: t.edge }], a[0], a[1], b[0], b[1], true) : '') +
+    (rope.fade ? radial(id, [{ o: 0, c: t.edge, a: 0 }, { o: 1, c: t.edge }], x, y, 130, undefined, undefined, true) : '') +
     fill(r.body, rope.fade ? url(id) : t.edge) +
     fill(far, mix(t.edge, t.body, 0.75), dim) +
     fill(rim, t.lit, 0.55 * dim) +
@@ -451,8 +455,19 @@ function combed(ctx: ArtContext, crown: Crown): (u: number, t0: number, t1: numb
   };
 }
 
-function crownArt(ctx: ArtContext, layer: string, style: WetStyle, t: Tones, rand: Rand): string {
-  const { crown } = style;
+/** The scalp under her own curls. */
+function partedCrown(ctx: ArtContext, layer: string, { shapes, hairline, panel }: Parted, t: Tones): string {
+  const [id, beside] = [sid(ctx, layer, 'cap'), sid(ctx, layer, 'beside')];
+  return (
+    `<defs><clipPath id="${beside}"><path d="M0 0H900V1200H0Z${ctx.geo.face.d}" clip-rule="evenodd"/></clipPath>${radial(id, [{ o: 0, c: t.edge }, { o: 0.6, c: t.body }, { o: 1, c: t.edge }], ctx.geo.cx - 20, ctx.geo.hairlineY + 60, 320, undefined, undefined, true)}</defs>` +
+    [[11, 0.1], [7, 0.16], [3.5, 0.3]].map(([w = 0, o = 0]) => stroke(hairline, t.edge, w, o)).join('') +
+    `<g clip-path="${url(beside)}">${fill(panel, t.deep)}</g>` +
+    shapes.map((d) => `<path d="${d}" fill="${t.edge}" stroke="${t.edge}" stroke-width="54" stroke-linejoin="round"/>`).join('') +
+    shapes.map((d) => fill(d, url(id))).join('')
+  );
+}
+
+function crownArt(ctx: ArtContext, layer: string, crown: Crown, t: Tones, rand: Rand): string {
   const comb = combed(ctx, crown);
   const us = Array.from({ length: 33 }, (_, i) => -1 + i / 16);
   const edge = (k: number, order: readonly number[]): Xy[] => order.map((u) => comb(u, k, k, 0)[0] as Xy);
@@ -491,9 +506,8 @@ function crownArt(ctx: ArtContext, layer: string, style: WetStyle, t: Tones, ran
 }
 
 /** Warm soft shadow under the hairline, on the face only. */
-function hairlineShadow(ctx: ArtContext, layer: string, style: WetStyle): string {
-  const comb = combed(ctx, style.crown);
-  const d = curve(Array.from({ length: 21 }, (_, i) => comb(-1 + i / 10, 0, 0, 0)[0] as Xy), 'M', 1);
+function hairlineShadow(ctx: ArtContext, layer: string, { crown }: WetStyle): string {
+  const d = 'shapes' in crown ? crown.hairline : curve(Array.from({ length: 21 }, (_, i) => combed(ctx, crown)(-1 + i / 10, 0, 0, 0)[0] as Xy), 'M', 1);
   const [id, clip] = [sid(ctx, layer, 'cast'), sid(ctx, layer, 'face')];
   return (
     `<defs><path id="${id}" d="${d}"/><clipPath id="${clip}"><path d="${ctx.geo.face.d}"/></clipPath></defs>` +
@@ -525,21 +539,24 @@ const SHADOWED: readonly (readonly Xy[])[] = [
   [[0, 860], [150, 880], [190, 896], [262, 950], [330, 1010], [350, 1130], [0, 1130]],
 ];
 
+/** The ropes in front of her shoulders, back to front. */
+const laidRopes = (style: WetStyle, pt: (x: number, y: number) => Xy): { k: Rope; r: Laid }[] =>
+  [...style.left, ...style.right].map((k, i) => ({ k, r: lay(k, pt, i * 1.7) })).sort((a, b) => a.k.tone - b.k.tone);
+
 function wetFront(ctx: ArtContext): string {
   const layer = 'hairFrontWet';
-  const style = WET[ctx.hair.type];
+  const style = wetStyle(ctx);
   const [t, rand, pt] = [tonesOf(ctx), seeded(7), placer(ctx)];
   const ears = behindEars(ctx, layer, style);
   const water = sid(ctx, layer, 'water');
   const within = sid(ctx, layer, 'within');
-  const ropes = [...style.left, ...style.right].map((k, i) => ({ k, r: lay(k, pt, i * 1.7) }));
-  ropes.sort((a, b) => a.k.tone - b.k.tone);
+  const ropes = laidRopes(style, pt);
   const drops = [...ropes, ...style.stuck.map((k, i) => ({ k, r: lay(k, pt, i * 2) }))].filter(({ k }) => k.drop).map(({ k, r }) => { const [x, y] = r.line(r.len, r.len, 0, 0)[0] as Xy; return drop([x, y + 2], k.drop ?? 10, water); }).join('');
   return (
     `<defs>${ears.defs}${dropPaint(water)}<clipPath id="${within}">${SHADOWED.map((half) => `<path d="${curve(both(half).map(([x, y]) => pt(x, y)))}Z"/>`).join('')}</clipPath></defs>` +
     hairlineShadow(ctx, layer, style) +
     `<g${ears.attr}>` +
-    crownArt(ctx, layer, style, t, rand) +
+    ('shapes' in style.crown ? partedCrown(ctx, layer, style.crown, t) : crownArt(ctx, layer, style.crown, t, rand)) +
     ropes.map(({ k, r }, i) => paintRope(k, r, t, rand, sid(ctx, layer, `r${i}`), within)).join('') +
     ears.shade +
     '</g>' +
@@ -549,9 +566,9 @@ function wetFront(ctx: ArtContext): string {
 }
 
 function wetBack(ctx: ArtContext): string {
-  const style = WET[ctx.hair.type];
+  const style = wetStyle(ctx);
   const [t, rand, pt] = [tonesOf(ctx), seeded(3), placer(ctx)];
-  return fill(`${curve(both(style.mass).map(([x, y]) => pt(x, y)))}Z`, t.deep) + style.back.map((k, i) => paintRope(k, lay(k, pt, i * 1.3), t, rand, sid(ctx, 'hairBackWet', `r${i}`))).join('');
+  return fill(typeof style.mass === 'string' ? style.mass : `${curve(both(style.mass).map(([x, y]) => pt(x, y)))}Z`, t.deep) + style.back.map((k, i) => paintRope(k, lay(k, pt, i * 1.3), t, rand, sid(ctx, 'hairBackWet', `r${i}`))).join('');
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -561,18 +578,16 @@ function wetBack(ctx: ArtContext): string {
 /** Foam: white in the light, the room's lilac blue in the folds. */
 const SUDS = { light: '#FFFFFF', body: '#E9EDFD', shade: '#BFC6EE', fold: '#9A93D6' };
 
-type Puff = readonly [dx: number, y: number, r: number];
+type Puff = readonly [x: number, y: number, r: number];
 
-/** The big puffs of the cloud: over the crown, then down both sides. Small ones grow on their rims. */
-const PILE: readonly Puff[] = [
-  [-84, 168, 72], [92, 164, 74], [-172, 186, 80], [180, 182, 78], [4, 176, 76], [-256, 246, 74], [262, 242, 76], [-112, 226, 70], [116, 224, 72], [2, 226, 64],
-  [-316, 330, 58], [326, 326, 60], [-222, 290, 68], [226, 288, 68], [-268, 372, 70], [272, 370, 72], [-338, 420, 56], [342, 414, 54], [-276, 452, 72], [282, 450, 70],
-  [-344, 510, 54], [346, 504, 58], [-268, 530, 70], [272, 532, 68], [-324, 596, 56], [328, 594, 52], [-264, 606, 62], [268, 604, 64], [-294, 662, 44], [292, 664, 46],
-];
-/** Rolls along the hairline, never lower than the top of the forehead. */
-const ROLLS: readonly Puff[] = [[-160, 268, 52], [-204, 306, 38], [-108, 278, 30], [66, 250, 56], [-52, 252, 52], [8, 284, 28], [152, 270, 50], [112, 290, 26], [-82, 296, 20], [204, 304, 40], [-132, 306, 22], [36, 298, 17], [174, 312, 22]];
-/** Suds on the move: [dx, top, width, length]. */
-const DRIPS: ReadonlyArray<readonly [dx: number, y: number, w: number, long: number]> = [[-296, 676, 30, 78], [-250, 640, 22, 62], [306, 684, 28, 64], [258, 650, 24, 92], [-26, 286, 20, 48]];
+/** Where foam meets her face: half of it, from the middle of her forehead down past her ear. */
+const BRIM: readonly Xy[] = [[0, 314], [50, 312], [98, 319], [144, 340], [187, 374], [218, 418], [236, 466], [246, 516], [250, 580], [252, 640], [262, 700]];
+
+/** How far down her hair the foam reaches on each side, as a fraction of `BRIM`: never level. */
+const FOAM_ENDS = { left: 0.9, right: 0.97 };
+const NOSE_DAB: readonly Puff[] = [[-12, -8, 10], [13, -10, 9], [0, -14, 15], [-5, -29, 9], [6, -3, 7]];
+/** Suds on the move: [side, how far across from face to rim, width, length]. */
+const DRIPS: ReadonlyArray<readonly [side: 1 | -1, across: number, w: number, long: number]> = [[-1, 0.3, 26, 62], [-1, 0.78, 32, 92], [1, 0.2, 30, 84], [1, 0.62, 24, 56]];
 
 /** A soap bubble: a clear ball with a rainbow rim and two glints. */
 const soap = (x: number, y: number, r: number, paint: string): string =>
@@ -589,67 +604,89 @@ const SWIRL: readonly string[] = [
 /** Where each roll tucks under the one above, and the curl of the tip. */
 const SWIRL_FOLDS = ['M-124 132C-60 150 66 146 126 118', 'M-74 88C-22 106 44 100 84 76', 'M36 27C28 38 38 48 52 53'];
 
-/** A cloud of shampoo foam on the wild hair: a turban with a soft-serve swirl on top and a beard of suds down each side. */
+/** A cloud of shampoo foam that sits on the wet hair: it follows its outline, rolls over the hairline and drips down the locks. */
 function foam(ctx: ArtContext): string {
   const layer = 'hairFoam';
-  const rand = seeded(12);
-  const { cx } = ctx.geo;
+  const [rand, pt, { rim }] = [seeded(12), placer(ctx), wetStyle(ctx)];
   const id = (name: string): string => sid(ctx, layer, name);
   const { light, body, shade, fold } = SUDS;
+  /** Point `u` of the way from the top of her head to the ends of the foam, `f` = 0 at her face to 1 at the edge of her hair. */
+  const spot = (side: 1 | -1, u: number, f: number): Xy => {
+    const [a, b] = [onLine(BRIM, u), onLine(rim, u)];
+    return pt(side * lerp(a[0], b[0], f), lerp(a[1], b[1], f));
+  };
   // Lit from the upper left: that side of every puff melts into its neighbours, the other side folds away.
   const puffs = [0, 1, 2, 3, 4].map((k) =>
     radial(id(`p${k}`), [{ o: 0, c: light }, { o: 0.42 - k * 0.07, c: mix(light, body, k * 0.08) }, { o: 0.68 - k * 0.04, c: mix(light, body, 0.7 + k * 0.07) }, { o: 0.86, c: mix(body, k % 2 ? '#D3C4F2' : shade, 0.6 + k * 0.1) }, { o: 1, c: mix(k % 2 ? '#C5AEE8' : shade, fold, 0.25 + k * 0.14) }], 0.36, 0.3, 0.76),
   );
   const rims = radial(id('soap'), [{ o: 0, c: light, a: 0.05 }, { o: 0.62, c: '#E8DCFF', a: 0.18 }, { o: 0.84, c: '#B9E8F0', a: 0.5 }, { o: 1, c: '#F6B4D6', a: 0.75 }]);
-  const paint = (dx: number, y: number): string => url(id(`p${Math.round(clamp(1.1 + dx / 210 + (y - 200) / 260 + rand(-0.4, 0.4), 0, 4))}`));
-  const puff = ([dx, y, r]: Puff): string => `<circle cx="${num(cx + dx)}" cy="${num(y)}" r="${num(r)}" fill="${paint(dx, y)}"/>`;
-  // Small puffs on the rims of the big ones: outwards and downwards, never towards her face.
-  const crumbs = ([dx, y, r]: Puff): Puff[] =>
+  const puff = ([x, y, r]: Puff): string => `<circle cx="${num(x)}" cy="${num(y)}" r="${num(r)}" fill="${url(id(`p${Math.round(clamp(1.1 + (x - ctx.geo.cx) / 210 + (y - 200) / 260 + rand(-0.4, 0.4), 0, 4))}`))}"/>`;
+
+  // The cloud: rows of big puffs from the edge of her hair to her face. Every row ends somewhere else.
+  const heap: Puff[] = [];
+  for (const side of [-1, 1] as const)
+    for (const [f, r, step] of [[0.93, 47, 0.068], [0.52, 50, 0.09], [0.16, 34, 0.074]] as const)
+      for (let u = side > 0 ? step / 2 : 0; u < FOAM_ENDS[side > 0 ? 'right' : 'left'] - 0.05 * (1 + side * Math.cos(f * 7)); u += step * rand(0.86, 1.14)) {
+        // The band narrows from the crown to the ears, and the puffs with it.
+        const slim = lerp(1.18, 0.84, ease(u * 1.6));
+        heap.push([...spot(side, u, f + rand(-0.05, 0.05)), r * slim * rand(0.88, 1.12)] as unknown as Puff);
+      }
+  heap.sort((a, b) => a[1] - b[1]);
+  // Small ones grow on the rims of the big ones: outwards and downwards.
+  const crumbs = ([x, y, r]: Puff): Puff[] =>
     Array.from({ length: 5 }, (_, i): Puff => {
-      const a = Math.PI * (0.06 + 0.2 * i + rand(-0.06, 0.06));
-      const size = r * rand(0.22, 0.44);
-      return [dx + Math.cos(a) * (r - size * 0.5), y + Math.sin(a) * (r - size * 0.5), size];
-    }).filter(([x, v, s]) => v < 240 || Math.abs(x) - s > 206);
-  const drip = ([dx, y, w, long]: (typeof DRIPS)[number]): string => {
-    const [x, h] = [cx + dx, w / 2];
+      const a = Math.PI * (0.02 + 0.22 * i + rand(-0.07, 0.07));
+      const size = r * rand(0.2, 0.42);
+      return [x + Math.cos(a) * (r - size * 0.4), y + Math.sin(a) * (r - size * 0.4), size];
+    }).filter(([x2, y2, s]) => y2 < 262 || Math.abs(x2 - ctx.geo.cx) - s > ctx.geo.faceHalfWidthAt(Math.max(400, y2)) - 6);
+  const rolls = Array.from({ length: 17 }, (_, i): Puff => {
+    const u = (i - 8) / 17;
+    const [x, y] = spot(u < 0 ? -1 : 1, Math.abs(u), 0);
+    return [x + rand(-7, 7), y - 14 + rand(-8, 8), [34, 19, 27, 15][((i * 7) % 4)]! * rand(0.86, 1.1)];
+  });
+
+  const drip = ([side, across, w, long]: (typeof DRIPS)[number]): string => {
+    const [x, y] = spot(side, FOAM_ENDS[side > 0 ? 'right' : 'left'] - 0.05, across);
+    const h = w / 2;
     const d = `M${join([x - h * 0.8, y])}c${join([0, long * 0.4, -h * 0.5, long * 0.55, -h * 0.5, long - h])}c${join([0, h * 1.9, h * 2.6, h * 1.9, h * 2.6, 0])}c${join([0, -long * 0.3, -h * 0.6, -long * 0.6, -h * 0.5, -long + h])}Z`;
     return `<path d="${d}" fill="${url(id('swirl'))}"/><path d="M${join([x - h * 0.62, y + long - h * 1.7])}q${join([-h * 0.12, h * 0.9, h * 0.4, h * 1.1])}" fill="none" stroke="#fff" stroke-width="${num(h * 0.26)}" stroke-linecap="round"/>`;
   };
-  /** Contact shadow of the suds on her forehead and hair. */
-  const cast = [[0, 14, 3], [0, 9, 2], [0, 4, 1]].map(([, down = 0, grow = 0]) => ROLLS.map(([dx, y, r]) => `<circle cx="${num(cx + dx)}" cy="${num(y + down)}" r="${num(r + grow)}"/>`).join('')).map((c) => `<g fill="${ctx.skin.deep}" fill-opacity=".1">${c}</g>`).join('');
-  const heap = (list: readonly Puff[]): string => [...list].sort((a, b) => a[1] - b[1]).map((q) => puff(q) + crumbs(q).map(puff).join('')).join('');
+  /** Contact shadow of the suds on her forehead. */
+  const cast = [[14, 3], [9, 2], [4, 1]].map(([down = 0, grow = 0]) => `<g fill="${ctx.skin.deep}" fill-opacity=".1">${rolls.map(([x, y, r]) => `<circle cx="${num(x)}" cy="${num(y + down)}" r="${num(r + grow)}"/>`).join('')}</g>`).join('');
+  const top = pt(0, (rim[0] as Xy)[1])[1];
+  const { cx, nose } = ctx.geo;
   const swirl =
-    `<g transform="translate(${cx} 9) scale(1.2 1.12)">` +
+    `<g transform="translate(${cx} ${num(top - 72)}) scale(1.04 .98)">` +
     SWIRL.map((d, i) => `<path d="${d}" fill="none" stroke="${shade}" stroke-opacity=".5" stroke-width="5"/><path d="${d}" fill="${url(id('swirl'))}"/>${[9, 5.5, 2.5].map((w) => `<path d="${SWIRL_FOLDS[i] ?? ''}" fill="none" stroke="${fold}" stroke-opacity=".22" stroke-width="${w}" stroke-linecap="round"/>`).join('')}`).join('') +
     '</g>';
   // Froth: tiny bubbles crowding on the puffs.
-  let froth = '';
-  for (let i = 0; i < 150; i++) {
-    const [dx, y, r] = PILE[Math.floor(rand(0, PILE.length))] as Puff;
-    const a = rand(0, Math.PI * 2);
-    const d = r * rand(0.3, 0.9);
-    const [x, v, s] = [dx + Math.cos(a) * d, y + Math.sin(a) * d, rand(2, 6.5)];
-    if (v < 250 || Math.abs(x) > 214) froth += `<circle cx="${num(cx + x)}" cy="${num(v)}" r="${num(s)}"/>`;
-  }
-  const balls: readonly Puff[] = [[-214, 214, 19], [-120, 158, 12], [86, 196, 16], [232, 262, 21], [-262, 420, 17], [300, 398, 13], [-300, 556, 21], [262, 566, 18], [-46, 232, 10], [330, 480, 9], [-338, 344, 11], [-372, 250, 17], [384, 340, 21], [-392, 470, 10], [362, 684, 15], [-344, 712, 12], [250, 78, 15], [-232, 96, 20], [-268, 136, 8], [300, 128, 9]];
+  const froth = Array.from({ length: 140 }, () => {
+    const [x, y, r] = heap[Math.floor(rand(0, heap.length))] as Puff;
+    const [a, d] = [rand(0, Math.PI * 2), r * rand(0.2, 0.8)];
+    return `<circle cx="${num(x + Math.cos(a) * d)}" cy="${num(y + Math.sin(a) * d)}" r="${num(rand(2, 6.5))}"/>`;
+  }).join('');
+  const balls = Array.from({ length: 15 }, (_, i) => soap(...(spot(i % 2 ? 1 : -1, 0.12 + 0.055 * i, rand(0.2, 1)) as [number, number]), rand(8, 20), url(id('soap')))).join('');
+  const behind = heap.filter(([, y]) => y < top + 78);
+  const draw = (list: readonly Puff[]): string => list.map((q) => puff(q) + crumbs(q).map(puff).join('')).join('');
   return (
     `<defs>${puffs.join('')}${rims}${linear(id('swirl'), [{ o: 0, c: light }, { o: 0.38, c: light }, { o: 0.66, c: body }, { o: 0.88, c: shade }, { o: 1, c: mix(shade, fold, 0.5) }], 0.36, 0, 0.64, 1)}</defs>` +
     cast +
-    heap(PILE.filter(([, y]) => y < 200)) +
-    swirl +
-    heap(PILE.filter(([, y]) => y >= 200 && y < 640)) +
     DRIPS.map(drip).join('') +
-    heap(PILE.filter(([, y]) => y >= 640)) +
-    ROLLS.map(puff).join('') +
+    draw(behind) +
+    swirl +
+    draw(heap.slice(behind.length)) +
+    rolls.map(puff).join('') +
+    // And a dab on her nose. There is always one.
+    NOSE_DAB.map(([dx, dy, r]) => puff([cx + dx, nose.tipY + dy, r])).join('') +
     `<g fill="#fff" fill-opacity=".5" stroke="${fold}" stroke-opacity=".5" stroke-width="1">${froth}</g>` +
-    balls.map(([dx, y, r]) => soap(cx + dx, y, r, url(id('soap')))).join('')
+    balls
   );
 }
 
 /** Conditioner: strawberry milk with a pearl sheen. */
 const MILK = { deep: '#C97C98', shade: '#F2BAC6', body: '#FFE3E4', light: '#FFF8F1', pearl: '#FFFFFF' };
 
-/** One ribbon of cream on each side of her head. */
+/** A ribbon of cream that sweeps over a combed crown, then runs down a rope. One on each side of her head. */
 interface Silk {
   /** How far over the crown it lies: 0 = hairline, 1 = outline. */
   t: number;
@@ -659,32 +696,33 @@ interface Silk {
   /** The rope it follows down, and how much of its length it stays short of the tip. */
   rope: number;
   short: number;
-  drop: boolean;
 }
 /** From the outside in. */
 const SILK: readonly Silk[] = [
-  { t: 0.86, start: -0.08, half: 16, rope: 0, short: 0.21, drop: true },
-  { t: 0.67, start: -0.17, half: 17.5, rope: 1, short: 0.09, drop: true },
-  { t: 0.46, start: -0.1, half: 19, rope: 2, short: 0.17, drop: true },
-  { t: 0.24, start: -0.19, half: 16.5, rope: 3, short: 0.07, drop: true },
+  { t: 0.86, start: -0.08, half: 16, rope: 0, short: 0.21 },
+  { t: 0.67, start: -0.17, half: 17.5, rope: 1, short: 0.09 },
+  { t: 0.46, start: -0.1, half: 19, rope: 2, short: 0.17 },
+  { t: 0.24, start: -0.19, half: 16.5, rope: 3, short: 0.07 },
 ];
 
-/** Conditioner smoothed through wet hair: long silky ribbons that sweep over the crown and run down each side. */
-function cream(ctx: ArtContext): string {
-  const style = WET[ctx.hair.type];
-  const [rand, pt] = [seeded(31), placer(ctx)];
-  const { deep, shade, body, light, pearl } = MILK;
-  const under = tonesOf(ctx).deep;
+/** Where a ribbon runs, how wide it is, where it starts and where it stops. `edge` = only the wall is behind it, so it casts nothing. */
+interface Ribbon {
+  line: Laid;
+  half: number;
+  start: number;
+  stop: number;
+  edge: boolean;
+}
+
+/** On combed hair the ribbons follow the comb marks, and left and right take turns, so they cross over in the middle. */
+function combedRibbons(style: WetStyle, pt: (x: number, y: number) => Xy): Ribbon[] {
   const coily = style.mass !== HANGING;
   // Coils stand further out, so their ribbons spread and one more reaches the outer row.
-  const silks = coily ? [{ t: 1.04, start: -0.16, half: 13, rope: 0, short: 0.1, drop: true }, ...SILK.map((k) => ({ ...k, rope: k.rope + 1 }))] : SILK;
-  const ribbons: string[] = [];
-  let blobs = '';
-  for (const [side, ropes] of [[-1, style.left], [1, style.right]] as const) {
-    const down = coily ? ropes.slice(-5) : ropes;
-    silks.forEach((k, i) => {
+  const silks = coily ? [{ t: 1.04, start: -0.16, half: 13, rope: 0, short: 0.1 }, ...SILK.map((k) => ({ ...k, rope: k.rope + 1 }))] : SILK;
+  return silks.flatMap((k, i) => {
+    const pair = ([[-1, style.left], [1, style.right]] as const).map(([side, ropes]): Ribbon => {
+      const down = coily ? ropes.slice(-5) : ropes;
       const lane = down[Math.min(down.length - 1, k.rope)] as Rope;
-      const { half } = k;
       const t = coily ? k.t * 1.24 : k.t + side * 0.035;
       const crown = [k.start, 0.02, 0.14, 0.27, 0.4, 0.54, 0.67].map((u): Xy => {
         const v = Math.abs(u);
@@ -692,32 +730,46 @@ function cream(ctx: ArtContext): string {
         return [Math.sign(u) * side * lerp(a[0], b[0], t), lerp(a[1], b[1], t) + (i % 2 ? 3 : -3) * Math.sin(v * 14)];
       });
       const tail = lane.pts.filter(([, y]) => y > 455 + i * 12);
-      const wound = lane.swing[1];
-      const r = lay({ pts: [...crown, ...tail], half: half * (coily ? 0.86 : 1), tone: 1, swing: [3, clamp(wound * 0.7, 6, 13)], turn: [300, wound > 12 ? 118 : 240], wind: [0.42, 0.8] }, pt, i * 1.9 + side);
-      const stop = r.len * (1 - k.short);
-      const n = (from: number, to: number): number => Math.max(3, Math.round((to - from) / 54));
-      const run = (from: number, to: number, off: number, w: number, shape = lens): string => brush(r.line(from, to, off, n(from, to)), w, shape);
-      const silk: Shape = (u) => clamp(u * 12) ** 0.6 * clamp((1 - u) * 6) ** 0.55;
-      const w = half * (coily ? 1.72 : 2);
-      let [folds, lit, gloss] = ['', '', ''];
-      for (const off of [0.42, 0.78, -0.1]) for (let s = rand(20, 90); s < stop - 90; s += rand(210, 330)) folds += run(s, Math.min(stop - 20, s + rand(150, 280)), off, half * rand(0.12, 0.22));
-      for (let s = rand(10, 40); s < stop - 80; s += rand(170, 250)) lit += run(s, Math.min(stop - 14, s + rand(170, 260)), -0.3 + rand(-0.08, 0.08), half * rand(0.62, 0.86));
-      for (const off of [-0.48, 0.14]) for (let s = rand(20, 80); s < stop - 60; s += rand(150, 260)) gloss += run(s, Math.min(stop - 20, s + rand(70, 170)), off + rand(-0.06, 0.06), half * (off < 0 ? 0.2 : 0.1));
-      if (k.drop) {
-        const [x, y] = r.line(stop, 0, 0, 0)[0] as Xy;
-        blobs += dollop(x, y - 3, half * 0.62);
-      }
-      ribbons.push(
-        // The outermost ribbon has only the wall behind it, so it casts nothing.
-        (i ? fill(run(0, stop + 3, 0.16, w + 4, silk), mix(under, deep, 0.6), 0.4) : '') + fill(run(0, stop + 1, 0, w + 2, silk), mix(deep, shade, 0.4)) + fill(run(3, stop - 2, -0.04, w - 1, silk), body) + fill(folds, shade, 0.7) + fill(lit, light, 0.85) + fill(gloss, pearl, 0.95),
-      );
+      const half = k.half * (coily ? 0.86 : 1);
+      const line = lay({ pts: [...crown, ...tail], half, tone: 1, swing: [3, clamp(lane.swing[1] * 0.7, 6, 13)], turn: [300, lane.swing[1] > 12 ? 118 : 240], wind: [0.42, 0.8] }, pt, i * 1.9 + side);
+      return { line, half, start: 0, stop: line.len * (1 - k.short), edge: i === 0 };
     });
-  }
-  // Left and right take turns, so the ribbons cross over in the middle.
-  const pairs = silks.length;
-  const art = silks.map((_, i) => (i % 2 ? [i + pairs, i] : [i, i + pairs]).map((k) => ribbons[k] ?? '').join('')).join('') + blobs;
+    return i % 2 ? pair.reverse() : pair;
+  });
+}
+
+/** On her own curls the bigger ones get a ribbon that winds exactly as the curl does. */
+const curlRibbons = (style: WetStyle, pt: (x: number, y: number) => Xy): Ribbon[] =>
+  laidRopes(style, pt)
+    .filter(({ k }) => k.drop || k.tone > 0.6)
+    .map(({ k, r }, i) => ({ line: r, half: k.half * 0.74, start: 20 + 9 * (i % 3), stop: r.len * (k.drop ? 0.6 + 0.05 * (i % 4) : 0.94), edge: false }));
+
+/** Conditioner smoothed through wet hair: long silky ribbons that sweep over the crown and run down each side. */
+function cream(ctx: ArtContext): string {
+  const style = wetStyle(ctx);
+  const [rand, pt] = [seeded(31), placer(ctx)];
+  const { deep, shade, body, light, pearl } = MILK;
+  const under = tonesOf(ctx).deep;
+  const ribbons = 'shapes' in style.crown ? curlRibbons(style, pt) : combedRibbons(style, pt);
+  let blobs = '';
+  const art = ribbons.map(({ line, half, start, stop, edge }) => {
+    const n = (from: number, to: number): number => Math.max(3, Math.round((to - from) / 40));
+    const run = (from: number, to: number, off: number, w: number, shape = lens): string => brush(line.line(from, to, (off * half) / line.half(stop / 2), n(from, to)), w, shape);
+    const silk: Shape = (u) => (start ? 1 : clamp(u * 9) ** 0.6) * clamp((1 - u) * 6) ** 0.55;
+    // At her part every ribbon starts with a round squirt.
+    const [hx, hy] = line.line(start, 0, 0, 0)[0] as Xy;
+    const head = (r: number): string => !start ? '' : `M${join([hx - r, hy])}a${join([r, r, 0, 1, 1, 2 * r, 0])}a${join([r, r, 0, 1, 1, -2 * r, 0])}Z`;
+    const w = half * 2;
+    let [folds, lit, gloss] = ['', '', ''];
+    for (const off of [0.42, 0.78, -0.1]) for (let s = start + rand(20, 90); s < stop - 90; s += rand(210, 330)) folds += run(s, Math.min(stop - 20, s + rand(150, 280)), off, half * rand(0.12, 0.22));
+    for (let s = start + rand(8, 30); s < stop - 80; s += rand(170, 250)) lit += run(s, Math.min(stop - 14, s + rand(170, 260)), -0.3 + rand(-0.08, 0.08), half * rand(0.62, 0.86));
+    for (const off of [-0.48, 0.14]) for (let s = start + rand(16, 70); s < stop - 60; s += rand(150, 260)) gloss += run(s, Math.min(stop - 20, s + rand(70, 170)), off + rand(-0.06, 0.06), half * (off < 0 ? 0.2 : 0.1));
+    const [x, y] = line.line(stop, 0, 0, 0)[0] as Xy;
+    blobs += dollop(x, y - 3, half * 0.62);
+    return (edge ? '' : fill(run(start, stop + 3, 0.16, w + 4, silk) + head(half + 4), mix(under, deep, 0.6), 0.4)) + fill(run(start, stop + 1, 0, w + 2, silk) + head(half + 1), mix(deep, shade, 0.4)) + fill(run(start, stop - 2, -0.04, w - 1, silk) + head(half - 0.5), body) + fill(folds, shade, 0.7) + fill(lit, light, 0.85) + fill(gloss, pearl, 0.95);
+  });
   const ears = behindEars(ctx, 'hairCream', style, deep);
-  return ears.defs ? `<defs>${ears.defs}</defs><g${ears.attr}>${art}${ears.shade}</g>` : art;
+  return ears.defs && !('shapes' in style.crown) ? `<defs>${ears.defs}</defs><g${ears.attr}>${art.join('')}${blobs}${ears.shade}</g>` : art.join('') + blobs;
 }
 
 /** A fat drop of cream at the end of a ribbon. */
@@ -734,6 +786,6 @@ export const hairWashLayers: LayerDef[] = [
   { id: 'hairBackWet', z: 12, bounds: () => WET_BACK, build: wetBack, uses: (c) => [c.hair] },
   { id: 'hairFrontWet', z: 82, bounds: () => WET_FRONT, build: wetFront, uses: (c) => [c.hair] },
   { id: 'hairFoam', z: 84, bounds: () => ({ x: 32, y: 0, w: 846, h: 776 }), build: foam, uses: (c) => [c.hair] },
-  { id: 'hairCream', z: 85, bounds: () => ({ x: 70, y: 80, w: 760, h: 950 }), build: cream, uses: (c) => [c.hair] },
+  { id: 'hairCream', z: 85, bounds: () => ({ x: 40, y: 72, w: 820, h: 980 }), build: cream, uses: (c) => [c.hair] },
 ];
 

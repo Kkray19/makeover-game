@@ -11,7 +11,7 @@
  * @author Krish Kowli
  */
 import { darken, lighten, mix } from '../color';
-import { FIGURE, HEAD, headToFigure } from '../figure';
+import { FIGURE, FOREARM, HEAD, headToFigure, legShape, onFoot, OPEN_TOE, tilted } from '../figure';
 import { FULL_STAGE } from '../layers/common';
 import { softLine } from '../layers/body';
 import { falloff, feather, neckEdge, puff } from '../layers/skin';
@@ -21,6 +21,10 @@ import type { ArtContext, LayerDef, LayerId, Point, Rect } from '../types';
 
 /** Hair that hangs behind her; the rest of the head goes in front of the clothes. */
 const BEHIND: readonly LayerId[] = ['hairBackWild', 'hairBackWet', 'hairBackStyled'];
+/** Hair that may fall past her neck. */
+const LOOSE: readonly LayerId[] = ['hairFrontWild', 'hairFrontWet', 'hairFrontStyled', 'hairFoam', 'hairCream'];
+/** The face art's neck spreads out at its foot. Here her shoulders take over, so it is trimmed to what any neckline shows. */
+const NECK_ONLY = ((cx) => `M300 0H600V298H${cx + 25}C${cx + 26} 306 ${cx + 29} 314 ${cx + 31} 321L${cx + 25} 336H${cx - 25}L${cx - 31} 321C${cx - 29} 314 ${cx - 26} 306 ${cx - 25} 298H300Z`)(FIGURE.cx);
 
 /**
  * Builds the two head layers from the face rig. `draw` composes face layers into markup; it comes
@@ -29,12 +33,17 @@ const BEHIND: readonly LayerId[] = ['hairBackWild', 'hairBackWet', 'hairBackStyl
 export function headLayers(draw: (ctx: ArtContext, ids: readonly LayerId[]) => string): LayerDef[] {
   const placed = (ctx: ArtContext, ids: readonly LayerId[], uid: string): string =>
     `<g transform="translate(${HEAD.dx} ${HEAD.dy}) scale(${HEAD.scale})">${draw({ ...ctx, uid: `${ctx.uid}-${uid}` }, ids)}</g>`;
-  const uses = (c: ArtContext): unknown => [c.headLayers, c.hair, c.lipstick, c.lipLiner, c.lined, c.glossy, c.makeup];
-  // The whole face stage, shrunk, plus room below for the longest hair.
-  const bounds = (): Rect => ({ x: 304, y: 8, w: 292, h: 416 });
+  const uses = (c: ArtContext): unknown => [c.headLayers, c.hair, c.lipstick, c.lipLiner, c.lined, c.glossy, c.makeup, c.pose];
+  // The whole face stage, shrunk, plus room below for the longest hair and beside it for the tilt.
+  const bounds = ({ pose }: ArtContext): Rect => (pose === 'meet' ? { x: 284, y: 8, w: 344, h: 430 } : { x: 304, y: 18, w: 292, h: 418 });
+  const head = (c: ArtContext): string => {
+    const front = c.headLayers.filter((l) => !BEHIND.includes(l));
+    const cut = sid(c, 'figHead', 'neck');
+    return `<defs><clipPath id="${cut}"><path d="${NECK_ONLY}"/></clipPath></defs><g clip-path="${url(cut)}">${placed(c, front.filter((l) => !LOOSE.includes(l)), 'hd')}</g>${placed(c, front.filter((l) => LOOSE.includes(l)), 'hf')}`;
+  };
   return [
-    { id: 'figHairBack', z: 10, bounds, build: (c) => placed(c, c.headLayers.filter((l) => BEHIND.includes(l)), 'hb'), uses, detail: 1.4 },
-    { id: 'figHead', z: 60, bounds, build: (c) => placed(c, c.headLayers.filter((l) => !BEHIND.includes(l)), 'hd'), uses, detail: 1.6 },
+    { id: 'figHairBack', z: 10, bounds, build: (c) => tilted(c, placed(c, c.headLayers.filter((l) => BEHIND.includes(l)), 'hb')), uses, detail: 1.4 },
+    { id: 'figHead', z: 60, bounds, build: (c) => tilted(c, head(c)), uses, detail: 1.6 },
   ];
 }
 
@@ -141,21 +150,27 @@ interface Band {
   core: V;
   color: string;
   a: number;
-  /** Strength along the limb, top to bottom. */
+  /** How wide it opens along the limb, top to bottom: 0 is closed, 1 is full. */
   ramp: readonly V[];
 }
 
-/** Shading that hugs a limb: strips measured across its own outlines, nested so the edge melts. */
-function band(id: string, outlines: readonly (readonly Point[])[], b: Band, steps = 7): string {
-  const rows = Math.max(4, Math.round((b.to - b.from) / 34));
+/** Shading that hugs a limb: strips measured across its own outlines, nested so the edge melts. Flat fills only: stacked gradients print a woven grid. */
+function band(outlines: readonly (readonly Point[])[], b: Band, steps = 8): string {
+  const rows = Math.max(4, Math.round((b.to - b.from) / 26));
+  const open = (o: number): number => {
+    const i = Math.max(1, b.ramp.findIndex(([at]) => at >= o));
+    const [[o0, v0], [o1, v1]] = [at(b.ramp, i - 1), at(b.ramp, i)];
+    return lerp(v0, v1, (o - o0) / (o1 - o0 || 1));
+  };
   const spans = Array.from({ length: rows + 1 }, (_, i) => {
     const y = lerp(b.from, b.to, i / rows);
     const hits = outlines.map((o) => xRangeAt(o, y)).filter((r) => r !== null);
-    return { y, x: [Math.min(...hits.map((r) => r[0])), Math.max(...hits.map((r) => r[1]))] as const };
+    return { y, v: open(i / rows), x: [Math.min(...hits.map((r) => r[0])), Math.max(...hits.map((r) => r[1]))] as const };
   }).filter((r) => Number.isFinite(r.x[0]));
+  const middle = (b.core[0] + b.core[1]) / 2;
   const strip = (t0: number, t1: number): string => {
-    const edge = (t: number): V[] => spans.map(({ y, x }) => [lerp(x[0], x[1], t), Math.round(y)]);
-    return `${lines([...edge(t0), ...edge(t1).reverse()])}Z`;
+    const edge = (t: number): V[] => spans.map(({ y, v, x }) => [lerp(x[0], x[1], lerp(middle, t, v)), Math.round(y)]);
+    return `${spline([...edge(t0), ...edge(t1).reverse()], true)}`;
   };
   const copies = falloff(b.a, steps)
     .map((a, i) => {
@@ -163,7 +178,7 @@ function band(id: string, outlines: readonly (readonly Point[])[], b: Band, step
       return `<path d="${strip(lerp(b.wide[0], b.core[0], k), lerp(b.wide[1], b.core[1], k))}" fill-opacity="${a.toFixed(3)}"/>`;
     })
     .join('');
-  return `<defs>${linear(id, b.ramp.map(([o, a]) => ({ o, c: b.color, a })), 0, b.from, 0, b.to, true)}</defs><g fill="${url(id)}">${copies}</g>`;
+  return `<g fill="${b.color}">${copies}</g>`;
 }
 
 /* The room ---------------------------------------------------------------------------------- */
@@ -317,6 +332,17 @@ function rail(id: Id, cx: number): string {
   );
 }
 
+/** A gold peg on a little round plate. The bags to choose from hang on these. */
+function peg(id: Id, cx: number): string {
+  const y = 446;
+  return (
+    oval(id('foot'), cx + 7, y + 13, 24, 20, 0.7) +
+    `<circle cx="${cx}" cy="${y}" r="17" fill="${ROOM.goldShade}"/><circle cx="${cx - 0.8}" cy="${y - 1}" r="15.4" fill="${url(id('rail'))}"/>` +
+    `<circle cx="${cx}" cy="${y}" r="11" fill="none" stroke="${ROOM.goldShade}" stroke-width="1.6" stroke-opacity="0.6"/>` +
+    `<circle cx="${cx + 1}" cy="${y + 2}" r="8.6" fill="${ROOM.goldShade}"/><circle cx="${cx}" cy="${y + 0.6}" r="7.6" fill="${ROOM.gold}"/><circle cx="${cx - 2.4}" cy="${y - 2}" r="2.6" fill="#FFF6DE"/>`
+  );
+}
+
 /** Warm bulbs on two loose swags across the top corners. */
 function stringLights(id: Id): string {
   const swags: readonly { a: V; dip: V; b: V; count: number }[] = [
@@ -432,11 +458,11 @@ function hatBoxes(id: Id): string {
 function pouf(id: Id, cx: number, tone: 'mint' | 'blush'): string {
   const c = ROOM[tone];
   const y = 1006;
-  const rx = 82;
+  const rx = 88;
   const deep = mix(c, ROOM.shadow, 0.46);
   const seat = `M${cx - rx} ${y + 12}C${cx - rx - 6} ${y - 8} ${cx - rx + 22} ${y - 20} ${cx} ${y - 20}C${cx + rx - 22} ${y - 20} ${cx + rx + 6} ${y - 8} ${cx + rx} ${y + 12}C${cx + rx} ${y + 30} ${cx + 44} ${y + 38} ${cx} ${y + 38}C${cx - 44} ${y + 38} ${cx - rx} ${y + 30} ${cx - rx} ${y + 12}Z`;
   const drum = `M${cx - rx + 5} ${y + 14}C${cx - rx + 2} ${y + 40} ${cx - rx + 5} ${y + 58} ${cx - rx + 9} ${y + 68}C${cx - 46} ${y + 88} ${cx + 46} ${y + 88} ${cx + rx - 9} ${y + 68}C${cx + rx - 5} ${y + 58} ${cx + rx - 2} ${y + 40} ${cx + rx - 5} ${y + 14}Z`;
-  const pleats = [-58, -36, -12, 12, 36, 58]
+  const pleats = [-62, -38, -13, 13, 38, 62]
     .map((dx) => stroke(`M${cx + dx * 0.98} ${f1(y + 40 - Math.abs(dx) * 0.13)}Q${cx + dx * 1.05} ${y + 58} ${cx + dx} ${f1(y + 80 - Math.abs(dx) * 0.13)}`, deep, 2.6, 0.55) + stroke(`M${cx + dx * 0.98 + 4} ${f1(y + 42 - Math.abs(dx) * 0.13)}Q${cx + dx * 1.05 + 4} ${y + 58} ${cx + dx + 4} ${f1(y + 78 - Math.abs(dx) * 0.13)}`, lighten(c, 0.6), 2.2, 0.5))
     .join('');
   const foot = (dx: number): string => `<path d="M${cx + dx - 6} ${y + 74}h12l-3 25q-3 3 -6 0Z" fill="${ROOM.goldShade}"/><path d="M${cx + dx - 4} ${y + 74}h4l-1.5 25h-1.5Z" fill="${ROOM.goldLight}"/>`;
@@ -446,8 +472,8 @@ function pouf(id: Id, cx: number, tone: 'mint' | 'blush'): string {
     linear(id(`drum-${tone}`), [{ o: 0, c: mix(c, ROOM.shadow, 0.12) }, { o: 0.28, c: lighten(c, 0.22) }, { o: 0.7, c: mix(c, ROOM.shadow, 0.14) }, { o: 1, c: deep }], cx - rx, 0, cx + rx, 0, true) +
     `</defs>` +
     oval(id('foot'), cx + 6, y + 97, 104, 17, 1) +
-    foot(-56) +
-    foot(56) +
+    foot(-60) +
+    foot(60) +
     foot(0) +
     `<path d="${drum}" fill="${url(id(`drum-${tone}`))}"/>${pleats}` +
     `<path d="M${cx - rx + 4} ${y + 20}C${cx - 60} ${y + 52} ${cx + 60} ${y + 52} ${cx + rx - 4} ${y + 20}V${y + 32}C${cx + 60} ${y + 56} ${cx - 60} ${y + 56} ${cx - rx + 4} ${y + 32}Z" fill="${ROOM.shadow}" fill-opacity="0.26"/>` +
@@ -513,7 +539,7 @@ function rug(id: Id): string {
     // Her own soft shadow, falling away from the window.
     oval(id('stand'), cx + 26, cy + 14, 132, 26, 0.55) +
     oval(id('stand'), cx - 26, cy + 12, 36, 11, 0.9) +
-    oval(id('stand'), cx + 34, cy + 12, 38, 11, 0.95)
+    oval(id('stand'), cx + 47, cy + 16, 38, 11, 0.95)
   );
 }
 
@@ -535,12 +561,14 @@ function room(ctx: ArtContext): string {
     mirror(id) +
     rail(id, 150) +
     rail(id, 750) +
+    peg(id, 132) +
+    peg(id, 768) +
     stringLights(id) +
     plant(id) +
     hatBoxes(id) +
-    pouf(id, 192, 'mint') +
-    pouf(id, 708, 'blush') +
-    rug(id)
+    rug(id) +
+    pouf(id, 240, 'mint') +
+    pouf(id, 660, 'blush')
   );
 }
 
@@ -570,15 +598,50 @@ const flesh = ({ skin }: ArtContext): Flesh => ({
   line: mix(skin.deep, skin.shade, 0.12),
 });
 
-/** Digits from the thumb side outward, as offsets from her centre line. */
-const FINGERS: readonly (readonly Joint[])[] = [
-  [[130.4, 681, 4.6], [128.4, 699, 4.3], [126.9, 713, 3.8], [127.4, 725, 3]],
-  [[137.9, 683, 4.6], [137, 703, 4.3], [135.8, 719, 3.9], [135.4, 732, 3]],
-  [[145.3, 682, 4.5], [145.5, 702, 4.1], [144.6, 717, 3.7], [143.4, 729, 2.9]],
-  [[151.8, 678, 4], [153.4, 694, 3.6], [153, 707, 3.2], [151.3, 718, 2.6]],
-];
-const THUMB: readonly Joint[] = [[127, 653, 5.4], [120.6, 667, 5], [117.2, 681, 4.4], [117.6, 694, 3.3]];
-const PALM: readonly V[] = [[128, 622], [124.4, 646], [123.4, 666], [125.8, 682], [131, 694], [141, 697], [150, 692], [155.8, 681], [153.6, 664], [147.4, 648], [140, 622]];
+/** A hand in its own space: the wrist at 0 0, the fingers down, the thumb on the left. Fingers run from the index to the little one. */
+interface Hand {
+  back: readonly V[];
+  thumb: readonly Joint[];
+  fingers: readonly (readonly Joint[])[];
+}
+
+/** At rest beside her, seen from the thumb side: the fingers curl in a soft hook that a bag handle runs through. */
+const SOFT: Hand = {
+  back: [[-5, -12], [-7.5, 1], [-9, 13], [-7.8, 26], [-3, 36], [5, 38], [12.6, 34], [14.4, 26], [11.4, 12], [7.3, 0], [5, -12]],
+  thumb: [[-2.6, 5, 4.4], [-9, 18, 4.8], [-12.8, 30, 4], [-12.6, 41.5, 2.9]],
+  fingers: [
+    [[1.4, 29, 4.4], [0.8, 42.5, 4], [-3.4, 53, 3.4], [-9.6, 58, 2.7]],
+    [[5.8, 30, 4.3], [6.6, 45.5, 4], [2.8, 57.5, 3.4], [-3.4, 63.5, 2.7]],
+    [[8.6, 25, 3.7], [11.4, 43, 3.7], [8.8, 56.8, 3.2], [3, 64, 2.5]],
+    [[10.2, 20, 3], [14.6, 37, 3.2], [14.2, 50, 2.7], [9.8, 57.6, 2.1]],
+  ],
+};
+
+/** Laid flat, seen from the back. */
+const FLAT: Hand = {
+  back: [[-5, -12], [-7.2, 0], [-9.8, 13], [-12.6, 24], [-12, 34], [0, 37], [11, 33], [13.4, 24], [10.6, 11], [7.2, 0], [5, -12]],
+  thumb: [[-6.6, 7, 5.2], [-13.4, 17, 4.6], [-18.6, 27, 3.8], [-21, 36.5, 2.8]],
+  fingers: [
+    [[-8.4, 30, 4.2], [-10.4, 45, 3.8], [-10.8, 57, 3.3], [-9.6, 67.5, 2.6]],
+    [[-1.7, 32, 4.3], [-1.9, 49, 3.9], [-1.4, 62, 3.4], [0, 73, 2.6]],
+    [[4.9, 31, 4], [6.2, 46.5, 3.7], [6.8, 59, 3.2], [7.2, 69, 2.5]],
+    [[10.4, 27, 3.5], [14, 39.5, 3.1], [15.4, 49.5, 2.7], [15.6, 58, 2.1]],
+  ],
+};
+
+/** Puts a hand on a wrist: `deg` turns the fingers from straight down, `flip` mirrors it. */
+function onWrist({ back, thumb, fingers }: Hand, wrist: V, deg: number, flip: Dir): Hand {
+  const a = (deg * Math.PI) / 180;
+  const move = (x: number, y: number): V => [wrist[0] + flip * x * Math.cos(a) - y * Math.sin(a), wrist[1] + flip * x * Math.sin(a) + y * Math.cos(a)];
+  const spine = (s: readonly Joint[]): Joint[] => s.map(([x, y, r]) => [...move(x, y), r]);
+  return { back: back.map(([x, y]) => move(x, y)), thumb: spine(thumb), fingers: fingers.map(spine) };
+}
+
+/** The hand hanging at her side. */
+const restingHand = (dir: Dir): Hand => {
+  const { wrist } = dir < 0 ? FIGURE.left : FIGURE.right;
+  return onWrist(SOFT, [wrist.x, wrist.y], -dir * FOREARM, dir);
+};
 
 const TOES: readonly (readonly Joint[])[] = [
   [[16.4, 1098, 7.6], [14.6, 1122, 7.2], [14.6, 1131.5, 6.3]],
@@ -587,7 +650,7 @@ const TOES: readonly (readonly Joint[])[] = [
   [[38.6, 1094, 5.6], [43.4, 1117, 4.4], [44.3, 1125, 3.9]],
   [[43, 1096, 4.4], [50.2, 1111, 4], [51.4, 1118.5, 3.5]],
 ];
-const FOOT: readonly V[] = [[11, 1062], [10.4, 1077], [8.8, 1093], [7.6, 1109], [9.6, 1121], [20, 1125], [34, 1123], [46, 1115], [51, 1104], [46.4, 1092], [39, 1082], [34, 1073], [33.4, 1062]];
+const FOOT: readonly V[] = [[16, 1062], [13.6, 1077], [9.4, 1093], [7.6, 1109], [9.6, 1121], [20, 1125], [34, 1123], [46, 1115], [51, 1104], [46.4, 1092], [38.4, 1083], [32.8, 1076], [30, 1062]];
 
 const joints = (dir: Dir, spine: readonly Joint[]): Joint[] => spine.map(([dx, y, r]) => [CX + dir * dx, y, r]);
 
@@ -595,62 +658,38 @@ const joints = (dir: Dir, spine: readonly Joint[]): Joint[] => spine.map(([dx, y
 function nail(ctx: ArtContext, spine: readonly Joint[], len: number, wide: number, reach: number): string {
   const [x, y] = at(spine, spine.length - 1);
   const [px, py] = at(spine, spine.length - 2);
-  const deg = (Math.atan2(y - py, x - px) * 180) / Math.PI - 90;
+  const a = Math.atan2(y - py, x - px);
   const { color } = ctx.nails;
   const w = wide / 2;
   const d = `M${n(-w)} ${n(-len * 0.34)}C${n(-w * 0.9)} ${n(-len * 0.62)} ${n(w * 0.9)} ${n(-len * 0.62)} ${n(w)} ${n(-len * 0.34)}C${n(w * 1.1)} ${n(len * 0.2)} ${n(w * 0.6)} ${n(len * 0.5)} 0 ${n(len * 0.5)}C${n(-w * 0.6)} ${n(len * 0.5)} ${n(-w * 1.1)} ${n(len * 0.2)} ${n(-w)} ${n(-len * 0.34)}Z`;
   return (
-    `<g transform="translate(${n(x)} ${n(y + reach)}) rotate(${n(deg)})"><path d="${d}" fill="${darken(color, 0.22)}" transform="translate(0.4 0.5)"/><path d="${d}" fill="${color}"/>` +
+    `<g transform="translate(${n(x + Math.cos(a) * reach)} ${n(y + Math.sin(a) * reach)}) rotate(${n((a * 180) / Math.PI - 90)})"><path d="${d}" fill="${darken(color, 0.22)}" transform="translate(0.4 0.5)"/><path d="${d}" fill="${color}"/>` +
     `<path d="M${n(-w * 0.4)} ${n(-len * 0.26)}L${n(-w * 0.34)} ${n(len * 0.1)}" stroke="#ffffff" stroke-width="${n(wide * 0.2)}" stroke-linecap="round" stroke-opacity="0.8"/></g>`
   );
 }
 
-/** Fingers and thumb of one relaxed hand, back of the hand to us, thumb toward her body. The palm belongs to the arm. */
-function digits(ctx: ArtContext, dir: Dir): string {
-  const id: Id = (name) => sid(ctx, 'figBody', `hand${dir}-${name}`);
+/** The four fingers and the thumb, each lit from the upper left, so every one stands apart from the next. The back of the hand belongs to the arm. */
+function digits(ctx: ArtContext, layer: LayerId, name: string, { fingers, thumb }: Hand): string {
+  const id: Id = (part) => sid(ctx, layer, `${name}-${part}`);
   const s = flesh(ctx);
-  const lit = dir < 0;
-  // Each one: a lit left side and a shaded right side.
-  return [THUMB, ...[3, 0, 2, 1].map((i) => at(FINGERS, i))]
+  return [...[...fingers].reverse(), thumb]
     .map((spine, i) => {
-      const pts = joints(dir, spine);
-      const d = tube(pts);
-      const along = (off: number): string => spline(pts.map(([x, y, r]) => [x + off * r, y] as const));
+      const own = id(`${i}`);
+      // Shading starts past the root, so each finger grows out of the hand.
+      const along = (k: number): string => spline(spine.map(([x, y, r], j) => {
+        const [nx, ny] = at(spine, j + 1);
+        const t = j === 0 ? 0.34 : 0;
+        return [lerp(x, nx, t) + k * r * 0.8, lerp(y, ny, t) + k * r * 0.6] as const;
+      }));
+      const little = i === 0;
       return (
-        outline(id(`${i}`), d) +
-        filled(id(`${i}`), s.base) +
-        inside(id(`${i}`), softLine(id(`${i}-s`), along(1.05), s.dark, 2.6, 0.8, 1.1, 5) + stroke(along(-0.3), s.lit, 2.2, lit ? 0.75 : 0.5))
+        outline(own, tube(spine)) +
+        filled(own, s.base) +
+        inside(own, softLine(`${own}-s`, along(1.05), s.dark, 2.2, 0.95, 1, 6) + softLine(`${own}-l`, along(-0.4), s.lit, 1.8, 0.95, 0.8, 4)) +
+        nail(ctx, spine, little ? 5.8 : 7, little ? 3.5 : 4.3, 0.5)
       );
     })
     .join('');
-}
-
-/** Everything that sits on top of the hand: the lines between the fingers, the knuckles, the nails. */
-function knuckles(ctx: ArtContext, dir: Dir): string {
-  const id: Id = (name) => sid(ctx, 'figBody', `hand${dir}-${name}`);
-  const s = flesh(ctx);
-  const fingers = FINGERS.map((f) => joints(dir, f));
-  const gaps = [0, 1, 2]
-    .map((i) => {
-      const [a, b] = [at(fingers, i), at(fingers, i + 1)];
-      const mid = (k: number): V => {
-        const [ax, ay, ar] = at(a, k);
-        const [bx, by, br] = at(b, k);
-        return [lerp(ax, bx, ar / (ar + br)), lerp(ay, by, ar / (ar + br))];
-      };
-      return stroke(spline([[mid(0)[0], mid(0)[1] + 7], mid(1), mid(2)]), s.line, 1.1, 0.75);
-    })
-    .join('');
-  return (
-    `<defs>${feather(id('f-lit'), s.lit)}${feather(id('f-dark'), s.dark)}</defs>` +
-    puff(id('f-lit'), CX + dir * 138 - 4, 662, 10, 22, dir < 0 ? 0.7 : 0.5, dir * -8) +
-    [133.4, 141.6, 148.8].map((dx) => puff(id('f-dark'), CX + dir * dx + 0.4, 687, 3, 5, 0.4)).join('') +
-    [129.4, 137.6, 145.4].map((dx) => puff(id('f-lit'), CX + dir * dx - 0.6, 684, 3.4, 3.6, dir < 0 ? 0.8 : 0.55)).join('') +
-    gaps +
-    stroke(spline(onSide(dir, [[126.2, 662], [127.4, 671], [127.2, 679]])), s.line, 1, 0.4) +
-    fingers.map((f, i) => nail(ctx, f, i === 3 ? 6.4 : 7.6, i === 3 ? 3.7 : 4.5, 0.6)).join('') +
-    nail(ctx, joints(dir, THUMB), 7.4, 4.4, 0.4)
-  );
 }
 
 /** One arm on the `FIGURE` outline, running into the back of the hand: a rounded shoulder, a soft elbow, a slim wrist. */
@@ -659,42 +698,78 @@ function arm(ctx: ArtContext, dir: Dir): string {
   const id: Id = (name) => sid(ctx, 'figBody', `arm${dir}-${name}`);
   const s = flesh(ctx);
   const lit = dir < 0;
-  const { elbow } = side;
-  const palm = onSide(dir, PALM);
-  const palmPath = spline(palm, true);
-  const outlines = [side.arm.poly, outlineOf(palm)];
+  const { elbow, wrist } = side;
+  const hand = restingHand(dir);
+  const back = spline(hand.back, true);
+  const outlines = [side.arm.poly, outlineOf(hand.back)];
+  const end = wrist.y + 36;
   // On her far arm the outer edge is in shade; on the near one it is the edge against her body.
-  const far = band(id('far'), outlines, { from: lit ? 396 : 344, to: 692, wide: [0.5, 1.1], core: [0.93, 1.1], color: s.dark, a: 0.82, ramp: [[0, 0], [0.16, 0.8], [0.6, 1], [0.92, 0.85], [1, 0]] }, 8);
-  const near = band(id('near'), outlines, { from: lit ? 346 : 400, to: 692, wide: [-0.1, 0.26], core: [-0.1, 0.03], color: s.shade, a: 0.7, ramp: [[0, 0], [0.2, 0.8], [0.9, 0.9], [1, 0]] }, 5);
-  const glow = band(id('glow'), outlines, { from: lit ? 344 : 372, to: 690, wide: [0.1, 0.62], core: [0.3, 0.4], color: s.lit, a: lit ? 0.95 : 0.75, ramp: [[0, 0], [0.12, 1], [0.4, 0.9], [0.49, 0.5], [0.62, 0.9], [0.84, 0.5], [1, 0]] }, 6);
+  const far = band(outlines, { from: lit ? 392 : 344, to: end, wide: [0.44, 1.12], core: [0.96, 1.12], color: s.dark, a: 0.85, ramp: [[0, 0], [0.16, 0.8], [0.6, 1], [0.86, 0.85], [1, 0.9]] }, 11);
+  const near = band(outlines, { from: lit ? 346 : 396, to: end, wide: [-0.12, 0.3], core: [-0.12, 0.02], color: s.shade, a: 0.7, ramp: [[0, 0], [0.2, 0.8], [0.8, 1], [1, 0.5]] }, 7);
+  const glow = band(outlines, { from: lit ? 344 : 372, to: end - 6, wide: [0.06, 0.66], core: [0.3, 0.36], color: s.lit, a: lit ? 0.95 : 0.8, ramp: [[0, 0], [0.12, 1], [0.36, 1], [0.48, 0.55], [0.6, 1], [0.84, 0.75], [1, 0]] }, 9);
+  const drawn =
+    `<path d="${side.arm.d}" fill="${s.base}"/><path d="${back}" fill="${s.base}"/>` +
+    inside(
+      id('clip'),
+      glow + near + far +
+      // The bend of the elbow, the wrist bone and the hollow of the palm.
+      puff(id('f-dark'), elbow.x - dir * 9, elbow.y + 7, 10, 6, 0.3, dir * 24) +
+      puff(id('f-lit'), elbow.x + dir * 5, elbow.y - 4, 8, 10, lit ? 0.6 : 0.3) +
+      puff(id('f-lit'), wrist.x + dir * 4, wrist.y - 5, 4, 5, 0.35) +
+      puff(id('f-dark'), wrist.x - dir * 1, wrist.y + 40, 9, 15, 0.8),
+    );
+  const defs = `<defs>${clip(id('clip'), side.arm.d, back)}${feather(id('f-dark'), s.dark)}${feather(id('f-lit'), s.lit)}</defs>`;
+  const shoulder = `<path d="${spline(onSide(dir, [[52, 327], [74, 332.5], [88, 340], [98, 348.5], [92, 372], [72, 400], [64, 396], [60, 350]]), true)}" fill="${s.base}"/>`;
+  if (dir < 0 && ctx.pose === 'meet') {
+    // Only down to the elbow: the rest is in front of her dress.
+    const upper = `<defs><clipPath id="${id('upper')}"><rect x="280" y="300" width="200" height="${elbow.y - 300}"/><circle cx="${elbow.x}" cy="${elbow.y}" r="12"/></clipPath></defs>`;
+    return defs + upper + shoulder + inside(id('upper'), drawn);
+  }
+  return defs + shoulder + drawn + (dir < 0 ? digits(ctx, 'figBody', 'hand', hand) : '');
+}
+
+/** Her far arm bent across her, hand on her heart. */
+function heartArm(ctx: ArtContext): string {
+  const id: Id = (name) => sid(ctx, 'figFront', `heart-${name}`);
+  const s = flesh(ctx);
+  const { elbow } = FIGURE.left;
+  const wrist: V = [CX - 30, 438];
+  const hand = onWrist(FLAT, wrist, -102, -1);
+  const back = spline(hand.back, true);
+  const spine: readonly Joint[] = [[...wrist, 7.3], [CX - 58, 449, 9.2], [CX - 88, 463, 11.4], [CX - 108, 475, 12.2], [elbow.x, elbow.y, 12]];
+  const limb = tube(spine);
+  const along = (k: number): string => spline(spine.map(([x, y, r]) => [x + k * r * 0.42, y + k * r * 0.9] as const));
+  const palm = (dx: number, dy: number): string => spline([...hand.back.slice(2, 9), ...hand.back.slice(2, 3)].map(([x, y]) => [x + dx, y + dy] as const));
   return (
-    `<defs>${clip(id('clip'), side.arm.d, palmPath)}${feather(id('f-dark'), s.dark)}${linear(id('palm'), [{ o: 0, c: s.base }, { o: 0.45, c: s.base, a: 0.95 }, { o: 1, c: s.base, a: 0 }], 0, 678, 0, 696, true)}</defs>` +
-    digits(ctx, dir) +
-    `<path d="${spline(onSide(dir, [[52, 327], [74, 332.5], [88, 340], [98, 348.5], [90, 372], [71, 402], [64, 396], [60, 350]]), true)}" fill="${s.base}"/>` +
-    `<path d="${side.arm.d}" fill="${s.base}"/><path d="${palmPath}" fill="${url(id('palm'))}"/>` +
-    inside(id('clip'), glow + near + far + puff(id('f-dark'), elbow.x - dir * 8, elbow.y + 2, 11, 7, 0.24, dir * 16)) +
-    knuckles(ctx, dir)
+    `<defs>${clip(id('clip'), limb, back)}${clip(id('dress'), FIGURE.torso.d)}${feather(id('f-lit'), s.lit)}${feather(id('f-dark'), s.dark)}</defs>` +
+    // Its shadow on her dress.
+    inside(id('dress'), softLine(id('cast'), spline([[CX + 34, 436], [CX + 4, 444], [CX - 26, 454], [CX - 66, 470], [CX - 96, 482]]), '#6B2A55', 20, 0.3, 6, 8)) +
+    `<path d="${limb}" fill="${s.base}"/><path d="${back}" fill="${s.base}"/>` +
+    inside(
+      id('clip'),
+      softLine(id('low'), along(1), s.dark, 9, 0.9, 4, 9) +
+      softLine(id('top'), along(-0.4), s.lit, 6, 0.9, 3, 7) +
+      softLine(id('palm-low'), palm(2, 5), s.dark, 3, 0.4, 2, 6) +
+      puff(id('f-lit'), CX - 12, 428, 16, 7, 0.8, -12) +
+      puff(id('f-dark'), elbow.x + 16, elbow.y - 18, 14, 4, 0.4, -30),
+    ) +
+    digits(ctx, 'figFront', 'heart', hand)
   );
 }
 
-/** One leg on the `FIGURE` outline, with a kneecap, a shin and an ankle, and a bare foot. */
-function leg(ctx: ArtContext, dir: Dir): string {
-  const side = dir < 0 ? FIGURE.left : FIGURE.right;
-  const id: Id = (name) => sid(ctx, 'figBody', `leg${dir}-${name}`);
+/** A bare foot with painted toes, pointing straight at us: `onFoot` puts it where she stands. */
+function bareFoot(ctx: ArtContext, layer: LayerId, dir: Dir): string {
+  const id: Id = (name) => sid(ctx, layer, `foot${dir}-${name}`);
   const s = flesh(ctx);
-  const lit = dir < 0;
-  const { knee, ankle } = side;
   const sole = onSide(dir, FOOT);
   const foot = spline(sole, true);
-  const outlines = [side.leg.poly, outlineOf(sole)];
+  const ankle = CX + dir * 23;
   const toes = TOES.map((t) => joints(dir, t));
-  const shin = xRangeAt(side.leg.poly, 960) ?? [knee.x - 20, knee.x + 20];
   const toe = (spine: readonly Joint[], i: number): string => {
-    const d = tube(spine);
     const name = id(`toe${i}`);
     const [x, y, r] = at(spine, 1);
     return (
-      outline(name, d) +
+      outline(name, tube(spine)) +
       filled(name, s.base) +
       inside(name, softLine(id(`toe${i}-s`), spline(spine.map(([a, b, c]) => [a + c * 1.05, b] as const)), s.dark, r * 0.8, 0.8, 1.2, 5) + puff(id('f-lit'), x - r * 0.3, y + 1, r * 0.75, r * 1.5, 0.9))
     );
@@ -704,38 +779,63 @@ function leg(ctx: ArtContext, dir: Dir): string {
       const [ax, ay, ar] = at(at(toes, i), 1);
       const [bx, by, br] = at(at(toes, i + 1), 1);
       const [x, y] = [lerp(ax, bx, ar / (ar + br)), lerp(ay, by, ar / (ar + br))];
-      return stroke(`M${f1(x - dir * 0.8)} ${f1(y - 6)}Q${f1(x)} ${f1(y)} ${f1(x + dir * 0.3)} ${f1(y + 4)}`, s.line, 1.3, 0.8);
+      return stroke(`M${f1(x - dir * 0.5)} ${f1(y - 3)}Q${f1(x)} ${f1(y)} ${f1(x + dir * 0.3)} ${f1(y + 4)}`, s.line, 1.2, 0.6);
     })
     .join('');
-
   return (
-    `<defs>${feather(id('f-lit'), s.lit)}${feather(id('f-hi'), s.hi)}${feather(id('f-dark'), s.dark)}${feather(id('f-flush'), ctx.skin.blush)}` +
-    clip(id('clip'), side.leg.d, foot) +
-    // The foot melts into the toes along the slant of their roots.
-    linear(id('foot'), [{ o: 0, c: s.base }, { o: 1, c: s.base, a: 0 }], CX + dir * 28, 1109, CX + dir * 34, 1123, true) +
+    `<defs>${feather(id('f-lit'), s.lit)}${feather(id('f-dark'), s.dark)}${clip(id('foot-clip'), foot)}` +
+    // It melts into the shin above it, and into the toes along the slant of their roots.
+    linear(id('foot'), [{ o: 0, c: s.base, a: 0 }, { o: 0.3, c: s.base }, { o: 0.77, c: s.base }, { o: 1, c: s.base, a: 0 }], CX + dir * 26, 1064, CX + dir * 34, 1124, true) +
     `</defs>` +
     [4, 3, 2, 1, 0].map((i) => toe(at(toes, i), i)).join('') +
-    `<path d="${side.leg.d}" fill="${s.base}"/><path d="${foot}" fill="${url(id('foot'))}"/>` +
+    `<path d="${foot}" fill="${url(id('foot'))}"/>` +
     inside(
-      id('clip'),
-      band(id('glow'), outlines, { from: 642, to: 1116, wide: [0.08, 0.66], core: [0.3, 0.42], color: s.lit, a: lit ? 0.95 : 0.8, ramp: [[0, 0.8], [0.42, 0.9], [0.5, 0.6], [0.6, 0.95], [0.86, 0.9], [1, 0]] }, 6) +
-      band(id('near'), outlines, { from: 642, to: 1120, wide: [-0.1, 0.24], core: [-0.1, 0.02], color: s.shade, a: lit ? 0.6 : 0.8, ramp: [[0, 1], [0.85, 0.9], [1, 0]] }, 5) +
-      band(id('far'), outlines, { from: 642, to: 1120, wide: [0.46, 1.1], core: [0.93, 1.1], color: s.dark, a: 0.85, ramp: [[0, 1], [0.48, 0.85], [0.7, 1], [0.88, 0.85], [1, 0.2]] }, 8) +
-      // Knee: a soft cap catching the light, a shadow tucked under it.
-      puff(id('f-dark'), knee.x + 1, knee.y + 13, 17, 7, 0.34) +
-      puff(id('f-flush'), knee.x, knee.y - 4, 15, 13, 0.18) +
-      puff(id('f-lit'), knee.x - 3, knee.y - 6, 11, 11, 0.6) +
-      puff(id('f-hi'), lerp(shin[0], shin[1], 0.36), 976, 4, 74, 0.5, dir * 1.5) +
+      id('foot-clip'),
+      band([outlineOf(sole)], { from: 1080, to: 1120, wide: [0.5, 1.12], core: [0.96, 1.12], color: s.dark, a: 0.75, ramp: [[0, 0.1], [0.4, 1], [1, 0.3]] }, 7) +
       // Ankle bones, then the instep running down to the toes.
-      puff(id('f-dark'), ankle.x - dir * 9 + 2, ankle.y, 7, 8, 0.26) +
-      puff(id('f-lit'), ankle.x - dir * 9 - 1, ankle.y - 6, 5.5, 6, 0.4) +
-      puff(id('f-dark'), ankle.x + dir * 10 + 2, ankle.y + 6, 8, 8, 0.28) +
-      puff(id('f-lit'), ankle.x + dir * 9 - 1, ankle.y - 1, 5.5, 6, 0.4) +
-      puff(id('f-lit'), ankle.x + dir * 4 - 3, 1102, 8, 22, 0.8, dir * -16) +
-      puff(id('f-dark'), ankle.x + dir * 12 + 2, 1121, 22, 5, 0.36, dir * -14),
+      puff(id('f-dark'), ankle - dir * 9 + 2, 1085, 6, 7, 0.26) +
+      puff(id('f-lit'), ankle - dir * 9 - 1, 1079, 5, 6, 0.4) +
+      puff(id('f-dark'), ankle + dir * 10 + 2, 1091, 7, 7, 0.28) +
+      puff(id('f-lit'), ankle + dir * 9 - 1, 1084, 5, 6, 0.4) +
+      puff(id('f-lit'), ankle + dir * 4 - 3, 1102, 8, 20, 0.8, dir * -16) +
+      puff(id('f-dark'), ankle + dir * 12 + 2, 1121, 22, 5, 0.36, dir * -14),
     ) +
     gaps +
     toes.map((t, i) => nail(ctx, t, i === 0 ? 8.4 : 5.6 - i * 0.35, i === 0 ? 7.2 : 5 - i * 0.35, i === 0 ? 0.6 : 0.8)).join('')
+  );
+}
+
+/** One leg on the `FIGURE` outline, with a kneecap, a full calf and a slim ankle. */
+function leg(ctx: ArtContext, dir: Dir): string {
+  const { d, poly } = legShape(ctx.pose, dir);
+  const id: Id = (name) => sid(ctx, 'figBody', `leg${dir}-${name}`);
+  const s = flesh(ctx);
+  const lit = dir < 0;
+  const { knee } = dir < 0 ? FIGURE.left : FIGURE.right;
+  const across = (y: number, t: number): number => {
+    const [l, r] = xRangeAt(poly, y) ?? [knee.x, knee.x];
+    return lerp(l, r, t);
+  };
+  return (
+    `<defs>${feather(id('f-lit'), s.lit)}${feather(id('f-hi'), s.hi)}${feather(id('f-dark'), s.dark)}${feather(id('f-flush'), ctx.skin.blush)}` +
+    clip(id('clip'), d) +
+    `</defs>` +
+    `<path d="${d}" fill="${s.base}"/>` +
+    inside(
+      id('clip'),
+      band([poly], { from: 700, to: 1088, wide: [0.04, 0.7], core: [0.3, 0.36], color: s.lit, a: lit ? 0.95 : 0.8, ramp: [[0, 0.8], [0.42, 0.9], [0.52, 0.6], [0.64, 1], [0.86, 0.8], [1, 0.3]] }, 9) +
+      band([poly], { from: 700, to: 1088, wide: [-0.12, 0.28], core: [-0.12, 0.02], color: s.shade, a: lit ? 0.6 : 0.8, ramp: [[0, 1], [0.85, 0.9], [1, 0.5]] }, 7) +
+      band([poly], { from: 700, to: 1088, wide: [0.42, 1.12], core: [0.96, 1.12], color: s.dark, a: 0.85, ramp: [[0, 1], [0.48, 0.85], [0.66, 1], [0.88, 0.9], [1, 0.5]] }, 11) +
+      // Knee: a soft cap catching the light, a shadow tucked under it on both sides.
+      puff(id('f-flush'), knee.x, knee.y - 4, 15, 13, 0.1) +
+      puff(id('f-lit'), knee.x - 2, knee.y - 5, 11, 12, 0.7) +
+      [-1, 1].map((k) => puff(id('f-dark'), knee.x + k * 10, knee.y + 13, 9, 6, 0.42, k * -34)).join('') +
+      // The calf: full on the lit side, hollow where it narrows to the ankle, and the shin catching the light.
+      puff(id('f-lit'), across(956, 0.34), 956, 9, 40, 0.5) +
+      puff(id('f-dark'), across(1034, 0.86), 1034, 7, 36, 0.35) +
+      puff(id('f-hi'), across(990, 0.38), 990, 3.4, 66, 0.5, dir * 2),
+    ) +
+    onFoot(ctx.pose, dir, bareFoot(ctx, 'figBody', dir))
   );
 }
 
@@ -750,14 +850,14 @@ function chest(ctx: ArtContext): string {
     `<defs>` +
     linear(id('neck'), [
       { o: 0, c: neckEdge(skin, -1) },
-      { o: 0.16, c: mix(skin.base, skin.shade, 0.3) },
-      { o: 0.36, c: mix(skin.base, skin.light, 0.34) },
-      { o: 0.56, c: mix(skin.base, skin.light, 0.06) },
-      { o: 0.78, c: mix(skin.base, skin.shade, 0.55) },
+      { o: 0.16, c: mix(skin.base, skin.shade, 0.18) },
+      { o: 0.36, c: mix(skin.base, skin.light, 0.55) },
+      { o: 0.58, c: mix(skin.base, skin.light, 0.26) },
+      { o: 0.8, c: mix(skin.base, skin.shade, 0.42) },
       { o: 1, c: neckEdge(skin, 1) },
     ], CX - neckHalf, 0, CX + neckHalf, 0, true) +
-    radial(id('melt'), [0, 0.2, 0.4, 0.6, 0.8, 1].map((t) => ({ o: 0.6 + 0.4 * t, c: s.base, a: t * t * (3 - 2 * t) })), 0, 0, 1, undefined, undefined, true)
-      .replace('<radialGradient ', `<radialGradient gradientTransform="translate(${CX} ${n(NECK_FOOT - 5)}) scale(62 40)" `) +
+    radial(id('melt'), [0, 0.2, 0.4, 0.6, 0.8, 1].map((t) => ({ o: 0.52 + 0.48 * t, c: s.base, a: t * t * (3 - 2 * t) })), 0, 0, 1, undefined, undefined, true)
+      .replace('<radialGradient ', `<radialGradient gradientTransform="translate(${CX} ${n(NECK_FOOT - 7)}) scale(56 40)" `) +
     `</defs>` +
     `<path d="${FIGURE.torso.d}" fill="${url(id('neck'))}"/><path d="${FIGURE.torso.d}" fill="${url(id('melt'))}"/>`
   );
@@ -790,7 +890,7 @@ function slip(ctx: ArtContext): string {
     feather(id('f-bone'), mix(skin.shade, skin.deep, 0.26)) +
     feather(id('f-lit'), s.lit) +
     clip(id('skin'), FIGURE.torso.d, FIGURE.left.arm.d, FIGURE.right.arm.d) +
-    clip(id('clip'), FIGURE.torso.d, FIGURE.left.leg.d, FIGURE.right.leg.d, `M${CX - 14} 640H${CX + 14}V${SLIP_HEM + 10}H${CX - 14}Z`) +
+    clip(id('clip'), FIGURE.torso.d, legShape(ctx.pose, -1).d, legShape(ctx.pose, 1).d, `M${CX - 14} 640H${CX + 14}V${SLIP_HEM + 10}H${CX - 14}Z`) +
     `</defs>` +
     inside(
       id('skin'),
@@ -966,12 +1066,12 @@ const BELT_Y = 512;
 /** Offsets from her centre line, one side at a time. The left front laps over the right one. */
 const ROBE = {
   shoulder: [[42, 297], [60, 303], [84, 311], [102, 323], [113, 342]],
-  sleeveOuter: [[113, 342], [121, 372], [127, 420], [134, 470], [142, 520], [149, 566], [154, 606], [157, 634]],
-  sleeveInner: [[108, 638], [106, 604], [99, 560], [91, 516], [83, 470], [76, 432], [70, 402]],
+  sleeveOuter: [[113, 342], [121.5, 368], [130.5, 408], [140, 450], [149, 491], [153, 534], [155, 572], [156, 598]],
+  sleeveInner: [[108, 602], [108, 570], [105, 529], [100, 488], [90, 449], [80, 418], [72, 393]],
   seam: [[84, 312], [78, 340], [75, 372], [72, 404]],
   flank: [[72, 396], [70, 430], [66, 470], [61, 504], [62, 522], [74, 556], [90, 604], [101, 664], [108, 740], [113, 850], [118, HEM_Y - 4]],
-  cuffTop: [[105, 598], [120, 603], [140, 601], [156, 594]],
-  cuffBottom: [[161, 640], [150, 647], [134, 650], [118, 649], [105, 645]],
+  cuffTop: [[107, 566], [122, 571], [142, 569], [158, 562]],
+  cuffBottom: [[160, 607], [149, 614], [133, 617], [117, 616], [104, 612]],
 } as const satisfies Record<string, readonly V[]>;
 
 const COLLAR = {
@@ -1001,33 +1101,34 @@ function sleeve(ctx: ArtContext, id: Id, t: Tones, dir: Dir): string {
   const p = (pts: readonly V[]): V[] => onSide(dir, pts);
   const outer = [...p(ROBE.shoulder).slice(2), ...p(ROBE.sleeveOuter).slice(1)];
   const inner = p(ROBE.sleeveInner);
-  const shape = joined(fluffy(outer, 6, dir * 1.2, rng), fluffy(inner, 6, dir * 1.2, rng), lines(p([[70, 402], [72, 372], [76, 340]])));
+  const shape = joined(fluffy(outer, 6, dir * 1.2, rng), fluffy(inner, 6, dir * 1.2, rng), lines(p([[72, 393], [73, 369], [76, 340]])));
   const cuffShape = joined(
     fluffy(p(ROBE.cuffTop), 6, dir * 1.4, rng),
-    lines(p([[159, 604], [161.5, 622]])),
+    lines(p([[160.5, 572], [162, 590]])),
     fluffy(p(ROBE.cuffBottom), 6, dir * 1.4, rng),
-    lines(p([[102.5, 628], [103, 610]])),
+    lines(p([[103, 595], [105, 578]])),
   );
   const edge = sample(outer, 14);
   const body = sample(inner, 14);
   const x = (dx: number): number => CX + dir * dx;
   const folds: Fold[] = [
-    { a: [x(78), 414], m: [x(98), 452], b: [x(121), 520], w: dir * 9, k: 0.75 },
-    { a: [x(94), 500], m: [x(108), 512], b: [x(128), 506], w: dir * -4, k: 0.4 },
-    { a: [x(100), 520], m: [x(126), 546], b: [x(130), 602], w: dir * -10, k: 0.8 },
-    { a: [x(102), 350], m: [x(112), 400], b: [x(117), 452], w: dir * 6, k: 0.5 },
+    { a: [x(82), 404], m: [x(103), 436], b: [x(128), 492], w: dir * 9, k: 0.75 },
+    { a: [x(101), 474], m: [x(116), 486], b: [x(138), 480], w: dir * -5, k: 0.55 },
+    { a: [x(104), 492], m: [x(134), 512], b: [x(139), 566], w: dir * -11, k: 0.85 },
+    { a: [x(105), 498], m: [x(118), 512], b: [x(121), 548], w: dir * -6, k: 0.5 },
+    { a: [x(102), 350], m: [x(114), 392], b: [x(122), 435], w: dir * 6, k: 0.5 },
   ];
   const trim = shifted(sample(p(ROBE.cuffTop), 14), dir * -6);
   return (
     outline(s('clip'), shape) +
     outline(s('cuff'), cuffShape) +
     `<defs>` +
-    linear(s('cloth'), [{ o: 0, c: lit ? mix(t.base, t.lit, 0.7) : t.base }, { o: 0.5, c: t.base }, { o: 1, c: mix(t.base, t.half, lit ? 0.4 : 0.8) }], 0, 320, 0, 640, true) +
+    linear(s('cloth'), [{ o: 0, c: lit ? mix(t.base, t.lit, 0.7) : t.base }, { o: 0.5, c: t.base }, { o: 1, c: mix(t.base, t.half, lit ? 0.4 : 0.8) }], 0, 320, 0, 606, true) +
     `</defs>` +
     filled(s('clip'), url(s('cloth'))) +
     inside(
       s('clip'),
-      pile(id, t, { x: lit ? 285 : 520, y: 306, w: 96, h: 340 }) +
+      pile(id, t, { x: lit ? 285 : 520, y: 306, w: 96, h: 306 }) +
       softLine(s('in'), lines(body), lit ? t.deep : t.shade, lit ? 16 : 12, lit ? 0.85 : 0.6, 6, 7) +
       softLine(s('out'), lines(edge), t.deep, lit ? 8 : 18, lit ? 0.35 : 0.9, 5, 7) +
       softLine(s('cap'), lines(shifted(edge, dir * (lit ? -15 : -20))), t.lit, 15, lit ? 0.95 : 0.7, 5, 6) +
@@ -1039,10 +1140,10 @@ function sleeve(ctx: ArtContext, id: Id, t: Tones, dir: Dir): string {
     filled(s('cuff'), lit ? mix(t.base, t.lit, 0.5) : t.base) +
     inside(
       s('cuff'),
-      pile(id, t, { x: lit ? 285 : 548, y: 592, w: 68, h: 62 }) +
-      softLine(s('cuff-r'), lines(p(lit ? [[104, 600], [102, 625], [105, 648]] : [[158, 598], [163, 622], [158, 648]])), t.deep, 15, 0.85, 6, 7) +
+      pile(id, t, { x: lit ? 285 : 548, y: 560, w: 68, h: 62 }) +
+      softLine(s('cuff-r'), lines(p(lit ? [[106, 568], [103, 592], [104, 615]] : [[160, 566], [163, 590], [157, 615]])), t.deep, 15, 0.85, 6, 7) +
       softLine(s('cuff-b'), lines(sample(p(ROBE.cuffBottom), 8)), t.deep, 8, 0.8, 4, 6) +
-      softLine(s('cuff-l'), lines(p(lit ? [[146, 612], [146, 634]] : [[116, 614], [116, 634]])), t.lit, 12, 0.95, 5, 7) +
+      softLine(s('cuff-l'), lines(p(lit ? [[147, 580], [146, 601]] : [[118, 582], [116, 601]])), t.lit, 12, 0.95, 5, 7) +
       piping(s('trim'), trim, ctx.robe.trim),
     )
   );
@@ -1237,12 +1338,12 @@ function robe(ctx: ArtContext): string {
   const t = tones(ctx);
   const s = flesh(ctx);
   const skinCast = mix(s.dark, ctx.skin.deep, 0.4);
-  const legsShape = [FIGURE.left.leg.d, FIGURE.right.leg.d];
-  const wrists = ([-1, 1] as const).map((d) => spline(onSide(d, PALM), true));
+  const legs = ([-1, 1] as const).map((d) => legShape(ctx.pose, d).d);
+  const wrists = ([-1, 1] as const).map((d) => spline(restingHand(d).back, true));
   return (
     `<defs><path id="${id('pile')}" d="${tufts()}"/>` +
     clip(id('on-chest'), FIGURE.torso.d) +
-    clip(id('on-skin'), ...legsShape, ...wrists) +
+    clip(id('on-skin'), ...legs, ...wrists) +
     `</defs>` +
     collarBack(id, t) +
     // The robe's own shadow on her chest, wrists and shins.
@@ -1250,7 +1351,7 @@ function robe(ctx: ArtContext): string {
     inside(
       id('on-skin'),
       softLine(id('shins'), `M${CX - 110} ${HEM_Y + 8}Q${CX} ${HEM_Y + 14} ${CX + 110} ${HEM_Y + 8}`, skinCast, 18, 0.85, 7, 8) +
-      ([-1, 1] as const).map((d) => softLine(id(`wrist${d}`), lines(onSide(d, [[104, 649], [134, 653], [162, 645]])), skinCast, 7, 0.8, 3.5, 6)).join(''),
+      ([-1, 1] as const).map((d) => softLine(id(`wrist${d}`), lines(onSide(d, [[103, 616], [133, 620], [161, 612]])), skinCast, 7, 0.8, 3.5, 6)).join(''),
     ) +
     front(ctx, id, t, 1) +
     collar(ctx, id, t, 1) +
@@ -1311,19 +1412,38 @@ function slipper(id: Id, dir: Dir): string {
   );
 }
 
+/** Her toes on the footbed of an open shoe, from its front edge on. */
+function openToes(ctx: ArtContext): string {
+  if (ctx.shoes.style !== 'heels') return '';
+  const [[u0, y0], [u1, y1], [u2, y2]] = OPEN_TOE;
+  return ([-1, 1] as const)
+    .map((d) => {
+      const id = sid(ctx, 'figFront', `open${d}`);
+      return onFoot(ctx.pose, d, `<defs>${clip(id, `M${CX + d * u0} ${y0}Q${CX + d * u1} ${y1} ${CX + d * u2} ${y2}L${CX + d * 68} 1150H${CX - d * 4}Z`)}</defs>${inside(id, bareFoot(ctx, 'figFront', d))}`);
+    })
+    .join('');
+}
+
 export const figureLayers: LayerDef[] = [
   { id: 'roomBg', z: 0, bounds: () => FULL_STAGE, build: room },
-  { id: 'figBody', z: 20, bounds: () => ({ x: 286, y: 280, w: 328, h: 866 }), build: figure, uses: (c) => c.nails.color, detail: 1.3 },
+  { id: 'figBody', z: 20, bounds: () => ({ x: 288, y: 280, w: 324, h: 872 }), build: figure, uses: (c) => [c.nails.color, c.pose], detail: 1.3 },
   {
     id: 'figSlippers',
     z: 31,
-    bounds: () => ({ x: 380, y: 1066, w: 140, h: 94 }),
+    bounds: () => ({ x: 378, y: 1064, w: 160, h: 102 }),
     build: (ctx) => {
       const id: Id = (name) => sid(ctx, 'figSlippers', name);
-      return slipper(id, -1) + slipper(id, 1);
+      return onFoot(ctx.pose, -1, slipper(id, -1)) + onFoot(ctx.pose, 1, slipper(id, 1));
     },
   },
   { id: 'figRobe', z: 40, bounds: () => ({ x: 282, y: 274, w: 336, h: 728 }), build: robe, detail: 1.3 },
-  // Whatever of her is in front of her clothes and her bag: her fingers, and in the `meet` pose her arm.
-  { id: 'figFront', z: 85, bounds: () => ({ x: 560, y: 640, w: 60, h: 90 }), build: () => '', uses: (c) => c.nails.color, detail: 1.6 },
+  // Whatever of her is in front of her clothes and her bag: her fingers, her toes in open shoes, and in the `meet` pose her arm.
+  {
+    id: 'figFront',
+    z: 85,
+    bounds: ({ pose }) => (pose === 'meet' ? { x: 300, y: 390, w: 320, h: 760 } : { x: 380, y: 612, w: 236, h: 538 }),
+    build: (c) => openToes(c) + (c.pose === 'meet' ? heartArm(c) : '') + digits(c, 'figFront', 'hand', restingHand(1)),
+    uses: (c) => [c.nails.color, c.shoes.style, c.pose],
+    detail: 1.6,
+  },
 ];

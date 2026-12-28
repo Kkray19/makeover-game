@@ -199,8 +199,8 @@ function Meet({ girl, makeover, onNext }: PartProps) {
   };
   return (
     <Frame
-      title={met ? `Oh. It’s ${LOVE.name}.` : 'Someone is waiting…'}
-      hint={met ? LOVE.line : 'Drag her over to him'}
+      title={met ? `Oh. It’s ${LOVE.name}.` : 'Who is that?'}
+      hint={met ? LOVE.line : 'Drag her over to say hi'}
       roomy={!met}
       action={
         !met && (

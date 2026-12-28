@@ -212,16 +212,16 @@ export const STEPS: readonly StepDef[] = [
   }),
   step({
     id: 'shoes', chapter: 'outfit', scene: 'figure', kind: 'place', title: 'Shoes', hint: 'Drag a pair onto her feet', removes: ['figSlippers'], adds: ['figShoes'], choice: 'shoes', view: { x: 150, y: 400, w: 600, h: 800 },
-    items: [{ layer: 'figShoes', home: { x: 250, y: 1040 }, homeScale: 1.2 }, { layer: 'figShoes', home: { x: 650, y: 1040 }, homeScale: 1.2 }],
+    items: [{ layer: 'figShoes', home: { x: 240, y: 974 }, homeScale: 0.94 }, { layer: 'figShoes', home: { x: 660, y: 974 }, homeScale: 0.94 }],
     cheer: 'Click, clack',
   }),
   step({
     id: 'bag', chapter: 'outfit', scene: 'figure', kind: 'place', title: 'A bag', hint: 'Drag one into her hand', adds: ['figBag'], choice: 'bag',
-    items: [{ layer: 'figBag', home: { x: 150, y: 560 }, homeScale: 1.25 }, { layer: 'figBag', home: { x: 762, y: 470 }, homeScale: 1.25 }],
+    items: [{ layer: 'figBag', home: { x: 132, y: 548 }, homeScale: 1.1 }, { layer: 'figBag', home: { x: 768, y: 548 }, homeScale: 1.1 }],
   }),
   step({
-    id: 'jewelry', chapter: 'outfit', scene: 'figure', kind: 'place', title: 'Jewelry', hint: 'Drag a set up to her neck', adds: ['figJewelry'], choice: 'jewelry', view: { x: 180, y: 20, w: 540, h: 720 },
-    items: [{ layer: 'figJewelry', waits: 'jewelryCard', home: { x: 252, y: 560 }, homeScale: 1 }, { layer: 'figJewelry', waits: 'jewelryCard', home: { x: 648, y: 560 }, homeScale: 1 }],
+    id: 'jewelry', chapter: 'outfit', scene: 'figure', kind: 'place', title: 'Jewelry', hint: 'Drag a set up to her neck', adds: ['figJewelry'], choice: 'jewelry', view: { x: 165, y: 16, w: 570, h: 760 },
+    items: [{ layer: 'figJewelry', waits: 'jewelryCard', home: { x: 235, y: 560 }, homeScale: 1 }, { layer: 'figJewelry', waits: 'jewelryCard', home: { x: 665, y: 560 }, homeScale: 1 }],
   }),
   look({ id: 'dressed', chapter: 'outfit', scene: 'figure', title: 'Oh, she is READY.', hint: 'One thing missing: a ride.', button: 'To the garage' }),
 

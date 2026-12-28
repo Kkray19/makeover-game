@@ -251,9 +251,9 @@ const eachNail = (spots: readonly NailSpot[], id: Id, defs: string, paint: Paint
 
 const clipDef = (id: string, d: string): string => `<defs><clipPath id="${id}"><path d="${d}"/></clipPath></defs>`;
 
-/** Side-to-side roundness: a soft light a third of the way in, shade at both edges. */
-const roundness = (id: string, dark: string, a: number): string =>
-  linear(id, [{ o: 0, c: dark, a: a * 0.55 }, { o: 0.16, c: dark, a: 0 }, { o: 0.3, c: WHITE, a: a * 0.75 }, { o: 0.5, c: WHITE, a: 0 }, { o: 0.68, c: dark, a: 0 }, { o: 1, c: dark, a }], 0, 0, 1, 0);
+/** Side-to-side roundness: a soft light a third of the way in, shade at both edges. `shine` 0.75 is glossy, 0.3 is dry. */
+const roundness = (id: string, dark: string, a: number, shine = 0.75): string =>
+  linear(id, [{ o: 0, c: dark, a: a * 0.55 }, { o: 0.16, c: dark, a: 0 }, { o: 0.3, c: WHITE, a: a * shine }, { o: 0.5, c: WHITE, a: 0 }, { o: 0.68, c: dark, a: 0 }, { o: 1, c: dark, a }], 0, 0, 1, 0);
 
 /** Long, uneven, dull and a bit grubby under the ends. */
 function paintBare(spots: readonly NailSpot[], id: Id, skin: SkinPalette): string {
@@ -288,24 +288,26 @@ function paintBare(spots: readonly NailSpot[], id: Id, skin: SkinPalette): strin
   });
 }
 
-/** Filed, clean and healthy: pink bed, little moon, pale tip, no shine yet. */
+/** Filed and clean, but naked: a chalky pink bed, a little moon, a pale tip, and no shine at all. */
 function paintShaped(spots: readonly NailSpot[], id: Id, skin: SkinPalette): string {
   const t = nailTones(skin);
+  const bed = mix(t.bed, skin.base, 0.2);
   const defs =
-    linear(id('bed'), [{ o: 0, c: lighten(t.bed, 0.15) }, { o: 0.45, c: t.bed }, { o: 1, c: t.bedDeep }]) +
-    linear(id('moon'), [{ o: 0, c: WHITE, a: 0.7 }, { o: 1, c: WHITE, a: 0.25 }]) +
-    roundness(id('round'), t.line, 0.3);
+    linear(id('bed'), [{ o: 0, c: lighten(bed, 0.08) }, { o: 0.5, c: bed }, { o: 1, c: mix(t.bedDeep, skin.base, 0.24) }]) +
+    linear(id('moon'), [{ o: 0, c: WHITE, a: 0.5 }, { o: 1, c: WHITE, a: 0.16 }]) +
+    roundness(id('round'), t.line, 0.34, 0.3);
   return eachNail(spots, id, defs, (s, _i, my) => {
     const d = filed(s);
     const k = s.w / 90;
+    const ridges = [-0.5, -0.16, 0.2, 0.52].map((u) => `M${n(u * s.w * 0.5)} ${n(-s.h * 0.34)}Q${n(u * s.w * 0.52)} 0 ${n(u * s.w * 0.46)} ${n(s.h * 0.3)}`).join('');
     return (
       clipDef(my('c'), d) +
       `<g transform="translate(${n(2 * k)} ${n(3.4 * k)})">${fill(d, mix(skin.deep, ROOM_SHADE, 0.2), 0.24)}</g>` +
       fill(d, url(id('bed'))) +
       clipped(
         my('c'),
-        fill(`${smileLine(s)}L${n(s.w)} ${n(-s.h)}L${n(-s.w)} ${n(-s.h)}Z`, t.free, 0.94) +
-          stroke(smileLine(s, 1.5 * k), WHITE, 3 * k, 0.55) +
+        fill(`${smileLine(s)}L${n(s.w)} ${n(-s.h)}L${n(-s.w)} ${n(-s.h)}Z`, mix(t.free, skin.light, 0.16), 0.9) +
+          stroke(ridges, t.line, 2 * k, 0.1) +
           `<ellipse cx="0" cy="${n(s.h * 0.5)}" rx="${n(s.w * 0.27)}" ry="${n(s.h * 0.17)}" fill="${url(id('moon'))}"/>` +
           fill(d, url(id('round'))),
       ) +
@@ -314,7 +316,8 @@ function paintShaped(spots: readonly NailSpot[], id: Id, skin: SkinPalette): str
   });
 }
 
-const MUSTARD = { base: '#C9AE2B', light: '#E8D667', dark: '#7F6A12' } as const;
+/** Last season's polish. She wears what is left of it from the first spa step on. */
+export const MUSTARD = { base: '#C9AE2B', light: '#E8D667', dark: '#7F6A12' } as const;
 
 /** Where the old polish still holds on: `u` across (-1..1), `v` from the cuticle (0) to the ragged tip (1). Sides overshoot and are clipped. */
 const HOLDS: readonly { left: readonly (readonly [number, number])[]; top: readonly (readonly [number, number])[]; right: readonly (readonly [number, number])[]; chips: readonly (readonly [number, number, number])[] }[] = [
@@ -431,20 +434,19 @@ function paintCuticles(spots: readonly NailSpot[], id: Id, skin: SkinPalette): s
   });
 }
 
-/** A clear pink coat, still wet: the nail turns rosy and catches the window. */
-function paintBase(spots: readonly NailSpot[], id: Id): string {
+/** A thin clear coat: the nail shows straight through it, a touch deeper, under one soft streak of light and a bright wet edge. */
+function paintBase(spots: readonly NailSpot[], id: Id, skin: SkinPalette): string {
   const defs =
-    linear(id('coat'), [{ o: 0, c: '#FF9DB8', a: 0.5 }, { o: 0.55, c: '#FF7FA3', a: 0.5 }, { o: 1, c: '#F76A93', a: 0.62 }]) +
-    linear(id('wet'), [{ o: 0, c: WHITE, a: 0.95 }, { o: 0.6, c: WHITE, a: 0.55 }, { o: 1, c: WHITE, a: 0 }]) +
-    linear(id('pool'), [{ o: 0, c: WHITE, a: 0 }, { o: 1, c: WHITE, a: 0.5 }]);
+    linear(id('wet'), [{ o: 0, c: nailTones(skin).bedDeep, a: 0 }, { o: 1, c: nailTones(skin).bedDeep, a: 0.26 }]) +
+    linear(id('streak'), [{ o: 0, c: WHITE, a: 0.92 }, { o: 0.55, c: WHITE, a: 0.6 }, { o: 1, c: WHITE, a: 0.1 }]);
   return eachNail(spots, id, defs, (s) => {
-    const d = filed(s, 1.5);
     const k = s.w / 90;
+    const rim = `M${n(s.w * 0.4)} ${n(-s.h * 0.06)}Q${n(s.w * 0.43)} ${n(s.h * 0.2)} ${n(s.w * 0.27)} ${n(s.h * 0.37)}`;
     return (
-      fill(d, url(id('coat'))) +
-      stroke(filed(s, 3), '#E4527F', 2.6 * k, 0.4) +
-      fill(windowGleam(s, 1), url(id('wet'))) +
-      fill(`M${n(-s.w * 0.26)} ${n(s.h * 0.34)}Q0 ${n(s.h * 0.5)} ${n(s.w * 0.28)} ${n(s.h * 0.32)}Q0 ${n(s.h * 0.42)} ${n(-s.w * 0.26)} ${n(s.h * 0.34)}Z`, url(id('pool')))
+      fill(filed(s, 1.5), url(id('wet'))) +
+      fill(windowGleam(s, 1.7), WHITE, 0.2) +
+      fill(windowGleam(s, 1), url(id('streak'))) +
+      stroke(rim, WHITE, 3.4 * k, 0.6)
     );
   });
 }
@@ -456,31 +458,22 @@ function windowGleam(s: NailSpot, fat: number): string {
   return `M${n(-w * 0.14)} ${n(h * top)}C${n(-w * 0.3)} ${n(h * (top + 0.08))} ${n(-w * 0.4)} ${n(-h * 0.08)} ${n(-w * 0.38)} ${n(h * 0.16)}C${n(-w * 0.375)} ${n(h * 0.2)} ${n(-w * (0.375 - 0.09 * fat))} ${n(h * 0.2)} ${n(-w * (0.375 - 0.1 * fat))} ${n(h * 0.14)}C${n(-w * (0.375 - 0.11 * fat))} ${n(-h * 0.06)} ${n(-w * 0.16)} ${n(h * (top + 0.16))} ${n(-w * 0.02)} ${n(h * (top + 0.06))}C${n(w * 0.01)} ${n(h * (top + 0.02))} ${n(-w * 0.06)} ${n(h * (top - 0.02))} ${n(-w * 0.14)} ${n(h * top)}Z`;
 }
 
-/** The top coat's reflection: thin, hard and close to the edge, so the art stays in view. */
-function edgeGleam(s: NailSpot): string {
-  const [w, h] = [s.w, s.h];
-  const top = s.cut === 'almond' ? -0.4 : -0.42;
-  return `M${n(-w * 0.1)} ${n(h * top)}C${n(-w * 0.3)} ${n(h * (top + 0.07))} ${n(-w * 0.43)} ${n(-h * 0.12)} ${n(-w * 0.42)} ${n(h * 0.14)}C${n(-w * 0.42)} ${n(h * 0.18)} ${n(-w * 0.36)} ${n(h * 0.18)} ${n(-w * 0.35)} ${n(h * 0.13)}C${n(-w * 0.34)} ${n(-h * 0.08)} ${n(-w * 0.2)} ${n(h * (top + 0.15))} ${n(-w * 0.04)} ${n(h * (top + 0.07))}C${n(w * 0.01)} ${n(h * (top + 0.04))} ${n(-w * 0.03)} ${n(h * (top - 0.015))} ${n(-w * 0.1)} ${n(h * top)}Z`;
-}
-
-/** Rich polish in the picked shade: rounded, glowing low on the nail, a soft reflection up the side. */
+/** Rich polish in the picked shade with a satin finish: velvety, rounded by colour alone. The shine is the top coat's job. */
 function paintColor(spots: readonly NailSpot[], id: Id, look: NailLook): string {
   const c = look.color;
   const deep = mix(darken(c, 0.34), '#5A1E5A', 0.16);
   const defs =
-    linear(id('body'), [{ o: 0, c: mix(c, deep, 0.4) }, { o: 0.14, c }, { o: 0.34, c: lighten(c, 0.2) }, { o: 0.56, c }, { o: 0.82, c: mix(c, deep, 0.45) }, { o: 1, c: mix(c, deep, 0.85) }], 0, 0, 1, 0) +
-    linear(id('fall'), [{ o: 0, c: WHITE, a: 0.26 }, { o: 0.4, c: WHITE, a: 0 }, { o: 0.7, c: deep, a: 0 }, { o: 1, c: deep, a: 0.5 }]) +
-    linear(id('gleam'), [{ o: 0, c: WHITE, a: 0.62 }, { o: 1, c: WHITE, a: 0.08 }]);
+    linear(id('body'), [{ o: 0, c: mix(c, deep, 0.42) }, { o: 0.16, c: mix(c, deep, 0.08) }, { o: 0.38, c: lighten(c, 0.17) }, { o: 0.62, c }, { o: 0.86, c: mix(c, deep, 0.42) }, { o: 1, c: mix(c, deep, 0.75) }], 0, 0, 1, 0) +
+    linear(id('fall'), [{ o: 0, c: deep, a: 0.1 }, { o: 0.3, c: deep, a: 0 }, { o: 0.66, c: deep, a: 0 }, { o: 1, c: deep, a: 0.42 }]) +
+    feather(id('bloom'), lighten(c, 0.5));
   return eachNail(spots, id, defs, (s) => {
-    const d = filed(s, 2.4);
+    const d = filed(s, 0);
     const k = s.w / 90;
-    const rim = `M${n(s.w * 0.41)} ${n(-s.h * 0.1)}Q${n(s.w * 0.44)} ${n(s.h * 0.16)} ${n(s.w * 0.35)} ${n(s.h * 0.31)}`;
     return (
       `<g transform="translate(${n(0.8 * k)} ${n(2 * k)})">${fill(d, deep, 0.45)}</g>` +
       fill(d, url(id('body'))) +
       fill(d, url(id('fall'))) +
-      fill(windowGleam(s, 0.8), url(id('gleam'))) +
-      stroke(rim, lighten(c, 0.6), 2.6 * k, 0.45)
+      puff(id('bloom'), -s.w * 0.12, -s.h * 0.14, s.w * 0.32, s.h * 0.3, 0.42)
     );
   });
 }
@@ -518,7 +511,7 @@ const HEARTS: readonly Design[] = [
   { charms: [[-0.2, -0.4, 13], [0.24, -0.02, 16], [-0.24, 0.36, 13]], gems: [[0.3, 0.46, 6], [-0.34, -0.02, 5]] },
   { charms: [[0, 0, 27]], gems: [[0, -0.52, 6.5], [0, 0.56, 6.5], [-0.42, 0.44, 5], [0.42, 0.44, 5]] },
   { charms: [[0.18, 0.36, 18], [-0.26, 0, 14], [0.18, -0.36, 12]], gems: [[-0.34, 0.46, 6], [0.42, 0.02, 5]] },
-  { charms: [[0, 0.02, 25], [-0.38, -0.36, 9], [0.32, -0.44, 9]], gems: [[0, 0.58, 6.5], [-0.42, 0.44, 5], [0.42, 0.44, 5]] },
+  { charms: [[-0.08, 0.02, 25], [0.4, 0.44, 11]], gems: [[0.38, -0.34, 6], [-0.44, 0.56, 5.5], [-0.08, 0.64, 5]] },
 ];
 const DAISIES: readonly Design[] = [
   { charms: [[0, 0.02, 25]], gems: [[0, -0.52, 6], [0, 0.6, 6]] },
@@ -531,8 +524,8 @@ const DAISIES: readonly Design[] = [
 /** Small toenails get one big charm: anything finer is lost on a phone. */
 const SMALL: Record<NailLook['art'], readonly Design[]> = {
   hearts: [
-    { charms: [[0, -0.1, 32]], gems: [[-0.36, 0.6, 9], [0.36, 0.6, 9]] },
-    { charms: [[0, 0.04, 32]], gems: [[0.52, -0.6, 9]] },
+    { charms: [[0.04, -0.04, 29]], gems: [[-0.3, 0.6, 8], [0.36, 0.6, 8]] },
+    { charms: [[0.04, 0.12, 29]], gems: [[0.46, -0.52, 8]] },
   ],
   daisies: [
     { charms: [[0, -0.06, 36]], gems: [[0.54, 0.66, 9]] },
@@ -577,24 +570,29 @@ const star = (x: number, y: number, r: number): string => {
   return `M${n(x)} ${n(y - r)}Q${n(x + q)} ${n(y - q)} ${n(x + r)} ${n(y)}Q${n(x + q)} ${n(y + q)} ${n(x)} ${n(y + r)}Q${n(x - q)} ${n(y + q)} ${n(x - r)} ${n(y)}Q${n(x - q)} ${n(y - q)} ${n(x)} ${n(y - r)}Z`;
 };
 
-/** Sealed: a hard bright window, a pool of light low on the nail and one star glint each. */
+/** Sealed under glass: the sky in the upper half with a crisp horizon, a bright window on the lit side and a light along the far edge. */
 function paintTop(spots: readonly NailSpot[], id: Id): string {
   const defs =
-    linear(id('glass'), [{ o: 0, c: WHITE }, { o: 0.7, c: WHITE, a: 0.86 }, { o: 1, c: WHITE, a: 0.5 }]) +
-    linear(id('sky'), [{ o: 0, c: WHITE, a: 0.5 }, { o: 0.42, c: WHITE, a: 0.1 }, { o: 0.6, c: WHITE, a: 0 }], 0, 0, 0.5, 1) +
-    radial(id('halo'), [{ o: 0, c: WHITE, a: 0.95 }, { o: 0.3, c: WHITE, a: 0.4 }, { o: 1, c: WHITE, a: 0 }]);
-  return eachNail(spots, id, defs, (s, i) => {
+    linear(id('sky'), [{ o: 0, c: WHITE, a: 0.5 }, { o: 1, c: WHITE, a: 0.12 }]) +
+    linear(id('depth'), [{ o: 0, c: '#3A0F38', a: 0 }, { o: 0.5, c: '#3A0F38', a: 0 }, { o: 1, c: '#3A0F38', a: 0.4 }]) +
+    linear(id('pane'), [{ o: 0, c: WHITE }, { o: 1, c: WHITE, a: 0.82 }]);
+  return eachNail(spots, id, defs, (s, i, my) => {
     const k = s.w / 90;
-    const [gx, gy] = [s.w * 0.33, -s.h * (s.cut === 'almond' ? 0.24 : 0.32)];
-    const r = (i % 2 === 0 ? 24 : 19) * (s.w < 70 ? 0.88 : 1) * k;
-    const low = `M${n(s.w * 0.4)} ${n(s.h * 0.02)}C${n(s.w * 0.42)} ${n(s.h * 0.2)} ${n(s.w * 0.34)} ${n(s.h * 0.34)} ${n(s.w * 0.16)} ${n(s.h * 0.4)}C${n(s.w * 0.31)} ${n(s.h * 0.33)} ${n(s.w * 0.38)} ${n(s.h * 0.2)} ${n(s.w * 0.4)} ${n(s.h * 0.02)}Z`;
+    const [w, h] = [s.w, s.h];
+    const at = (u: number, v: number): string => `${n(u * w)} ${n(v * h)}`;
+    const [top, tuck] = s.cut === 'almond' ? [-0.36, 0.07] : [-0.4, 0];
+    // Two panes of a window, bent round the lit side.
+    const upper = `M${at(-0.08, top - 0.01)}C${at(-0.24 - tuck * 0.2, top + 0.03)} ${at(-0.37, top + 0.13)} ${at(-0.41, top + 0.27)}L${at(-0.27, top + 0.27)}C${at(-0.23, top + 0.17)} ${at(-0.13, top + 0.11)} ${at(0, top + 0.08)}Z`;
+    const lower = `M${at(-0.42, top + 0.315)}C${at(-0.44, top + 0.42)} ${at(-0.44, top + 0.54)} ${at(-0.39, top + 0.64)}L${at(-0.33, top + 0.6)}C${at(-0.35, top + 0.5)} ${at(-0.33, top + 0.4)} ${at(-0.29, top + 0.315)}Z`;
+    const far = `M${at(0.4, -0.1)}C${at(0.455, 0.06)} ${at(0.43, 0.2)} ${at(0.35, 0.3)}`;
+    const horizon = `M${at(-0.7, -0.02)}C${at(-0.3, -0.16)} ${at(0.2, -0.2)} ${at(0.7, 0.02)}V${n(-h)}H${n(-w * 0.7)}Z`;
+    const spark = s.w >= 70 && (s.cut === 'square' || i % 2 === 0) ? fill(star(w * 0.33, h * (top + 0.1), 21 * k), WHITE) : '';
     return (
-      fill(filed(s, 2.4), url(id('sky'))) +
-      fill(edgeGleam(s), url(id('glass'))) +
-      `<ellipse cx="${n(-s.w * 0.345)}" cy="${n(s.h * 0.27)}" rx="${n(3.6 * k)}" ry="${n(5.6 * k)}" transform="rotate(-16 ${n(-s.w * 0.345)} ${n(s.h * 0.27)})" fill="${WHITE}" fill-opacity="0.95"/>` +
-      fill(low, WHITE, 0.6) +
-      `<circle cx="${n(gx)}" cy="${n(gy)}" r="${n(r * 0.8)}" fill="${url(id('halo'))}"/>` +
-      fill(star(gx, gy, r), WHITE)
+      clipDef(my('c'), filed(s, 0)) +
+      clipped(my('c'), fill(filed(s, 0), url(id('depth'))) + fill(horizon, url(id('sky')))) +
+      fill(upper + lower, url(id('pane'))) +
+      stroke(far, WHITE, 3.6 * k, 0.8) +
+      spark
     );
   });
 }
@@ -822,16 +820,18 @@ function hand(ctx: ArtContext): string {
     knuckles
       .map(
         ([x, y, r, deg]) =>
-          puff(id('f-rose'), x, y, r * 1.1, r, 0.12) +
-          puff(id('f-shade'), x + 14, y + 36, r * 1.1, r * 0.8, 0.2, deg) +
-          puff(id('f-glow'), x - 10, y - 6, r * 0.9, r * 0.76, 0.26, deg) +
+          puff(id('f-rose'), x, y - 6, r * 1.1, r, 0.14) +
+          puff(id('f-shade'), x + 12, y + 38, r, r * 0.62, 0.34, deg) +
+          puff(id('f-glow'), x - 10, y - 8, r * 0.84, r * 0.7, 0.42, deg) +
           // Tendon, fading toward the wrist.
-          puff(id('f-light'), x + (420 - x) * 0.26, y + 96, 17, 96, 0.2, deg * 1.7),
+          puff(id('f-light'), x + (420 - x) * 0.26, y + 104, 16, 92, 0.46, deg * 1.7) +
+          puff(id('f-shade'), x + (420 - x) * 0.26 + 24, y + 110, 14, 84, 0.24, deg * 1.7),
       )
       .join('') +
-    puff(id('f-shade'), 274, 946, 19, 84, 0.26, -14) +
-    puff(id('f-shade'), 382, 926, 19, 92, 0.26, -4) +
-    puff(id('f-shade'), 496, 930, 19, 92, 0.28, 6);
+    // The hollows between the knuckles.
+    puff(id('f-shade'), 268, 892, 17, 46, 0.4, -12) +
+    puff(id('f-shade'), 380, 866, 17, 50, 0.4, -4) +
+    puff(id('f-shade'), 496, 870, 17, 50, 0.42, 6);
 
   return (
     `<defs>${defs}</defs>` +
@@ -1068,7 +1068,7 @@ export function nailLayers(spots: readonly NailSpot[], ids: Record<'bare' | 'sha
     layer(ids.shaped, 21, (id, c) => paintShaped(spots, id, c.skin)),
     layer(ids.old, 22, (id) => paintOld(spots, id)),
     layer(ids.cuticles, 24, (id, c) => paintCuticles(spots, id, c.skin)),
-    layer(ids.base, 26, (id) => paintBase(spots, id)),
+    layer(ids.base, 26, (id, c) => paintBase(spots, id, c.skin)),
     layer(ids.color, 28, (id, c) => paintColor(spots, id, c.nails), (c) => c.nails.color),
     layer(ids.art, 30, (id, c) => paintArt(spots, id, c.nails), (c) => c.nails),
     layer(ids.top, 32, (id) => paintTop(spots, id)),

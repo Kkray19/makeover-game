@@ -6,7 +6,8 @@
  */
 import { composeInner, getLayerDef } from '../art/rig';
 import type { Strip } from '../art/scenes/drive';
-import { CAR_BOX, DRIVER, spinningHub } from '../art/scenes/garage';
+import { driver } from '../art/scenes/driver';
+import { CAR_BOX, spinningHub } from '../art/scenes/garage';
 import { svgDocument } from '../art/svg';
 import type { ArtContext, Girl, LayerId, Point, Pose, Rect } from '../art/types';
 import { SCENE_BASE } from '../data/steps';
@@ -20,19 +21,16 @@ export interface Art {
 
 const FRESH: Makeover = { done: [], skipped: [], choices: {} };
 const STAGE_BOX: Rect = { x: 0, y: 0, w: 900, h: 1200 };
-/** Her chin on the face rig, where the head is pinned to a body or a car. */
-const RIG_CHIN = { x: 450, y: 784 };
 
 export const badDaySvg = (girl: Girl, widthPx: number, view: Rect = STAGE_BOX): string => svgDocument(composeInner(contextFor(girl, FRESH, `b${girl.id}`), SCENE_BASE.face), view, widthPx);
 
 /** Her car with her in it. */
 export function drivingArt(girl: Girl, m: Makeover): Art {
   const ctx: ArtContext = { ...contextFor(girl, m, 'd'), pose: 'drive' };
-  const { chin, scale } = DRIVER[ctx.car.style];
-  const head = `<g transform="translate(${chin.x - RIG_CHIN.x * scale} ${chin.y - RIG_CHIN.y * scale}) scale(${scale})">${composeInner({ ...ctx, uid: 'dh' }, ctx.headLayers)}</g>`;
-  const top = Math.min(CAR_BOX.y, Math.floor(chin.y - 800 * scale));
-  const box = { x: CAR_BOX.x, y: top, w: CAR_BOX.w, h: CAR_BOX.y + CAR_BOX.h - top };
-  const inner = getLayerDef('carBack').build(ctx) + head + getLayerDef('carFront').build(ctx);
+  const { inside, outside, top } = driver(ctx);
+  const y = Math.min(CAR_BOX.y, top);
+  const box = { x: CAR_BOX.x, y, w: CAR_BOX.w, h: CAR_BOX.y + CAR_BOX.h - y };
+  const inner = getLayerDef('carBack').build(ctx) + inside + getLayerDef('carFront').build(ctx) + outside;
   return { box, svg: (w) => svgDocument(inner, box, w) };
 }
 

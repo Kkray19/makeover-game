@@ -11,6 +11,7 @@ import { linear, n, sid, url } from '../svg';
 import type { ArtContext, LayerDef, Point } from '../types';
 import { apart } from './eyeMakeup';
 import { vivid } from './eyes';
+import { ownLips } from './lips';
 
 const pt = (p: Point): string => `${n(p.x)} ${n(p.y)}`;
 
@@ -33,11 +34,12 @@ function pencil(poly: readonly Point[], out: number, weight: (p: Point) => numbe
   return loop(offset(() => -out)) + loop(offset(weight).reverse());
 }
 
-/** A shade deeper than the lipstick; more, or none at all, when that would melt into her lips or skin. */
+/** A shade deeper than the lipstick, and deeper still while that would melt into her lips or skin. */
 function lineTone({ lipLiner, skin }: ArtContext): string {
-  const shades = [0.2, 0.32, 0, 0.45].map((k) => vivid(darken(lipLiner, k), 0.12));
-  const shows = (c: string): number => Math.min(apart(c, skin.lip), apart(c, skin.base));
-  return shades.find((c) => shows(c) >= 0.19) ?? shades.reduce((a, b) => (shows(b) > shows(a) ? b : a));
+  const shades = [0.2, 0.32, 0.45, 0.55].map((k) => vivid(darken(lipLiner, k), 0.3));
+  const own = ownLips(skin);
+  const shows = (c: string): number => Math.min(apart(c, own), apart(c, skin.base));
+  return shades.find((c) => shows(c) >= 0.32) ?? shades.reduce((a, b) => (shows(b) > shows(a) ? b : a));
 }
 
 function build(ctx: ArtContext): string {

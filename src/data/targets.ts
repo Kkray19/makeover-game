@@ -4,6 +4,7 @@
  *
  * @author Krish Kowli
  */
+import { curlySnips, type Snip } from '../art/layers/hair/curly';
 import type { TargetShape } from '../core/coverage';
 import type { ArtContext, Eye, Geometry, Point } from '../art/types';
 
@@ -16,10 +17,21 @@ const eyes = (g: Geometry): Eye[] => [g.eyes.left, g.eyes.right];
 /** Shrink the face outline towards its middle, so nobody has to paint right up to the ears. */
 const innerFace = (g: Geometry, k: number): Point[] => g.face.poly.map((p) => ({ x: g.cx + (p.x - g.cx) * k, y: 540 + (p.y - 540) * k }));
 
-/** The locks a haircut goes through, from one side of her hair to the other. */
-const snips = (length: number): { from: number; to: number; y: number }[] => {
-  const y = 520 + 300 * length;
-  return [{ from: 40, to: 190, y }, { from: 190, to: 330, y: y + 20 }, { from: 570, to: 710, y: y + 20 }, { from: 710, to: 860, y }];
+/**
+ * Where the scissors close and what each snip takes off: one per lock, then her bangs if the cut has
+ * them. Curls know this themselves; straight and coily hair are cut in four plain sections.
+ */
+const snips = (ctx: ArtContext): Snip[] => {
+  const { type, style } = ctx.hair;
+  if (type === 'curly') return curlySnips(ctx);
+  const y = 520 + 300 * style.length;
+  const section = (x: number, drop: number, inner: number, outer: number): Snip => ({
+    at: { x, y: y + drop },
+    area: [{ x: inner, y: y + drop + 24 }, { x: (inner + outer) / 2, y: y + drop - 10 }, { x: outer, y: y + drop }, { x: outer, y: 1200 }, { x: inner, y: 1200 }],
+    falls: true,
+  });
+  const bangs: Snip = { at: { x: 450, y: 330 }, area: [{ x: 250, y: 150 }, { x: 650, y: 150 }, { x: 680, y: 420 }, { x: 220, y: 420 }], falls: false };
+  return [section(115, 0, 190, 40), section(260, 20, 330, 190), section(640, 20, 570, 710), section(785, 0, 710, 860), ...(style.fringe ? [bangs] : [])];
 };
 
 /** An area one spot clears. `falls` = what was there drops out of the picture. */
@@ -28,19 +40,16 @@ export interface Cleared {
   falls: boolean;
 }
 
-/** What each of the `hairEnds` snips takes off, in the same order: everything below it. */
-export const hairLocks = ({ hair }: ArtContext): Cleared[] => [
-  ...snips(hair.style.length).map((l) => ({ area: [{ x: l.from, y: l.y }, { x: l.to, y: l.y }, { x: l.to, y: 1200 }, { x: l.from, y: 1200 }], falls: true })),
-  ...(hair.style.fringe ? [{ area: [{ x: 250, y: 150 }, { x: 650, y: 150 }, { x: 680, y: 420 }, { x: 220, y: 420 }], falls: false }] : []),
-];
+/** What each of the `hairEnds` snips takes off, in the same order. */
+export const hairLocks = (ctx: ArtContext): Cleared[] => snips(ctx).map(({ area, falls }) => ({ area, falls }));
 
 export const targets = {
   face: ({ geo }: ArtContext): TargetShape[] => [{ type: 'poly', poly: innerFace(geo, 0.84) }],
-  /** Big soft zones over the crown and down both sides. */
+  /** Big soft zones over the crown and down both sides, from the very top (shampoo leaves a swirl there) to her jaw. */
   hair: (): TargetShape[] =>
-    ([[450, 175, 78], [320, 200, 74], [580, 200, 74], [225, 300, 70], [675, 300, 70], [190, 430, 64], [710, 430, 64], [185, 570, 62], [715, 570, 62]] as const).map(([x, y, r]) => circle(x, y, r)),
-  /** Where the scissors go: one snip per lock, at the height this cut ends, then her bangs if it has them. */
-  hairEnds: ({ hair }: ArtContext): TargetShape[] => snips(hair.style.length).map((l) => circle((l.from + l.to) / 2, l.y, 44)).concat(hair.style.fringe ? [circle(450, 330, 48)] : []),
+    ([[450, 92, 56], [450, 200, 66], [318, 174, 74], [582, 174, 74], [212, 300, 70], [688, 300, 70], [172, 430, 66], [728, 430, 66], [166, 570, 64], [734, 570, 64], [172, 700, 58], [728, 700, 58]] as const).map(([x, y, r]) => circle(x, y, r)),
+  /** Where the scissors go: one ring per snip, at the height the new ends begin. */
+  hairEnds: (ctx: ArtContext): TargetShape[] => snips(ctx).map(({ at }) => circle(at.x, at.y, 41)),
   pimples: ({ geo }: ArtContext): TargetShape[] => geo.pimples.map((p) => circle(p.x, p.y, p.r + 5)),
   /** Clumps of unibrow: the bridge, then the fuzz under each brow. */
   unibrow: ({ geo }: ArtContext): TargetShape[] => {

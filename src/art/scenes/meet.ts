@@ -1,34 +1,34 @@
 /**
  * The meeting: a little lookout over the city at dusk, and Theo, the love of her life, who has
- * clearly had a very bad day too. Leaf in his hair, shirt buttoned one hole out, odd socks, coffee
- * on his sleeve, a plaster on his chin and a bouquet somebody sat on. He only has eyes for her.
+ * clearly had a very bad day too. Leaf in his hair, shirt buttoned one hole out and wearing his
+ * coffee, odd socks, a plaster on his chin and a bouquet somebody sat on. He only has eyes for her.
  *
  * Theo stands in his own space, centred on `THEO.x`, and his face is drawn in units of the face rig
- * and scaled down, so it can be modelled like hers. Waiting and smitten share the same body below
- * the chest: only the arms, the head and the bouquet move when the two layers swap.
+ * and scaled down, so it can be modelled like hers. Waiting and smitten share his clothes and legs;
+ * the arms, the head and the bouquet move, and smitten he leans in from the hips. Everything is lit
+ * from the upper left and falls into violet on the far side, like her.
  *
  * @author Krish Kowli
  */
 import { darken, lighten, mix } from '../color';
 import { FULL_STAGE } from '../layers/common';
 import { linear, radial, sid, url, type Stop } from '../svg';
-import type { ArtContext, LayerDef, LayerId, Rect } from '../types';
+import type { ArtContext, LayerDef, Rect } from '../types';
 
 /** Where her full figure (the 900 x 1200 figure stage) is placed in this scene once they meet. */
-export const HER_SPOT: { x: number; y: number; scale: number } = { x: -164, y: 125, scale: 0.88 };
+export const HER_SPOT: { x: number; y: number; scale: number } = { x: -124, y: 125, scale: 0.88 };
 /** How far to the left of that she starts, in stage px: a real walk, but with her whole face in the picture. */
 export const WALK = 150;
 
 /** Where he stands: his middle, and the ground both of them stand on. */
-const THEO = { x: 670, ground: 1130 } as const;
-const HER_X = HER_SPOT.x + 450 * HER_SPOT.scale;
+const THEO = { x: 652, ground: 1130 } as const;
 
 type Mood = 'waiting' | 'smitten';
 
-/** Waiting keeps the flowers close; smitten, he reaches out. */
+/** Waiting, the flowers are behind his back; smitten, he holds them out to her. */
 const AREA: Record<Mood, Rect> = {
-  waiting: { x: 420, y: 44, w: 476, h: 1110 },
-  smitten: { x: 352, y: 40, w: 540, h: 1114 },
+  waiting: { x: 440, y: 40, w: 456, h: 1114 },
+  smitten: { x: 340, y: 40, w: 520, h: 1114 },
 };
 
 /* Colours ----------------------------------------------------------------------------------- */
@@ -54,20 +54,25 @@ const SKIN = {
   base: '#CF9A6C',
   light: '#E6B78A',
   highlight: '#F8D6AE',
-  shade: '#AD7048',
-  deep: '#7A432B',
+  shade: '#A9694A',
+  deep: '#74402F',
+  dusk: '#8F5650',
   blush: '#E4604E',
   lip: '#C06F5C',
   lipDeep: '#87403A',
 } as const;
 
 const HAIR = { deep: '#1E1210', shade: '#33201A', base: '#4D3125', light: '#7C5239', shine: '#C08A5C' } as const;
-const WOOL = { light: '#F8CD78', base: '#E5A440', shade: '#BD742C', deep: '#8A4B22' } as const;
+const WOOL = { light: '#F8CD78', base: '#E5A440', shade: '#BD742C', deep: '#8A4B22', dusk: '#8E4A3A' } as const;
 const SHIRT = { light: '#FFFFFF', base: '#E3ECF8', shade: '#AFBADB', deep: '#7C86B4', button: '#3E4676' } as const;
 const DENIM = { light: '#8690C2', base: '#5F69A0', shade: '#454C7D', deep: '#30345E' } as const;
 const SHOE = { light: '#C98254', base: '#9C5A38', shade: '#6D3A27', sole: '#FFF2DE', soleShade: '#D9BFA8' } as const;
 const SOCK = { pink: '#FF8DB2', mint: '#7DE3CB' } as const;
 const COFFEE = '#5E321A';
+
+/** The evening light: warm from the lamp on the left, violet wherever it does not reach. */
+const GLOW = '#FFE2B4';
+const DUSK = '#4B2F6E';
 
 /* Drawing kit ------------------------------------------------------------------------------- */
 
@@ -101,11 +106,12 @@ class Paint {
 
   constructor(
     private readonly ctx: ArtContext,
-    private readonly layer: LayerId,
+    /** Short, because it is in every id: hundreds of them. */
+    private readonly layer: string,
   ) {}
 
   private next(): string {
-    return sid(this.ctx, this.layer, `p${this.count++}`);
+    return sid(this.ctx, this.layer, (this.count++).toString(36));
   }
 
   /** Linear gradient between two points in the current space. */
@@ -165,27 +171,22 @@ class Paint {
 
   /**
    * A lit volume: the shape, whatever is painted on it, and a shade that turns in from the edges.
-   * `dx`, `dy` slide the shade away from the light, so one side stays bright.
+   * `dx`, `dy` slide the shade away from the light, so one side stays bright. `glow` adds lamplight
+   * along the edges that face it, `cast` a shadow of that strength just below.
    */
-  form(d: string, fill: string, shade: string, o: { w?: number; a?: number; dx?: number; dy?: number; steps?: number; inner?: string; over?: string } = {}): string {
-    const { w = 26, a = 0.6, dx = -5, dy = -4, steps = 6, inner = '', over = '' } = o;
+  form(d: string, fill: string, shade: string, o: { w?: number; a?: number; dx?: number; dy?: number; steps?: number; inner?: string; over?: string; glow?: number; cast?: number } = {}): string {
+    const { w = 26, a = 0.6, dx = -5, dy = -4, steps = 6, inner = '', over = '', glow = 0, cast = 0 } = o;
     const id = this.next();
     const clip = this.next();
     this.defs.push(`<path id="${id}" d="${d}"/><clipPath id="${clip}"><use href="#${id}"/></clipPath>`);
     const each = 1 - (1 - a) ** (1 / steps);
     let rim = '';
     for (let i = 0; i < steps; i++) rim += `<use href="#${id}" stroke-width="${f(w * (1 - i / steps))}"/>`;
-    return `<g clip-path="${url(clip)}"><use href="#${id}" fill="${fill}"/>${inner}<g fill="none" stroke="${shade}" stroke-opacity="${each.toFixed(3)}" transform="translate(${dx} ${dy})">${rim}</g>${over}</g>`;
-  }
-
-  /** A flat shape with an airbrushed edge, `w` px wide. */
-  feathered(d: string, color: string, a: number, w: number, steps = 7): string {
-    const id = this.next();
-    this.defs.push(`<path id="${id}" d="${d}"/>`);
-    let out = '';
-    for (let i = 0; i < steps; i++) out += `<use href="#${id}" stroke-width="${f(1 + (w * i) / (steps - 1))}"/>`;
-    const each = (1 - (1 - a) ** (1 / steps)).toFixed(3);
-    return `<g fill="${color}" stroke="${color}" fill-opacity="${each}" stroke-opacity="${each}" stroke-linejoin="round">${out}</g>`;
+    let lit = '';
+    for (let i = 1; glow && i <= 3; i++) lit += `<use href="#${id}" stroke-width="${f((w * i) / 7)}"/>`;
+    if (lit) lit = `<g fill="none" stroke="${GLOW}" stroke-opacity="${(glow / 3).toFixed(3)}" transform="translate(${f(-dx * 0.5)} ${f(-dy * 0.5)})">${lit}</g>`;
+    const below = cast ? `<use href="#${id}" fill="${shade}" fill-opacity="${cast}" transform="translate(1 2.4)"/>` : '';
+    return `${below}<g clip-path="${url(clip)}"><use href="#${id}" fill="${fill}"/>${inner}<g fill="none" stroke="${shade}" stroke-opacity="${each.toFixed(3)}" transform="translate(${dx} ${dy})">${rim}</g>${lit}${over}</g>`;
   }
 
   wrap(body: string): string {
@@ -304,11 +305,12 @@ function daisy(p: Paint, x: number, y: number, r: number, turn = 0, petal = '#FF
 const baldDaisy = (x: number, y: number, r: number): string =>
   group(`translate(${x} ${y}) rotate(24)`, `<ellipse cx="${f(-r * 0.66)}" cy="${f(-r * 0.1)}" rx="${f(r * 0.44)}" ry="${f(r * 0.2)}" fill="#FFFFFF"/><ellipse cx="${f(r * 0.3)}" cy="${f(-r * 0.62)}" rx="${f(r * 0.42)}" ry="${f(r * 0.2)}" fill="#F1E6F6" transform="rotate(-64 ${f(r * 0.3)} ${f(-r * 0.62)})"/>` + disc(0, 0, r * 0.36, '#F2A93B') + disc(-r * 0.07, -r * 0.08, r * 0.2, '#FFD56B'));
 
-/** A leaf from its stem end, pointing along `deg`. */
-function leaf(x: number, y: number, len: number, deg: number, lit: string, dim: string, fat = 0.34): string {
+/** A leaf from its stem end, pointing along `deg`: dark at the stem, lit towards the tip. */
+function leaf(p: Paint, x: number, y: number, len: number, deg: number, lit: string, dim: string, fat = 0.34): string {
   const w = len * fat;
   const half = (s: 1 | -1): string => `M0 0C${f(len * 0.18)} ${f(s * w)} ${f(len * 0.64)} ${f(s * w)} ${f(len)} 0Q${f(len * 0.5)} ${f(-w * 0.12)} 0 0Z`;
-  return group(`translate(${f(x)} ${f(y)}) rotate(${f(deg)})`, shape(half(1), dim) + shape(half(-1), lit) + line(`M${f(len * 0.06)} 0Q${f(len * 0.5)} ${f(-w * 0.12)} ${f(len * 0.88)} 0`, lighten(lit, 0.35), Math.max(0.8, len * 0.03), 0.8));
+  const paint = (c: string): string => p.fit(`leaf${c}`, (id) => linear(id, [{ o: 0, c: mix(c, '#2F4A66', 0.45) }, { o: 0.45, c }, { o: 1, c: mix(c, '#FFF0C4', 0.3) }], 0, 0.4, 1, 0.6));
+  return group(`translate(${f(x)} ${f(y)}) rotate(${f(deg)})`, shape(half(1), paint(dim)) + shape(half(-1), paint(lit)) + line(`M${f(len * 0.06)} 0Q${f(len * 0.5)} ${f(-w * 0.12)} ${f(len * 0.88)} 0`, lighten(lit, 0.35), Math.max(0.8, len * 0.02), 0.6));
 }
 
 /** Lavender: a stem with paired little bells. */
@@ -333,8 +335,9 @@ function bouquet(p: Paint): string {
   const front = 'M-14 8C-24 -16 -44 -44 -58 -70L-42 -58L-30 -68L-14 -50L4 -62L18 -46L34 -56L42 -42L58 -50C44 -30 22 -12 14 8Z';
   const tail = 'M-12 2L-28 48L-14 42L-2 52L10 40L25 46L12 2Z';
   const leaves = ([[-20, -70, 62, -150], [-28, -84, 58, -122], [4, -92, 60, -84], [30, -78, 54, -32], [36, -66, 50, -8], [-8, -92, 58, -104]] as const)
-    .map(([x, y, len, deg], i) => leaf(x, y, len, deg, i % 2 ? '#7DB48C' : '#94C79A', i % 2 ? '#4F8A6E' : '#619A78'))
+    .map(([x, y, len, deg], i) => leaf(p, x, y, len, deg, i % 2 ? '#7DB48C' : '#94C79A', i % 2 ? '#4F8A6E' : '#619A78'))
     .join('');
+  const nest = (x: number, y: number, r: number): string => p.dab('#4A2A55', x + 3, y + 5, r * 1.35, r * 1.25, 0.55);
   const stem = 'M34 -66C52 -78 70 -76 74 -58C76 -48 76 -42 74 -34';
   return (
     shape(back, p.lin(ramp(paper.shade, paper.base), 0, 0, 0, -108)) +
@@ -345,14 +348,15 @@ function bouquet(p: Paint): string {
     line('M20 -84C24 -114 32 -132 44 -142', '#5E8F74', 3) +
     baldDaisy(45, -144, 14) +
     line(stem, '#5E8F74', 3.4) +
-    rose(p, -48, -82, 17, PETAL.cream, 20) +
-    rose(p, 47, -74, 19, PETAL.cream, 50, 0.62) +
-    rose(p, -23, -104, 23, PETAL.magenta, 12) +
-    rose(p, 22, -101, 23, PETAL.peach, 40, 0.78) +
+    nest(-48, -82, 17) + rose(p, -48, -82, 17, PETAL.cream, 20) +
+    nest(47, -74, 19) + rose(p, 47, -74, 19, PETAL.cream, 50, 0.62) +
+    nest(-23, -104, 23) + rose(p, -23, -104, 23, PETAL.magenta, 12) +
+    nest(22, -101, 23) + rose(p, 22, -101, 23, PETAL.peach, 40, 0.78) +
     daisy(p, -46, -112, 15, 8) +
     daisy(p, -4, -128, 14, 30) +
-    rose(p, 2, -80, 25, PETAL.coral, 0, 0.92) +
+    nest(2, -80, 25) + rose(p, 2, -80, 25, PETAL.coral, 0, 0.92) +
     daisy(p, 74, -26, 14, 160, '#FFF9F0', '#DFCBDF') +
+    p.dab('#4A2A55', 2, -56, 52, 14, 0.4) +
     p.form(front, p.lin(ramp(paper.light, paper.base, paper.shade), -50, -50, 44, -10), paper.deep, {
       w: 16,
       a: 0.4,
@@ -403,10 +407,10 @@ function theoEye(p: Paint, s: EyeSpot, mood: Mood): string {
   const opening = `${curve(upper, 1)}${flow(lower, 1)}Z`;
   const lash = '#2A1512';
 
-  // Iris: dark at the top, lit amber from below, looking left.
+  // Iris: dark at the top, lit amber from below, looking left and down at her.
   const r = 37;
-  const ix = s.x - 11;
-  const iy = s.y + (soft ? -9 : -2);
+  const ix = s.x - 13;
+  const iy = s.y + (soft ? -4 : 0);
   const ball =
     disc(ix, iy, r, p.lin([{ o: 0, c: '#2B130B' }, { o: 0.4, c: '#64351A' }, { o: 0.72, c: '#B06C30' }, { o: 1, c: '#E0A152' }], ix, iy - r, ix, iy + r)) +
     p.dab('#FFCF7E', ix, iy + r * 0.52, r * 0.62, r * 0.42, soft ? 0.95 : 0.7) +
@@ -425,12 +429,14 @@ function theoEye(p: Paint, s: EyeSpot, mood: Mood): string {
   const shade = group('translate(0 4)', line(curve(upper, 1), '#5A3A3E', 14, 0.3) + line(curve(upper, 1), '#3A2024', 7, 0.35));
 
   return (
-    p.dab(SKIN.shade, s.x, s.y - 38, s.w * 0.74, 34, 0.55) +
+    p.dab(SKIN.shade, s.x, s.y - 34, s.w * 0.78, 40, 0.7) +
+    p.dab(SKIN.dusk, s.x - s.dir * 44, s.y - 22, 34, 40, 0.4) +
     p.dab(SKIN.highlight, s.x + s.dir * 8, s.y - 56, s.w * 0.4, 10, 0.4) +
-    shape(opening, '#FFFAF4') +
-    p.clip(opening, `${p.dab('#B98B8B', s.x, s.y + 34, s.w * 0.7, 26, 0.45)}${ball}${shade}${lights}`) +
+    p.clip(opening, `${shape(opening, p.lin([{ o: 0, c: '#CDB2B8' }, { o: 0.45, c: '#FBF1EA' }, { o: 1, c: '#FFF9F2' }], 0, s.y - 46, 0, s.y + 20))}${p.dab('#A9747A', outer[0], s.y + 4, 30, 40, 0.55)}${p.dab('#A9747A', inner[0], s.y + 8, 26, 34, 0.55)}${ball}${shade}${lights}`) +
+    line(curve(lower, 1), mix(SKIN.light, '#FFE9DC', 0.4), 3, 0.7) +
     shape(wisp(fold), SKIN.deep, 0.6) +
-    shape(wisp(under), mix(SKIN.deep, SKIN.blush, 0.3), soft ? 0.62 : 0.26) +
+    p.dab(SKIN.shade, s.x, s.y + (soft ? 34 : 50), s.w * 0.5, 13, 0.6) +
+    shape(wisp(under), mix(SKIN.deep, SKIN.blush, 0.3), soft ? 0.42 : 0.2) +
     (soft ? p.dab(SKIN.highlight, s.x, s.y + 20, s.w * 0.4, 7, 0.6) : '') +
     shape(lid, lash)
   );
@@ -466,26 +472,23 @@ function nose(p: Paint): string {
   );
 }
 
-/** Three days without a razor, then five careless minutes with one: a soft trimmed stubble. */
+/** Three days without a razor, then five careless minutes with one: soft at the edges, hairs in the middle. */
 function stubble(p: Paint): string {
-  const tone = mix(HAIR.shade, SKIN.deep, 0.68);
-  const jaw: Node[] = [[202, 20, 6], [192, 110, 15], [168, 196, 30], [112, 262, 44], [40, 292, 42], [-28, 298, 40], [-92, 286, 40], [-142, 238, 34], [-176, 176, 22], [-190, 96, 10], [-198, 20, 4]];
-  const lip: Node[] = [[-104, 196, 6], [-78, 172, 12], [-30, 164, 14], [18, 172, 12], [50, 194, 6]];
+  const tone = mix(HAIR.shade, SKIN.deep, 0.5);
+  const jaw: Node[] = [[206, -10, 14], [194, 100, 24], [170, 190, 36], [114, 258, 50], [42, 290, 50], [-28, 296, 48], [-92, 284, 46], [-144, 236, 38], [-178, 172, 26], [-192, 92, 17], [-200, -10, 10]];
+  const lip: Node[] = [[-106, 196, 10], [-78, 174, 15], [-30, 164, 16], [18, 172, 15], [50, 192, 10]];
   const rnd = seeded(31);
-  const soft = (nodes: Node[], a: number, w: number): string =>
-    p.feathered(wisp(nodes.map(([x, y, half]): Node => [x, y, half * 0.72])), tone, a, w);
-  let dots = '';
-  const spine = along(jaw, 0.03, 0.97, 60);
-  for (let i = 0; i < 190; i++) {
-    const [x, y, w] = spine[Math.floor(rnd(0, 61))] as Node;
-    dots += `M${Math.round(x + rnd(-0.9, 0.9) * w)} ${Math.round(y + rnd(-0.9, 0.9) * w)}l${Math.round(rnd(-2, 2))} 5`;
-  }
-  const over = along(lip, 0, 1, 20);
-  for (let i = 0; i < 50; i++) {
-    const [x, y, w] = over[Math.floor(rnd(0, 21))] as Node;
-    dots += `M${Math.round(x)} ${Math.round(y + rnd(-0.8, 0.8) * w)}l${Math.round(rnd(-2, 2))} 5`;
-  }
-  return p.clip(FACE, soft(jaw, 0.42, 46) + soft(lip, 0.18, 14) + p.dab(tone, MID, 258, 26, 16, 0.3) + line(dots, tone, 2.4, 0.32));
+  const soft = (nodes: Node[], count: number, k: number, a: number): string => along(nodes, 0, 1, count).map(([x, y, w]) => p.dab(tone, x, y, w * k, w * k, a)).join('');
+  const hairs = (nodes: Node[], count: number, k: number): string => {
+    const spine = along(nodes, 0.12, 0.88, 60);
+    let d = '';
+    for (let i = 0; i < count; i++) {
+      const [x, y, w] = spine[Math.floor(rnd(0, 61))] as Node;
+      d += `M${Math.round(x + (rnd(-1, 1) + rnd(-1, 1)) * w * k)} ${Math.round(y + (rnd(-1, 1) + rnd(-1, 1)) * w * k)}l${Math.round((x - MID) * 0.012 + rnd(-1.5, 1.5))} ${Math.round(rnd(5, 8))}`;
+    }
+    return d;
+  };
+  return p.clip(FACE, soft(jaw, 17, 2, 0.32) + soft(lip, 8, 1.7, 0.18) + p.dab(tone, MID, 262, 34, 22, 0.35) + line(hairs(jaw, 210, 0.52) + hairs(lip, 50, 0.5), HAIR.shade, 1.9, 0.28));
 }
 
 function mouth(p: Paint, mood: Mood): string {
@@ -508,11 +511,13 @@ function mouth(p: Paint, mood: Mood): string {
   const hole = `${curve(top)}${flow(bottom)}Z`;
   const teeth = `${curve(top)}L52 190${flow([[52, 190], [14, 220], [-34, 226], [-80, 220], [-114, 194]])}Z`;
   return (
-    p.dab(SKIN.shade, -30, 268, 50, 10, 0.55) +
+    p.dab(SKIN.deep, -30, 268, 58, 12, 0.4) +
+    p.dab(SKIN.shade, 72, 176, 26, 34, 0.7) +
+    p.dab(SKIN.shade, -132, 180, 22, 32, 0.6) +
     shape(wisp(top.map(([x, y], i): Node => [x, y - 2, 1.5 + 5.6 * Math.sin((i / 10) * Math.PI) ** 0.7 - (i === 5 ? 1.4 : 0)])), SKIN.lip) +
     shape(wisp(bottom.map(([x, y], i): Node => [x, y + 1, 1 + 8 * Math.sin((i / 16) * Math.PI) ** 1.6])), p.lin([{ o: 0, c: SKIN.lipDeep }, { o: 0.6, c: SKIN.lip }, { o: 1, c: mix(SKIN.lip, SKIN.light, 0.35) }], 0, 180, 0, 257)) +
     shape(hole, p.lin([{ o: 0, c: '#5B1E22' }, { o: 1, c: '#8A3033' }], 0, 176, 0, 249)) +
-    p.clip(hole, disc(-32, 262, 52, '#E8737A', 1, 28) + shape(teeth, p.lin([{ o: 0, c: '#EFE3E0' }, { o: 0.35, c: '#FFFFFF' }, { o: 1, c: '#FFFFFF' }], 0, 180, 0, 222)) + line(curve(top.map(([x, y]): Xy => [x, y + 3])), '#7A2A2C', 5, 0.25)) +
+    p.clip(hole, disc(-32, 262, 52, '#E8737A', 1, 28) + shape(teeth, p.lin([{ o: 0, c: '#D9C2C0' }, { o: 0.4, c: '#FFF8F1' }, { o: 1, c: '#FFFDF8' }], 0, 180, 0, 222)) + p.dab('#8F4A4C', 58, 186, 38, 34, 0.7) + p.dab('#8F4A4C', -118, 190, 32, 34, 0.6) + line(curve(top.map(([x, y]): Xy => [x, y + 3])), '#7A2A2C', 5, 0.25)) +
     p.dab('#FFE3D0', -40, 252, 24, 4, 0.8) +
     shape(wisp([[62, 150, 0], [78, 166, 3.4], [74, 188, 0]]), SKIN.deep, 0.62) +
     shape(wisp([[-124, 156, 0], [-137, 171, 2.8], [-132, 190, 0]]), SKIN.deep, 0.52)
@@ -555,11 +560,13 @@ function tuft(p: Paint): string {
   );
 }
 
-/** Dark waves pushed over from a side part, short at the sides. */
+/** Dark waves pushed over from a side part, short at the sides, warm where the lamp catches them. */
 function theoHair(p: Paint): string {
   const cap = 'M-200 30C-210 -10 -224 -80 -222 -160C-220 -290 -128 -380 10 -386C130 -390 216 -318 230 -204C238 -132 224 -60 212 26L200 48L194 -20C200 -80 190 -130 162 -166C104 -204 40 -212 -20 -206C-84 -200 -146 -182 -172 -140C-186 -104 -190 -64 -192 6Z';
+  const crown = 'M-222 -160C-224 -300 -130 -420 0 -424C130 -420 240 -330 240 -190L214 -60L170 -160C100 -210 -40 -214 -120 -170L-196 -110Z';
   return (
-    shape(cap, HAIR.deep) +
+    p.clip(FACE, p.dab(HAIR.shade, 120, -186, 120, 44, 0.45, 14) + p.dab(HAIR.shade, 204, -60, 22, 90, 0.7) + p.dab(HAIR.shade, -200, -40, 18, 80, 0.6)) +
+    shape(cap, p.lin([{ o: 0, c: mix(HAIR.shade, HAIR.base, 0.5) }, { o: 0.5, c: HAIR.shade }, { o: 1, c: HAIR.deep }], -180, -300, 200, -60)) +
     lock(p, [[-206, -166, 12], [-210, -90, 13], [-203, -24, 9], [-196, 34, 0]], 0) +
     lock(p, [[222, -170, 14], [219, -86, 14], [210, -14, 10], [201, 52, 0]], 0) +
     tuft(p) +
@@ -570,11 +577,15 @@ function theoHair(p: Paint): string {
     lock(p, [[116, -314, 14], [28, -362, 46], [-80, -354, 54], [-166, -282, 40], [-200, -200, 22], [-178, -140, 0]], 1) +
     lock(p, [[116, -306, 10], [162, -264, 28], [194, -206, 26], [206, -144, 15], [198, -92, 0]], 1) +
     lock(p, [[112, -306, 12], [34, -324, 44], [-58, -302, 50], [-134, -240, 34], [-154, -180, 17], [-124, -140, 0]], 2) +
+    lock(p, [[112, -296, 10], [150, -250, 24], [180, -196, 22], [190, -140, 12], [172, -98, 0]], 1) +
+    lock(p, [[106, -296, 8], [112, -250, 20], [118, -206, 19], [138, -168, 11], [164, -150, 0]], 2) +
     lock(p, [[108, -298, 10], [50, -286, 32], [-14, -254, 36], [-70, -206, 23], [-78, -160, 11], [-48, -134, 0]], 1) +
     lock(p, [[102, -296, 8], [74, -252, 20], [36, -218, 20], [14, -180, 13], [36, -148, 0]], 2) +
+    p.clip(crown, p.dab('#C97C42', -104, -322, 130, 34, 0.42, -40) + p.dab('#C97C42', -40, -262, 90, 22, 0.3, -36) + p.dab(HAIR.deep, 196, -250, 80, 130, 0.45) + p.dab(HAIR.deep, 110, -300, 44, 30, 0.6)) +
     // The leaf, wedged in the tuft.
+    p.dab(HAIR.deep, 176, -352, 60, 50, 0.6) +
     line('M150 -330L166 -358', '#8A6B3A', 6) +
-    leaf(162, -352, 150, -74, '#B5DB74', '#77AE4E', 0.42)
+    leaf(p, 162, -352, 150, -74, '#B5DB74', '#77AE4E', 0.42)
   );
 }
 
@@ -601,34 +612,39 @@ function plaster(p: Paint): string {
   );
 }
 
-/** His whole head. Smitten, it tips towards her. */
+/** His whole head, around the middle of his neck line. Smitten, it tips towards her. */
 function head(p: Paint, mood: Mood): string {
   const soft = mood === 'smitten';
-  const skin = p.rad([{ o: 0, c: mix(SKIN.light, SKIN.highlight, 0.25) }, { o: 0.4, c: SKIN.light }, { o: 0.72, c: SKIN.base }, { o: 1, c: mix(SKIN.base, SKIN.shade, 0.55) }], -74, 10, 350);
+  const skin = p.rad([{ o: 0, c: mix(SKIN.light, SKIN.highlight, 0.3) }, { o: 0.36, c: SKIN.light }, { o: 0.68, c: SKIN.base }, { o: 1, c: SKIN.shade }], -84, 0, 350);
   const modelling =
-    p.dab(SKIN.shade, 0, -176, 220, 62, 0.8) +
-    p.dab(SKIN.highlight, -60, -112, 90, 30, 0.35) +
-    p.dab(SKIN.shade, 164, 164, 74, 34, 0.7, -62) +
-    p.dab(SKIN.shade, -168, 150, 58, 24, 0.5, 66) +
-    p.dab(SKIN.highlight, -136, 78, 56, 30, 0.6, -18) +
-    p.dab(SKIN.light, 112, 84, 62, 34, 0.75, 18) +
-    p.dab(SKIN.light, MID - 6, 286, 54, 26, 0.75);
+    p.dab(SKIN.shade, 0, -176, 230, 72, 0.85) +
+    p.dab(SKIN.dusk, 60, -196, 170, 44, 0.45) +
+    p.dab(SKIN.highlight, -66, -106, 84, 30, 0.4) +
+    p.dab(SKIN.shade, 196, -20, 60, 170, 0.75) +
+    p.dab(SKIN.dusk, 176, 176, 88, 60, 0.55, -58) +
+    p.dab(SKIN.shade, -172, 160, 62, 30, 0.5, 66) +
+    p.dab(SKIN.highlight, -138, 72, 58, 30, 0.65, -18) +
+    p.dab(SKIN.light, 112, 74, 62, 32, 0.8, 18) +
+    p.dab(SKIN.light, MID - 6, 286, 54, 26, 0.6);
   const flush = p.clip(
     FACE,
-    p.dab(SKIN.blush, -138, 104, soft ? 72 : 54, soft ? 46 : 32, soft ? 0.9 : 0.5) +
-    p.dab(SKIN.blush, 118, 108, soft ? 84 : 62, soft ? 50 : 34, soft ? 0.9 : 0.45) +
-    p.dab(SKIN.blush, -30, 92, 90, 32, soft ? 0.5 : 0.25),
+    p.dab(SKIN.blush, -138, 100, soft ? 88 : 66, soft ? 54 : 38, soft ? 0.62 : 0.34, -12) +
+      p.dab(SKIN.blush, 122, 104, soft ? 104 : 76, soft ? 58 : 40, soft ? 0.62 : 0.32, 12) +
+      p.dab(SKIN.blush, -36, 100, 80, 30, soft ? 0.4 : 0.2) +
+      // Lamplight down one cheek, the evening sky down the other.
+      p.dab(GLOW, -206, 30, 26, 150, 0.6) +
+      p.dab('#C79AC8', 216, 70, 20, 130, 0.55),
   );
   const brows = soft
-    ? brow(p, [[24, -96, 12.5], [76, -112, 15], [126, -104, 12], [170, -74, 2]]) + brow(p, [[-74, -96, 12], [-114, -112, 14], [-152, -102, 11], [-184, -74, 2]])
-    : brow(p, [[24, -112, 13.5], [76, -108, 15.5], [124, -86, 12], [164, -54, 2]]) + brow(p, [[-74, -112, 13], [-116, -106, 14.5], [-154, -84, 11], [-184, -54, 2]]);
+    ? brow(p, [[26, -98, 9], [76, -114, 14.5], [126, -106, 11.5], [170, -76, 1.5]]) + brow(p, [[-76, -98, 9], [-114, -114, 13.5], [-152, -104, 10.5], [-184, -76, 1.5]])
+    : brow(p, [[26, -114, 9.5], [76, -108, 15], [124, -86, 11.5], [164, -54, 1.5]]) + brow(p, [[-76, -114, 9.5], [-116, -106, 14], [-154, -84, 10.5], [-184, -54, 1.5]]);
   const drop = soft
     ? ''
     : shape('M178 -46C194 -20 205 -8 205 10C205 26 193 36 178 36C163 36 151 26 151 10C151 -8 162 -20 178 -46Z', p.lin(ramp('#E3F6FF', '#74C2EE'), 164, -34, 194, 36)) + disc(168, 10, 5.4, '#FFFFFF', 0.95, 9);
   return group(
-    `translate(${THEO.x} 214) rotate(${soft ? -5 : 2} 0 90) scale(0.288)`,
+    soft ? 'translate(-7 229) rotate(-8 0 90) scale(0.288)' : 'translate(0 225) rotate(2 0 90) scale(0.288)',
     ears(p) +
-      p.form(FACE, skin, SKIN.shade, { w: 92, a: 0.66, dx: -20, dy: -14, steps: 14, inner: modelling }) +
+      p.form(FACE, skin, SKIN.shade, { w: 96, a: 0.6, dx: -22, dy: -14, steps: 14, inner: modelling }) +
       stubble(p) +
       flush +
       EYES.map((e) => theoEye(p, e, mood)).join('') +
@@ -646,7 +662,7 @@ function head(p: Paint, mood: Mood): string {
 /** Knit stitches: one swatch of little Vs, laid over a box, to be clipped by the garment. */
 function stitches(p: Paint, x: number, y: number, w: number, h: number): string {
   const row = `${'l4.5 5l4.5-5'.repeat(10)}m-90 9`;
-  const swatch = p.once('swatch', (id) => `<path id="${id}" d="M0 0${row.repeat(12)}" fill="none" stroke="${WOOL.deep}" stroke-width="1.5" stroke-opacity="0.26" stroke-linecap="round"/>`);
+  const swatch = p.once('swatch', (id) => `<path id="${id}" d="M0 0${row.repeat(12)}" fill="none" stroke="${WOOL.deep}" stroke-width="1.5" stroke-opacity="0.2" stroke-linecap="round"/>`);
   let tiles = '';
   for (let dy = 0; dy < h; dy += 108) for (let dx = 0; dx < w; dx += 90) tiles += `<use href="#${swatch}" x="${f(x + dx)}" y="${f(y + dy)}"/>`;
   return tiles;
@@ -659,9 +675,8 @@ function ribs(a: Xy, b: Xy, depth: Xy, count: number): string {
   return line(d, WOOL.deep, 1.8, 0.4);
 }
 
-/** Part of a sleeve: a soft knitted tube, with a ribbed cuff if it ends at the wrist. */
-function sleeve(p: Paint, nodes: readonly Node[], extra = '', cuffed = true): string {
-  const d = tube(along(nodes, 0, 1, nodes.length * 2));
+/** Part of a sleeve: a soft knitted tube with a lit top and a dark underside, and a ribbed cuff if it ends at the wrist. */
+function sleeve(p: Paint, nodes: readonly Node[], cuffed = true): string {
   const xs = nodes.map((q) => q[0]);
   const ys = nodes.map((q) => q[1]);
   const [x0, x1, y0, y1] = [Math.min(...xs) - 26, Math.max(...xs) + 26, Math.min(...ys) - 26, Math.max(...ys) + 26];
@@ -669,49 +684,67 @@ function sleeve(p: Paint, nodes: readonly Node[], extra = '', cuffed = true): st
   const len = Math.hypot(w1[0] - w0[0], w1[1] - w0[1]) || 1;
   const [ux, uy] = [(w1[0] - w0[0]) / len, (w1[1] - w0[1]) / len];
   const h = w1[2] + 2.5;
+  // The round end of a cuffed sleeve stays inside its cuff.
+  const spine: readonly Node[] = cuffed ? [...nodes.slice(0, -1), [w1[0] - ux * w1[2], w1[1] - uy * w1[2], w1[2]]] : nodes;
+  const d = tube(along(spine, 0, 1, nodes.length * 2));
   // The cuff: a slightly fatter band around the last bit of the sleeve.
   const c0: Xy = [w1[0] - ux * 13, w1[1] - uy * 13];
   const c1: Xy = [w1[0] + ux * 6, w1[1] + uy * 6];
   const corner = (c: Xy, s: 1 | -1): Xy => [c[0] + uy * h * s, c[1] - ux * h * s];
   const cuff = `M${xy(corner(c0, 1))}L${xy(corner(c1, 1))}Q${xy([c1[0] + ux * 5, c1[1] + uy * 5])} ${xy(corner(c1, -1))}L${xy(corner(c0, -1))}Q${xy([c0[0] - ux * 2, c0[1] - uy * 2])} ${xy(corner(c0, 1))}Z`;
+  const paint = along(nodes, 0.04, 0.96, 5)
+    .map(([x, y, w]) => p.dab(WOOL.light, x - w * 0.34, y - w * 0.42, w * 0.9, w * 0.95, 0.42) + p.dab(WOOL.dusk, x + w * 0.62, y + w * 0.6, w * 0.85, w * 0.95, 0.42))
+    .join('');
+  // Knit bunches up where the arm bends.
+  const [bx, by, bw] = nodes[Math.floor(nodes.length / 2)] as Node;
+  const bend = nodes.length < 3 ? '' : shape(creases([[bx + bw, by - bw * 0.6, bx - bw * 0.5, by - bw * 0.1, 3], [bx + bw, by + bw * 0.1, bx - bw * 0.4, by + bw * 0.4, 3]], 2.2), WOOL.deep, 0.35);
   return (
-    p.form(d, WOOL.base, WOOL.shade, { w: 24, a: 0.8, dx: -6, dy: -5, inner: stitches(p, x0, y0, x1 - x0, y1 - y0) }) +
-    shape(tube(along(nodes, 0.08, 0.86, 8).map((n, i, all): Node => {
-      const s = ux * 0.3 - uy > 0 ? 1 : -1;
-      const [x, y] = beside(all, 0.5 * s)[i] as Xy;
-      return [x, y, n[2] * 0.2 * Math.sin((i / 8) * Math.PI)];
-    })), WOOL.light, 0.4) +
-    (extra ? p.clip(d, extra) : '') +
-    (cuffed ? p.form(cuff, WOOL.base, WOOL.shade, { w: 10, a: 0.6, dx: -2, dy: -2, inner: ribs(corner(c0, 1), corner(c0, -1), [ux * 24, uy * 24], 7) }) : '')
+    p.form(d, WOOL.base, WOOL.shade, { w: 26, a: 0.75, dx: -6, dy: -5, glow: 0.5, inner: stitches(p, x0, y0, x1 - x0, y1 - y0) + paint + bend }) +
+    (cuffed ? p.form(cuff, WOOL.base, WOOL.shade, { w: 10, a: 0.65, dx: -2, dy: -2, glow: 0.4, inner: ribs(corner(c0, 1), corner(c0, -1), [ux * 24, uy * 24], 7) }) : '')
   );
 }
 
-/** This morning's coffee, soaked in: a dark blot with a paler middle and a spray of drops. */
-function stain(p: Paint, x: number, y: number, k = 1, deg = 0): string {
-  const blot = 'M-27 -2C-29 -12 -16 -13 -9 -12C-3 -17 7 -13 14 -13C27 -15 33 -3 25 3C21 7 23 13 12 13C4 14 1 9 -6 12C-14 16 -22 10 -20 5C-25 4 -27 2 -27 -2Z';
-  const drops = [[35, -10, 3.8], [40, 1, 2.2], [31, 11, 2.8], [-34, -10, 2.6], [-31, 9, 3.6], [4, 20, 3], [-9, -21, 2.4]].map(([dx, dy, r]) => disc(dx ?? 0, dy ?? 0, r ?? 0, COFFEE, 0.8)).join('');
-  return group(
-    `translate(${x} ${y}) rotate(${deg}) scale(${k})`,
-    p.dab(COFFEE, 0, 0, 44, 28, 0.4) + shape(blot, COFFEE, 0.64) + line(blot, darken(COFFEE, 0.3), 1.8, 0.4) + p.dab('#B87A48', -2, -2, 20, 9, 0.75) + drops,
-  );
+/** This morning's coffee, all down his front: a soaked blot, two runs and a spray of drops. */
+function stain(p: Paint): string {
+  const blot = 'M-22 -4C-25 -15 -13 -20 -6 -17C-1 -24 11 -21 14 -14C24 -16 28 -4 22 2C24 9 17 13 12 11C12 22 11 33 8 39C5 43 2 40 2 35C2 27 1 19 -2 13C-6 14 -8 13 -9 11C-10 16 -11 21 -13 23C-16 25 -17 20 -17 11C-23 8 -25 1 -22 -4Z';
+  const drops = [[29, -17, 3], [34, -6, 1.8], [-29, -14, 2.2], [-26, 18, 2.6], [22, 26, 2.2], [3, -30, 2.4], [-13, 34, 1.9]].map(([dx, dy, r]) => disc(dx ?? 0, dy ?? 0, r ?? 0, COFFEE, 0.62)).join('');
+  return p.dab(COFFEE, 0, 0, 40, 36, 0.3) + shape(blot, p.lin(ramp('#8A5732', COFFEE), 0, -20, 0, 36), 0.72) + line(blot, darken(COFFEE, 0.2), 2, 0.45) + p.dab('#C08F62', -2, -4, 17, 9, 0.7) + drops;
 }
 
+/** Soft old jeans: creased at the hip, faded on the knees, stacked and turned up at the ankle. */
 function trousers(p: Paint): string {
-  const left = 'M-80 632C-86 712 -82 790 -76 868C-73 920 -72 970 -72 1010L-20 1012C-16 950 -12 850 -2 716L4 632Z';
-  const right = 'M82 632C88 712 84 790 77 868C74 920 73 970 72 1010L20 1012C18 950 14 850 2 716L-6 632Z';
-  const cloth = (x0: number, x1: number): string => p.lin(ramp(mix(DENIM.base, DENIM.light, 0.35), DENIM.base, mix(DENIM.base, DENIM.shade, 0.5)), x0, 0, x1, 0);
+  const left = 'M-80 632C-87 712 -84 780 -80 836C-81 868 -75 920 -73 966C-72 984 -72 998 -72 1010L-20 1012C-18 950 -15 900 -14 850C-10 800 -5 760 -2 716L4 632Z';
+  const right = 'M82 632C89 712 87 780 84 836C84 868 76 920 74 966C73 984 73 998 73 1010L20 1012C19 950 18 900 18 850C14 800 6 760 2 716L-6 632Z';
+  const cloth = (x0: number, x1: number, lit: number): string => p.lin(ramp(mix(DENIM.base, DENIM.light, lit), DENIM.base, mix(DENIM.base, DENIM.shade, 0.7)), x0, 0, x1, 0);
   const cuff = (x: number): string => {
     const d = `M${x - 30} 1002Q${x} 1009 ${x + 30} 1002L${x + 31} 1026Q${x} 1035 ${x - 31} 1026Z`;
-    return p.form(d, p.lin(ramp(lighten(DENIM.light, 0.32), DENIM.light, DENIM.base), x - 30, 0, x + 30, 0), DENIM.shade, { w: 10, a: 0.5, dx: -2, dy: -2, over: line(`M${x - 30} 1008Q${x} 1015 ${x + 30} 1008`, '#FFFFFF', 1.4, 0.5) });
+    return p.form(d, p.lin(ramp(lighten(DENIM.light, 0.32), DENIM.light, DENIM.base), x - 30, 0, x + 30, 0), DENIM.shade, { w: 12, a: 0.6, dx: -3, dy: -2, over: line(`M${x - 30} 1008Q${x} 1015 ${x + 30} 1008`, '#FFFFFF', 1.4, 0.5) });
   };
+  /** Everything both legs share, around the middle of a leg: faded thigh and knee, hollows below, stacks at the ankle. */
+  const wear = (x: number, k: number): string =>
+    p.dab(DENIM.light, x - 8, 740, 20, 110, 0.6 * k) +
+    p.dab(lighten(DENIM.light, 0.25), x - 6, 846, 24, 40, 0.75 * k) +
+    p.dab(DENIM.light, x - 10, 940, 13, 56, 0.5 * k) +
+    p.dab(DENIM.deep, x + 4, 898, 32, 13, 0.55, -6) +
+    p.dab(DENIM.deep, x + 2, 918, 26, 8, 0.4, 8) +
+    p.dab(DENIM.deep, x, 974, 30, 8, 0.5, -7) +
+    p.dab(lighten(DENIM.light, 0.1), x - 6, 962, 22, 6, 0.6 * k, -7) +
+    p.dab(DENIM.deep, x, 995, 30, 9, 0.6, 5) +
+    shape(creases([[x - 30, 884, x + 20, 892, 8], [x + 28, 908, x - 12, 902, 5], [x - 28, 978, x + 18, 984, 7], [x + 26, 990, x - 14, 996, 5]], 1.5), DENIM.deep, 0.38);
+  const hip = p.dab(DUSK, 0, 640, 110, 44, 0.7);
   return (
-    p.form(right, cloth(0, 82), DENIM.deep, {
-      w: 38, a: 0.62, dx: -8, dy: 0, steps: 12,
-      inner: p.dab(DENIM.light, 40, 860, 22, 70, 0.5) + shape(creases([[8, 690, 58, 704, 7], [16, 878, 72, 886, 9], [22, 900, 60, 902, 6], [74, 912, 40, 918, 4], [24, 978, 68, 984, 8], [70, 996, 34, 992, 5]], 2.4), DENIM.deep, 0.55),
+    p.form(right, cloth(0, 86, 0.25), DENIM.deep, {
+      w: 40, a: 0.66, dx: -9, dy: 0, steps: 12,
+      inner:
+        wear(46, 0.75) + p.dab(DUSK, 8, 850, 20, 170, 0.4) +
+        p.dab(DENIM.deep, 34, 696, 34, 8, 0.6, 22) + p.dab(DENIM.deep, 24, 716, 26, 8, 0.55, 42) + p.dab(DENIM.light, 38, 712, 26, 7, 0.45, 24) + shape(creases([[4, 678, 50, 700, 7], [6, 696, 34, 722, 6]], 1.5), DENIM.deep, 0.35) + hip,
+      over: line('M74 640C80 720 78 800 74 850C72 910 66 960 66 1004', DENIM.deep, 1.6, 0.4),
     }) +
-    p.form(left, cloth(-82, 0), DENIM.deep, {
-      w: 38, a: 0.6, dx: -8, dy: 0, steps: 12,
-      inner: p.dab(DENIM.light, -52, 850, 24, 90, 0.75) + shape(creases([[-8, 690, -62, 702, 7], [-74, 880, -18, 884, 9], [-62, 904, -26, 900, 6], [-16, 914, -52, 920, 4], [-70, 980, -24, 984, 8], [-22, 998, -58, 994, 5]], 2.4), DENIM.deep, 0.55),
+    p.form(left, cloth(-84, 0, 0.6), DENIM.deep, {
+      w: 40, a: 0.6, dx: -9, dy: 0, steps: 12,
+      inner:
+        wear(-46, 1) + p.dab(DUSK, -4, 830, 18, 190, 0.45) +
+        p.dab(DENIM.deep, -36, 696, 36, 8, 0.6, -22) + p.dab(DENIM.deep, -26, 716, 28, 8, 0.55, -42) + p.dab(DENIM.light, -40, 712, 28, 7, 0.6, -24) + shape(creases([[-4, 678, -54, 700, 7], [-6, 696, -38, 724, 7]], 1.5), DENIM.deep, 0.35) + hip,
     }) +
     cuff(-46) +
     cuff(46)
@@ -753,17 +786,25 @@ function shirt(p: Paint): string {
   const button = ([x, y]: Xy): string => disc(x + 0.8, y + 1.2, 5, SHIRT.deep, 0.7) + disc(x, y, 4.6, SHIRT.button) + disc(x - 1.4, y - 1.5, 1.5, '#FFFFFF', 0.8);
   let stripes = '';
   for (let x = -70; x <= 70; x += 13) stripes += `M${x} 330C${x + 4} 440 ${x - 3} 560 ${x} 700`;
-  // The cloth pulls away from every button.
-  const pull = (x: number, y: number, len: number, deg: number, a: number): string => p.dab(SHIRT.deep, x, y, len, 3.4, a, deg);
-  const pucker = buttons.map(([x, y]) => pull(x + 21, y - 8, 19, -18, 0.45) + pull(x + 18, y + 12, 15, 26, 0.36) + p.dab('#FFFFFF', x + 21, y + 2, 16, 5, 0.8)).join('');
-  const tug = [448, 502, 556, 612].map((y) => pull(-32, y, 24, 12, 0.6)).join('');
+  // The cloth pulls away from every button that is in the wrong hole.
+  const pucker = buttons
+    .map(([x, y]) =>
+      p.dab(SHIRT.deep, x + 26, y - 9, 28, 7, 0.42, -20) + p.dab(SHIRT.deep, x + 24, y + 15, 24, 6, 0.36, 28) + p.dab('#FFFFFF', x + 26, y + 3, 24, 8, 0.9) +
+      shape(creases([[x + 7, y - 2, x + 44, y - 17, -2], [x + 7, y + 4, x + 38, y + 21, 2]], 1.5), SHIRT.deep, 0.38))
+    .join('');
+  const tug = [448, 502, 556, 612].map((y) => p.dab(SHIRT.deep, -34, y, 28, 8, 0.5, 14) + shape(creases([[-12, y + 6, -50, y - 6, 2]], 1.5), SHIRT.deep, 0.38)).join('');
   return (
-    p.form(under, mix(SHIRT.base, SHIRT.shade, 0.35), SHIRT.deep, { w: 20, a: 0.5, dx: 6, dy: -4, inner: line(stripes, '#9FB1DE', 2.4, 0.55) + tug + disc(-24, 660, 4.4, SHIRT.button) + disc(-25.4, 658.5, 1.4, '#FFFFFF', 0.8) }) +
+    p.form(under, mix(SHIRT.base, SHIRT.shade, 0.35), SHIRT.deep, {
+      w: 22, a: 0.55, dx: 6, dy: -4,
+      inner: line(stripes, '#9FB1DE', 2.4, 0.5) + tug + p.dab(DUSK, -58, 500, 16, 180, 0.4) + p.dab(DUSK, -8, 520, 9, 170, 0.35) + disc(-24, 660, 4.4, SHIRT.button) + disc(-25.4, 658.5, 1.4, '#FFFFFF', 0.8),
+    }) +
     group('translate(-3 3)', shape(over, SHIRT.deep, 0.4)) +
-    p.form(over, p.lin(ramp(SHIRT.light, SHIRT.base, mix(SHIRT.base, SHIRT.shade, 0.6)), -20, 0, 62, 0), SHIRT.shade, {
-      w: 16, a: 0.6, dx: -3, dy: -3,
-      inner: group('translate(5 0) rotate(1.5 0 340)', line(stripes, '#A9BBE6', 2.4, 0.6)) + pucker,
-      over: line('M4 380C8 440 2 560 2 650', SHIRT.shade, 1.4, 0.6),
+    p.form(over, p.lin(ramp(SHIRT.light, SHIRT.base, mix(SHIRT.base, SHIRT.shade, 0.7)), -20, 0, 62, 0), SHIRT.shade, {
+      w: 18, a: 0.6, dx: -3, dy: -3, glow: 0.5,
+      inner:
+        group('translate(5 0) rotate(1.5 0 340)', line(stripes, '#A9BBE6', 2.4, 0.55)) + pucker + p.dab(DUSK, 58, 520, 16, 190, 0.42) + p.dab(DUSK, 10, 378, 60, 26, 0.38) + p.dab(SHIRT.deep, 24, 656, 40, 14, 0.5) +
+        group('translate(27 588) rotate(-6) scale(0.98)', stain(p)),
+      over: line('M4 380C8 440 2 560 2 650', SHIRT.shade, 1.4, 0.5),
     }) +
     buttons.map(button).join('') +
     // An empty buttonhole at the top with nothing to do.
@@ -772,9 +813,13 @@ function shirt(p: Paint): string {
 }
 
 function collar(p: Paint): string {
-  const wing = (d: string, dx: number): string => group('translate(1.5 4)', shape(d, SHIRT.deep, 0.35)) + p.form(d, p.lin(ramp(SHIRT.light, SHIRT.base), 0, 336, 0, 410), SHIRT.shade, { w: 9, a: 0.55, dx, dy: -2 });
+  const wing = (d: string, dx: number, fold: string): string =>
+    group('translate(2 6)', shape(d, DUSK, 0.24)) + p.form(d, p.lin(ramp(SHIRT.light, SHIRT.base, mix(SHIRT.base, SHIRT.shade, 0.6)), -20, 326, 20, 412), SHIRT.shade, { w: 11, a: 0.55, dx, dy: -2, glow: 0.5, inner: fold });
   // The left wing sits low and tucked in, the right one rides up and pokes out over the cardigan.
-  return wing('M-46 330C-44 350 -30 366 -10 374L-31 408C-46 394 -58 370 -57 344C-54 338 -50 333 -46 330Z', 2) + wing('M46 312C48 334 28 352 -6 364L27 393C46 378 62 356 66 332C60 324 53 317 46 312Z', -2);
+  return (
+    wing('M-46 330C-44 350 -30 366 -10 374L-31 408C-46 394 -58 370 -57 344C-54 338 -50 333 -46 330Z', 2, p.dab(SHIRT.deep, -20, 382, 20, 10, 0.4, 24)) +
+    wing('M46 312C48 334 28 352 -6 364L27 393C46 378 62 356 66 332C60 324 53 317 46 312Z', -2, p.dab(SHIRT.deep, 40, 350, 30, 9, 0.42, -44))
+  );
 }
 
 /** Cardigan: a back neck band, two open fronts with ribbed edges, a patch pocket. */
@@ -785,15 +830,21 @@ function cardigan(p: Paint): string {
   const bandR = 'M50 326C54 392 44 480 40 652L56 652C60 540 66 440 64 340Z';
   const hem = (x0: number, x1: number): string => {
     const d = `M${x0} 632Q${(x0 + x1) / 2} 640 ${x1} 632L${x1} 654Q${(x0 + x1) / 2} 663 ${x0} 654Z`;
-    return p.form(d, WOOL.base, WOOL.shade, { w: 10, a: 0.6, dx: -2, dy: -2, inner: ribs([x0, 630], [x1, 630], [0, 34], Math.round((x1 - x0) / 6)) });
+    return p.form(d, p.lin(ramp(mix(WOOL.base, WOOL.light, 0.35), WOOL.base, WOOL.shade), x0, 0, x1 + 14, 0), WOOL.shade, { w: 12, a: 0.6, dx: -3, dy: -2, glow: 0.35, inner: ribs([x0, 630], [x1, 630], [0, 34], Math.round((x1 - x0) / 6)) });
   };
-  const front = (d: string, x: number, lit: number): string =>
-    p.form(d, p.lin(ramp(mix(WOOL.base, WOOL.light, lit), WOOL.base, mix(WOOL.base, WOOL.shade, 0.4)), x, 380, x + 60, 640), WOOL.shade, { w: 26, a: 0.7, dx: -6, dy: -4, inner: stitches(p, x, 340, 86, 312) });
-  const band = (d: string, x0: number): string => p.form(d, p.lin(ramp(WOOL.light, WOOL.base), x0, 0, x0 + 18, 0), WOOL.shade, { w: 7, a: 0.6, dx: -2, dy: -1, inner: line(`M${x0 + 6} 330C${x0 + 14} 440 ${x0 + 12} 540 ${x0 + 1} 660M${x0 + 12} 330C${x0 + 20} 440 ${x0 + 18} 540 ${x0 + 7} 660`, WOOL.deep, 1.6, 0.32) });
+  const front = (d: string, x: number, lit: number, folds: string): string =>
+    p.form(d, p.lin(ramp(mix(WOOL.base, WOOL.light, lit), WOOL.base, mix(WOOL.base, WOOL.shade, 0.5)), x, 380, x + 60, 640), WOOL.shade, { w: 30, a: 0.7, dx: -7, dy: -4, glow: 0.6, inner: stitches(p, x, 340, 86, 312) + folds });
+  // Loose knit: soft ridges down the front, hollows under the arms and at the waist.
+  const foldsL =
+    p.dab(WOOL.light, -92, 400, 40, 40, 0.7, -20) + p.dab(WOOL.light, -84, 540, 14, 100, 0.55, 2) + p.dab(WOOL.dusk, -66, 560, 9, 90, 0.45, 3) + p.dab(WOOL.dusk, -112, 452, 22, 40, 0.6, -24) +
+    p.dab(WOOL.dusk, -80, 470, 34, 7, 0.4, 24) + p.dab(WOOL.dusk, -78, 616, 30, 9, 0.5, -8) + p.dab(WOOL.dusk, -52, 372, 20, 34, 0.5);
+  const foldsR =
+    p.dab(WOOL.light, 82, 392, 30, 24, 0.55, 22) + p.dab(WOOL.light, 72, 510, 10, 90, 0.4, -2) + p.dab(WOOL.dusk, 104, 520, 20, 170, 0.6) + p.dab(WOOL.dusk, 112, 452, 26, 42, 0.6, 24) +
+    p.dab(WOOL.dusk, 84, 474, 32, 7, 0.45, -24) + p.dab(WOOL.dusk, 76, 632, 34, 9, 0.5, 8) + p.dab(WOOL.dusk, 64, 370, 22, 34, 0.6);
+  const band = (d: string, x0: number): string => p.form(d, p.lin(ramp(WOOL.light, WOOL.base), x0, 0, x0 + 18, 0), WOOL.shade, { w: 8, a: 0.6, dx: -2, dy: -1, glow: 0.4, inner: line(`M${x0 + 6} 330C${x0 + 14} 440 ${x0 + 12} 540 ${x0 + 1} 660M${x0 + 12} 330C${x0 + 20} 440 ${x0 + 18} 540 ${x0 + 7} 660`, WOOL.deep, 1.6, 0.32) });
   const knob = (x: number, y: number): string => disc(x + 1, y + 1.5, 6, WOOL.deep, 0.6) + disc(x, y, 5.6, '#7A4526') + disc(x - 1.6, y - 1.8, 1.8, '#E0A06A', 0.9);
   return (
-    front(left, -126, 0.55) + front(right, 40, 0.2) +
-    p.dab(WOOL.light, -88, 412, 40, 66, 0.5, 14) +
+    front(left, -126, 0.6, foldsL) + front(right, 40, 0.2, foldsR) +
     hem(-98, -56) + hem(50, 98) +
     band(bandL, -58) + band(bandR, 42) +
     p.form('M58 566Q74 570 88 566L89 612Q73 618 57 613Z', mix(WOOL.base, WOOL.light, 0.25), WOOL.shade, { w: 9, a: 0.7, dx: -2, dy: -2, inner: stitches(p, 54, 578, 40, 44), over: ribs([57, 566], [89, 566], [0, 10], 7) }) +
@@ -805,80 +856,98 @@ function neck(p: Paint): string {
   const d = 'M-40 262C-39 300 -40 322 -56 344C-46 370 -20 404 -8 404C10 400 42 364 54 338C40 322 37 300 38 262Z';
   return p.form(d, p.lin(ramp(SKIN.base, mix(SKIN.light, SKIN.base, 0.5), SKIN.base, SKIN.shade), -34, 0, 36, 0), SKIN.deep, {
     w: 14, a: 0.35, dx: -4, dy: 0,
-    inner: p.dab(mix(SKIN.shade, SKIN.deep, 0.5), 4, 300, 60, 34, 0.95) + p.dab(SKIN.shade, 4, 340, 8, 24, 0.6) + p.dab(SKIN.light, -14, 338, 8, 20, 0.5),
+    glow: 0.3,
+    inner:
+      p.dab(SKIN.deep, 6, 300, 62, 38, 0.85) + p.dab(SKIN.dusk, 32, 322, 22, 50, 0.4) + p.dab(SKIN.shade, 4, 344, 9, 24, 0.7) + p.dab(SKIN.light, -14, 342, 9, 22, 0.6) +
+      p.dab(SKIN.shade, -34, 352, 26, 10, 0.5, 40) + p.dab(SKIN.light, -20, 372, 16, 9, 0.5, 40),
   });
 }
 
 /* Hands -------------------------------------------------------------------------------------- */
 
-const skinTube = (p: Paint, nodes: readonly Node[], a = 0.75): string => {
+/** A lit finger, wrist or back of a hand, with the shadow it throws on whatever is behind it. */
+const skinTube = (p: Paint, nodes: readonly Node[], a = 0.55, cast = 0.7): string => {
   const [x0, y0, w0] = nodes[0] as Node;
-  return p.form(tube(nodes), p.lin(ramp(mix(SKIN.light, SKIN.highlight, 0.2), SKIN.base), x0, y0 - w0, x0, y0 + w0 * 1.4), SKIN.shade, { w: 8, a, dx: -1.5, dy: -2, steps: 3 });
+  const fill = p.shared('skin', ramp(mix(SKIN.light, SKIN.highlight, 0.3), SKIN.light, SKIN.base), Math.round(x0), Math.round(y0 - w0), Math.round(x0), Math.round(y0 + w0 * 1.5));
+  return p.form(tube(nodes), fill, SKIN.shade, { w: 8, a, dx: -1.2, dy: -2.2, steps: 3, cast });
 };
 
-/** His fist around the bouquet, thumb side up; the wrist is at the right. */
+/** A short clean nail at the end of a finger pointing along `deg`. */
+const nail = (p: Paint, x: number, y: number, deg: number, k = 1): string =>
+  p.stamp('nail', `translate(${x} ${y}) rotate(${deg}) scale(${k})`, () => shape('M-5 -3.4C-1 -4.4 4.4 -3.4 5 0C4.4 3.4 -1 4.4 -5 3.4C-6.2 1.6 -6.2 -1.6 -5 -3.4Z', '#EFC09E') + line('M-4 -1.8C0 -2.7 2.6 -2 3.8 -0.6', '#FFEBD8', 1.1, 0.7) + line('M-5.2 -2.6C-6.4 -1 -6.4 1 -5.2 2.6', SKIN.shade, 1, 0.6));
+
+/** His fist around the bouquet, thumb on top, seen from the back; the wrist is at the right. */
 function fist(p: Paint): string {
-  const finger = (x: number, y: number, len: number): string => skinTube(p, [[x + 12, y - 1, 6.6], [x, y, 7.2], [x - len, y + 1.5, 6.6]]);
+  const finger = (y: number, len: number): string => skinTube(p, [[12, y, 7], [0, y - 1, 7.7], [-len * 0.6, y + 0.5, 7.2], [-len, y + 3, 5.6]]) + p.dab(SKIN.highlight, 0, y - 3, 7, 4, 0.6) + p.dab(SKIN.deep, -len - 2, y + 3, 9, 8, 0.4);
   return (
-    skinTube(p, [[42, 6, 13.5], [22, 4, 16], [4, 1, 16]]) +
-    finger(2, 14, 13) + finger(2, 4, 16) + finger(2, -7, 15) +
-    skinTube(p, [[20, -10, 7], [6, -18, 6.6], [-8, -19, 5.6]])
+    skinTube(p, [[48, 9, 13], [28, 6, 16.5], [10, 3, 19]], 0.6) +
+    finger(20, 14) + finger(10.5, 19) + finger(0, 21) + finger(-10, 18) +
+    p.dab(SKIN.light, 22, -1, 15, 9, 0.7) +
+    skinTube(p, [[24, -11, 8], [10, -22, 7.6], [-4, -26, 6.8], [-15, -26, 5.2]]) + nail(p, -13, -27, 182)
   );
 }
 
 /** A hand laid flat on his chest, fingers to the left. */
 function flatHand(p: Paint): string {
+  const finger = (nodes: readonly Node[], deg: number, k: number): string => {
+    const [x, y] = nodes[nodes.length - 1] as Node;
+    const [bx, by] = nodes[1] as Node;
+    return skinTube(p, nodes) + p.dab(SKIN.shade, bx, by + 1, 4, 6, 0.4) + nail(p, x + 1, y - 0.6, deg, k);
+  };
   return (
-    skinTube(p, [[42, 13, 14], [22, 5, 17.5], [4, -1, 18], [-5, -2, 16]]) +
-    skinTube(p, [[-1, 13, 6], [-16, 15, 6], [-28, 14, 5]]) +
-    skinTube(p, [[-3, 4, 6.6], [-22, 5, 6.5], [-39, 3, 5.2]]) +
-    skinTube(p, [[-3, -6, 6.6], [-23, -6, 6.5], [-42, -8, 5.2]]) +
-    skinTube(p, [[-1, -15, 6.4], [-19, -16, 6.3], [-37, -19, 5]]) +
-    skinTube(p, [[18, -11, 7.4], [6, -24, 6.8], [-9, -31, 5.4]]) +
-    p.dab(SKIN.light, 8, -2, 15, 10, 0.8)
+    skinTube(p, [[48, 13, 13], [30, 7, 16.5], [12, 1, 19.5], [0, 0, 18]], 0.6) +
+    finger([[4, 14, 6.4], [-11, 17, 6], [-23, 19, 5.4], [-32, 21, 4.2]], 170, 0.86) +
+    finger([[0, 5, 7], [-20, 6, 6.7], [-34, 7, 6.1], [-45, 9, 4.7]], 172, 0.96) +
+    finger([[0, -5, 7.1], [-21, -6, 6.8], [-37, -7, 6.2], [-49, -7, 4.8]], 180, 1) +
+    finger([[4, -14, 6.9], [-16, -18, 6.6], [-31, -21, 6], [-42, -22, 4.7]], 186, 0.96) +
+    skinTube(p, [[24, -9, 8.4], [12, -25, 7.6], [0, -35, 6.8], [-10, -40, 5.2]]) + nail(p, -8, -40, 206, 1.02) +
+    p.dab(SKIN.light, 14, -4, 17, 10, 0.75) + p.dab(SKIN.highlight, 0, -11, 6, 5, 0.45) + p.dab(SKIN.highlight, -3, -2, 6, 5, 0.45) + p.dab(SKIN.highlight, -3, 8, 6, 4, 0.35)
   );
 }
 
 /* Theo ---------------------------------------------------------------------------------------- */
 
 function theo(ctx: ArtContext, mood: Mood): string {
-  const p = new Paint(ctx, mood === 'smitten' ? 'loveSmitten' : 'loveWaiting');
+  const p = new Paint(ctx, mood === 'smitten' ? 'him2' : 'him1');
   const at = (inner: string): string => group(`translate(${THEO.x} 0)`, inner);
-  const body = feet(p) + trousers(p);
+  const legs = feet(p) + trousers(p);
   const top = neck(p) + shirt(p) + cardigan(p) + collar(p);
-  if (mood === 'waiting') {
-    // Flowers behind his hip, the other hand rubbing the back of his neck.
-    const back = group('translate(-88 640) rotate(-68)', bouquet(p));
-    const armL = sleeve(p, [[-98, 388, 27], [-122, 442, 27], [-134, 500, 25], [-136, 556, 22], [-126, 604, 20], [-104, 638, 18]]);
-    const armR =
-      skinTube(p, [[96, 312, 15], [72, 304, 16], [48, 302, 15], [18, 306, 12]]) +
-      sleeve(p, [[188, 350, 25], [160, 330, 22], [128, 317, 20], [102, 312, 18]], stain(p, 146, 325, 0.95, 14)) +
-      sleeve(p, [[82, 404, 30], [134, 388, 28], [186, 355, 25]], '', false);
-    return p.wrap(at(back + armL + armR + body + top) + head(p, mood));
-  }
-  const flowers = group('translate(-217 460) rotate(-8)', bouquet(p));
-  const upper = sleeve(p, [[-96, 388, 28], [-126, 446, 26], [-142, 502, 24]], '', false) + sleeve(p, [[96, 388, 28], [126, 446, 26], [141, 508, 24]], '', false);
-  const foreL = sleeve(p, [[-141, 503, 23], [-160, 498, 21], [-182, 482, 18]]);
-  const foreR = sleeve(p, [[140, 510, 23], [112, 502, 21], [80, 482, 18]], stain(p, 113, 503, 0.92, 14));
   const petal = (x: number, y: number, k: number, deg: number, c: string): string =>
     group(
       `translate(${x} ${y}) rotate(${deg}) scale(${k})`,
       shape('M-2 -15C4 -19 15 -13 15 -3C15 8 6 13 1 19C-5 14 -15 8 -15 -3C-15 -12 -8 -18 -2 -15Z', p.fit(`fallen${c}`, (id) => linear(id, ramp(lighten(c, 0.45), c, darken(c, 0.12)), 0, 0, 0.6, 1))) +
         shape('M1 19C-5 8 -4 -4 -2 -15C6 -6 6 8 1 19Z', darken(c, 0.14), 0.45),
     );
+  if (mood === 'waiting') {
+    // One arm goes behind his back, where the flowers are not hidden at all. The other hand rubs his neck.
+    const secret = group('translate(34 612) rotate(56)', bouquet(p));
+    const armL = sleeve(p, [[-98, 388, 28], [-126, 446, 27], [-141, 506, 25], [-132, 560, 24], [-98, 592, 22], [-54, 608, 20]], false);
+    const armR =
+      skinTube(p, [[96, 312, 15], [72, 304, 16], [48, 302, 15], [18, 306, 12]], 0.8, 0) +
+      sleeve(p, [[188, 350, 25], [160, 330, 22], [128, 317, 20], [102, 312, 18]]) +
+      sleeve(p, [[82, 404, 30], [134, 388, 28], [186, 355, 25]], false);
+    const dropped = group('translate(142 1108) scale(1 0.5)', petal(0, 0, 0.9, 80, PETAL.magenta));
+    return p.wrap(at(secret + armL + armR + legs + top + head(p, mood) + dropped));
+  }
+  const flowers = group('translate(-179 502) rotate(-10)', bouquet(p));
+  const upper = sleeve(p, [[-96, 388, 28], [-122, 448, 27], [-128, 516, 25]], false) + sleeve(p, [[96, 388, 28], [126, 446, 26], [141, 508, 24]], false);
+  const foreL = sleeve(p, [[-112, 527, 24], [-155, 516, 19]]);
+  const foreR = sleeve(p, [[140, 510, 23], [112, 502, 21], [80, 482, 18]]);
   const petals =
-    petal(-238, 556, 0.95, 38, PETAL.magenta) + petal(-196, 622, 0.8, -52, PETAL.coral) + petal(-254, 694, 0.9, 74, PETAL.peach) + petal(-206, 792, 0.8, 16, PETAL.magenta) +
-    group('translate(-190 1112) scale(1 0.5)', petal(0, 0, 0.9, 100, PETAL.coral));
-  return p.wrap(at(body + upper + top + group('translate(38 464) rotate(16)', flatHand(p)) + foreR + flowers + group('translate(-211 466) rotate(24)', fist(p)) + foreL + petals) + head(p, mood));
+    petal(-176, 584, 0.9, 38, PETAL.magenta) + petal(-126, 742, 0.8, -52, PETAL.coral) + petal(-178, 826, 0.8, 74, PETAL.peach) +
+    group('translate(-160 1112) scale(1 0.5)', petal(0, 0, 0.9, 100, PETAL.coral));
+  const upperBody = upper + top + head(p, mood) + group('translate(38 464) rotate(16)', flatHand(p)) + foreR + flowers + group('translate(-177 506) rotate(8)', fist(p)) + foreL;
+  // He leans in, from the hips.
+  return p.wrap(at(legs + group('rotate(-3 0 650)', upperBody) + petals));
 }
 
 /* The lookout ------------------------------------------------------------------------------- */
 
-/** Where the paving meets the balustrade, and the point its lines run to. */
+/** Where the paving meets the balustrade, and the point its lines run to: the sun, right between the two of them. */
 const WALL_FOOT = 872;
 const VANISH: Xy = [470, 610];
 /** The little table they will end up at. */
-const TABLE = { x: 490, top: 742, foot: 938 } as const;
+const TABLE = { x: 822, top: 742, foot: 938 } as const;
 
 function sky(p: Paint): string {
   const rnd = seeded(12);
@@ -902,7 +971,10 @@ function sky(p: Paint): string {
     cloud(330, 452, 210, 15, '#FFE9D0', 0.6) +
     cloud(700, 384, 280, 24, '#F3B9CB', 0.6) +
     cloud(620, 486, 230, 16, '#FFE4C8', 0.7) +
-    cloud(60, 516, 200, 18, '#FFCDBD', 0.6)
+    cloud(60, 516, 200, 18, '#FFCDBD', 0.6) +
+    // The last of the sun.
+    p.dab('#FFF3CF', VANISH[0], 584, 190, 150, 0.9) +
+    disc(VANISH[0], 588, 50, p.lin(ramp('#FFFBEA', '#FFE6A6', '#FFC98E'), 0, 538, 0, 632))
   );
 }
 
@@ -935,29 +1007,47 @@ function city(p: Paint): string {
     shape(far, p.lin([{ o: 0, c: mix(SKY.haze, SKY.high, 0.25) }, { o: 1, c: SKY.low }], 0, 490, 0, 660), 0.75) +
     shape(near, p.lin([{ o: 0, c: mix(SKY.haze, SKY.dusk, 0.48) }, { o: 1, c: mix(SKY.haze, SKY.glow, 0.35) }], 0, 560, 0, 730)) +
     shape(lamps, '#FFE3A1', 0.9) +
-    p.dab(SKY.glow, VANISH[0], 690, 460, 80, 0.75)
+    p.dab(SKY.glow, VANISH[0], 690, 460, 80, 0.75) +
+    p.dab('#FFF0C8', VANISH[0], 606, 120, 56, 0.55)
   );
 }
 
 /** Stone balustrade across the back, with a hedge below it on the far side. */
 function balustrade(p: Paint): string {
-  const post = (x: number): string => `M${x - 9} 846V832C${x - 24} 806 ${x - 22} 778 ${x - 8} 752C${x - 5} 740 ${x - 5} 728 ${x - 11} 716V696H${x + 11}V716C${x + 5} 728 ${x + 5} 740 ${x + 8} 752C${x + 22} 778 ${x + 24} 806 ${x + 9} 832V846Z`;
+  const turned = 'M-9 846V832C-24 806 -22 778 -8 752C-5 740 -5 728 -11 716V696H11V716C5 728 5 740 8 752C22 778 24 806 9 832V846Z';
+  const post = (x: number): string =>
+    p.stamp('post', `translate(${x} 0)`, () =>
+      p.form(turned, p.lin(ramp(mix(SKY.stone, '#FFE9DC', 0.7), SKY.stone, SKY.stoneShade), -18, 0, 22, 0), '#8468A6', { w: 12, a: 0.5, dx: -3, dy: -1, inner: p.dab('#8468A6', 2, 748, 16, 8, 0.6) + p.dab('#8468A6', 2, 838, 18, 10, 0.6) + p.dab('#8468A6', 0, 704, 18, 9, 0.7) + p.dab('#FFF6EC', -9, 796, 6, 26, 0.9) }));
   let posts = '';
-  let glints = '';
-  for (let x = 14; x < 900; x += 54) {
-    posts += post(x);
-    glints += `M${x - 11} 780C${x - 16} 796 ${x - 15} 808 ${x - 9} 822`;
-  }
+  for (let x = 14; x < 900; x += 54) posts += post(x);
   const rail = (y: number, h: number): string =>
     `<rect y="${y}" width="900" height="${h}" fill="${p.lin(ramp(lighten(SKY.stone, 0.45), SKY.stone, SKY.stoneShade), 0, y, 0, y + h)}"/><rect y="${y}" width="900" height="3" fill="#FFF4EA" fill-opacity="0.8"/>`;
   return (
     `<rect y="690" width="900" height="190" fill="${p.lin(ramp('#C09CBC', '#8C74A8'), 0, 690, 0, 870)}"/>` +
     p.dab(SKY.glow, VANISH[0], 712, 330, 60, 0.7) +
-    shape(posts, p.lin(ramp(mix(SKY.stone, '#FFE9DC', 0.4), SKY.stone, SKY.stoneShade), 0, 690, 0, 850)) +
-    line(glints, '#FFF4EA', 4, 0.5) +
+    posts +
     rail(674, 26) +
     rail(842, 32) +
     `<rect y="700" width="900" height="9" fill="${SKY.dusk}" fill-opacity="0.22"/>`
+  );
+}
+
+/** Two pigeons on the rail, one of them combed. They have been through this. */
+function pigeons(p: Paint): string {
+  const bird = (x: number, dir: 1 | -1, body: string, dim: string, extra: string): string =>
+    group(
+      `translate(${x} 666) scale(${dir * 1.1} 1.1)`,
+      line('M-6 0V8M2 0V8', '#E58A7C', 2.4) +
+        p.form('M-20 -12C-30 -10 -40 -5 -47 1C-38 4 -28 4 -21 1C-12 7 8 6 14 -5C20 -14 17 -22 18 -29C18 -39 7 -43 0 -38C-6 -33 -5 -26 -9 -20C-12 -15 -16 -13 -20 -12Z', p.lin(ramp(lighten(body, 0.35), body, dim), -10, -40, 0, 6), dim, { w: 10, a: 0.6, dx: -2 * dir, dy: -3, glow: 0.5 }) +
+        shape('M-32 -2C-24 -15 -8 -19 1 -11C-2 1 -16 5 -32 -2Z', dim, 0.55) +
+        shape('M17 -32L26 -28L17 -25Z', '#F2A65E') +
+        p.dab('#FF8FA8', 11, -25, 7, 5, 0.8) +
+        extra,
+    );
+  return (
+    p.dab(DUSK, VANISH[0], 676, 74, 7, 0.4) +
+    bird(438, 1, '#FFF4EE', '#C9ACD0', line('M6 -32q3 -4 6 0', '#4A3355', 2)) +
+    bird(500, -1, '#A79BCB', '#6F6199', disc(9, -31, 2.4, '#2E2140') + disc(9.8, -31.9, 0.9, '#FFFFFF') + line('M2 -38l-6 -9M6 -40l0 -11M10 -39l6 -8M-24 -11l-9 -7', '#6F6199', 2.4) + leaf(p, 5, -46, 13, -60, '#B5DB74', '#77AE4E', 0.42))
   );
 }
 
@@ -1069,9 +1159,9 @@ function tree(p: Paint): string {
     const a = rnd(0, Math.PI * 2);
     const r = Math.sqrt(rnd()) * 74;
     const [x, y] = [856 + Math.cos(a) * r, 584 + Math.sin(a) * r * 0.95];
-    const k = (x + y - 1440) / 150;
-    const lit = mix(mix('#B5DBA2', '#86BF95', rnd()), SKY.dusk, Math.max(0.02, Math.min(0.42, 0.18 + k * 0.4)));
-    const one = leaf(x, y, rnd(34, 48), rnd(-160, -20) + (x < 856 ? -20 : 20), lit, mix(lit, '#4F6E84', 0.42), 0.4);
+    const k = Math.max(0, Math.min(4, Math.round(((x + y - 1440) / 150) * 3 + 2)));
+    const lit = mix(k % 2 ? '#A9D99A' : '#8CCB95', SKY.dusk, 0.04 + k * 0.09);
+    const one = leaf(p, x, y, rnd(34, 48), rnd(-160, -20) + (x < 856 ? -20 : 20), lit, mix(lit, '#4F6E84', 0.42), 0.4);
     if (i < 26) back += one;
     else front += one;
   }
@@ -1088,9 +1178,9 @@ function tree(p: Paint): string {
 
 function backdrop(ctx: ArtContext): string {
   const p = new Paint(ctx, 'meetBg');
-  // Where they stand: a soft contact shadow, falling away from the lamp.
+  // Where he stands: a soft contact shadow, falling away from the lamp. Hers walks with her.
   const stand = (x: number, w: number): string => p.dab('#5C4688', x + 26, THEO.ground + 6, w * 1.35, 24, 0.42) + p.dab('#4C3A78', x + 4, THEO.ground, w, 13, 0.75);
-  return p.wrap(sky(p) + city(p) + balustrade(p) + floor(p) + stringLights(p) + lamp(p) + tree(p) + table(p) + stand(HER_X, 92) + stand(THEO.x - 4, 118));
+  return p.wrap(sky(p) + city(p) + balustrade(p) + pigeons(p) + floor(p) + stringLights(p) + lamp(p) + group('translate(24 -6)', tree(p)) + table(p) + stand(THEO.x - 4, 118));
 }
 
 /* The foreground ---------------------------------------------------------------------------- */
@@ -1101,7 +1191,7 @@ function foreground(ctx: ArtContext): string {
   const bokeh = ([x, y, r, c, a]: readonly [number, number, number, string, number]): string =>
     `<circle cx="${x}" cy="${y}" r="${r}" fill="${p.fit(`bokeh${c}`, (id) => radial(id, [{ o: 0, c, a: 0.5 }, { o: 0.78, c, a: 0.62 }, { o: 0.92, c: lighten(c, 0.4), a: 0.85 }, { o: 1, c, a: 0 }]))}" fill-opacity="${a}"/>`;
   const greens: readonly [string, string][] = [['#6FA08E', '#4B7377'], ['#5E8A86', '#435F72'], ['#8DB793', '#5B8780']];
-  const bunch = (list: readonly (readonly [number, number, number, number, 0 | 1 | 2])[]): string => list.map(([x, y, len, deg, g]) => leaf(x, y, len, deg, ...(greens[g] as [string, string]), 0.3)).join('');
+  const bunch = (list: readonly (readonly [number, number, number, number, 0 | 1 | 2])[]): string => list.map(([x, y, len, deg, g]) => leaf(p, x, y, len, deg, ...(greens[g] as [string, string]), 0.3)).join('');
   const bottom =
     bunch([
       [10, 1210, 210, -84, 1], [70, 1214, 176, -62, 1], [-10, 1150, 150, -50, 0], [130, 1216, 128, -38, 0], [40, 1216, 170, -108, 0], [186, 1226, 84, -26, 2], [110, 1220, 120, -84, 2],
@@ -1117,7 +1207,10 @@ function foreground(ctx: ArtContext): string {
     [-14, -12, 130, 62, 1], [26, -20, 112, 78, 0], [-16, 40, 104, 40, 0], [78, -18, 88, 60, 2], [-14, 96, 84, 30, 2],
     [914, -12, 130, 118, 1], [872, -20, 112, 100, 0], [916, 40, 104, 140, 0], [820, -18, 88, 118, 2], [914, 96, 84, 150, 2],
   ]);
+  // One evening over everybody: lamplight from the left, dusk gathering at the right and below.
+  const evening = p.dab('#FFC98A', 90, 380, 460, 520, 0.17) + p.dab(DUSK, 960, 900, 440, 760, 0.12) + p.dab(DUSK, 450, 1240, 760, 300, 0.2);
   return p.wrap(
+    evening +
     ([[22, 1010, 40, '#FFD78A', 0.8], [92, 1046, 20, '#FF9DB6', 0.8], [880, 1000, 46, '#FFD78A', 0.75], [820, 1056, 22, '#C9A8F2', 0.8]] as const).map(bokeh).join('') +
       bottom + blooms +
       `<rect y="1090" width="900" height="110" fill="${p.lin([{ o: 0, c: '#5C4688', a: 0 }, { o: 1, c: '#5C4688', a: 0.42 }], 0, 1090, 0, 1200)}"/>` +

@@ -22,7 +22,7 @@ Read `docs/BRIEF.md` first. Update this file before every push.
 
 ## Next
 - Wait for Krish: feedback from the first play, and a go-ahead for milestone 3 (spa and makeup in full).
-- Ask Krish before updating the public test link. It still shows the milestone 1 art test.
+- The public test link shows milestone 2 since December 27, 2026 (Krish said yes to that one update), built from `ccc4dc2` and played there from start to finish in Chrome. Ask again before the next update.
 
 ## Open questions for Krish
 - Which art option in `docs/ART_VERDICT.md`? Still open on purpose.

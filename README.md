@@ -2,7 +2,7 @@
 
 A touch-first, portrait makeover game for phones. A girl is having a very bad day. You give her a full makeover with your finger and send her off to meet the love of her life.
 
-Working name. Milestone 2 plays from the pick screen to "The End" with one girl. The public link, https://kkray19.github.io/makeover-game/, still shows the older art test. The spec is [`docs/BRIEF.md`](docs/BRIEF.md), status is in [`docs/PROGRESS.md`](docs/PROGRESS.md) and defaults I picked are in [`docs/DECISIONS.md`](docs/DECISIONS.md).
+Working name. Milestone 2 plays from the pick screen to "The End" with one girl. Play it at https://kkray19.github.io/makeover-game/. The spec is [`docs/BRIEF.md`](docs/BRIEF.md), status is in [`docs/PROGRESS.md`](docs/PROGRESS.md) and defaults I picked are in [`docs/DECISIONS.md`](docs/DECISIONS.md).
 
 ## Run it
 

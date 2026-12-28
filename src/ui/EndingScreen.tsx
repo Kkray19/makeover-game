@@ -274,19 +274,26 @@ function Photo({ girl, makeover, onNext }: PartProps) {
   const [photo, setPhoto] = useState<{ url: string; blob: Blob } | null>(null);
   const [note, setNote] = useState('Press and hold the photo to keep it, or use the button.');
   const [sure, setSure] = useState(false);
-  const ready = useSettled(photo !== null, 1200);
+  const [failed, setFailed] = useState(false);
+  const ready = useSettled(photo !== null || failed, 1200);
   useEffect(() => {
     let live = true;
     let url = '';
+    const fail = (): void => {
+      if (!live) return;
+      setFailed(true);
+      setNote('The photo did not come out. Reload the page to try again.');
+    };
     takePhoto(girl, makeover)
       .then((canvas) =>
         canvas.toBlob((blob) => {
-          if (!blob || !live) return;
+          if (!blob) return fail();
+          if (!live) return;
           url = URL.createObjectURL(blob);
           setPhoto({ url, blob });
         }, 'image/png'),
       )
-      .catch(() => live && setNote('The photo did not come out. Reload the page to try again.'));
+      .catch(fail);
     return () => {
       live = false;
       URL.revokeObjectURL(url);
@@ -298,10 +305,10 @@ function Photo({ girl, makeover, onNext }: PartProps) {
   return (
     <div className="app the-end">
       <h1>The End</h1>
-      <div className="photo-wrap">{photo ? <img className="photo" src={photo.url} alt={`${girl.name}, before and after`} /> : <div className="loading">Developing the photo…</div>}</div>
+      <div className="photo-wrap">{photo ? <img className="photo" src={photo.url} alt={`${girl.name}, before and after`} /> : <div className="loading">{failed ? '📷' : 'Developing the photo…'}</div>}</div>
       <p>{note}</p>
       <div className="end-buttons">
-        <button type="button" className="primary" disabled={!ready} onClick={() => void save()}>
+        <button type="button" className="primary" disabled={!ready || !photo} onClick={() => void save()}>
           Save the photo
         </button>
         <button type="button" className="plain" disabled={!ready} onClick={() => setSure(true)}>

@@ -82,12 +82,14 @@ export function PlayScreen({ girl, save, setSave, onRestart }: Props) {
     return { frame: frameFor(girl, now, current), upcoming: soon ? layersOf(soon) : [] };
   }, [girl, done, skipped, choices]);
 
+  /** The step on the card. A step that finishes itself after she went back or skipped it no longer counts. */
+  const current = useRef<string | undefined>(undefined);
   const onDone = useCallback(
     (id: string, option?: string) => {
+      if (current.current !== id) return;
       const text = cheerFor(id);
       setCheer(text ? { id, text } : null);
       setSave((s) => {
-        // Stepping back while a step finishes itself wins.
         if (nextStep(STEPS, s)?.id !== id) return s;
         const key = STEPS.find((d) => d.id === id)?.choice;
         return finishStep(key && option ? { ...s, choices: { ...s.choices, [key]: option } } : s, id);
@@ -138,6 +140,7 @@ export function PlayScreen({ girl, save, setSave, onRestart }: Props) {
   const stepId = step?.id;
   const shownAt = useRef(0);
   useEffect(() => {
+    current.current = stepId;
     shownAt.current = performance.now();
   }, [stepId]);
   const settled = (): boolean => performance.now() - shownAt.current > SETTLE_MS;
@@ -163,6 +166,8 @@ export function PlayScreen({ girl, save, setSave, onRestart }: Props) {
   };
 
   const back = (): void => {
+    if (!settled()) return;
+    setCheer(null);
     setCoverage({ id: '', ratio: 0 });
     setSave((s) => undoStep(s));
   };
@@ -223,10 +228,10 @@ export function PlayScreen({ girl, save, setSave, onRestart }: Props) {
       </section>
 
       {menu === 'open' && (
-        <Sheet title={`${girl.name} is waiting`} text="Your progress is saved on this phone." safe="Keep going" risky="Start over" onSafe={() => setMenu('closed')} onRisky={() => setMenu('sure')} />
+        <Sheet key="open" title={`${girl.name} is waiting`} text="Your progress is saved on this phone." safe="Keep going" risky="Start over" onSafe={() => setMenu('closed')} onRisky={() => setMenu('sure')} />
       )}
       {menu === 'sure' && (
-        <Sheet title="Start over?" text={`${girl.name} goes back to her very bad day.`} safe="Keep going" risky="Yes, start over" onSafe={() => setMenu('closed')} onRisky={onRestart} />
+        <Sheet key="sure" title="Start over?" text={`${girl.name} goes back to her very bad day.`} safe="Keep going" risky="Yes, start over" onSafe={() => setMenu('closed')} onRisky={onRestart} />
       )}
     </div>
   );

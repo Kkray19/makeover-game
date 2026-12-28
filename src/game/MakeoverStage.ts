@@ -867,7 +867,7 @@ export class MakeoverStage {
     const busy = step.runner.phase === 'finishing' || step.runner.phase === 'done';
     const glow = this.pressing ? 0.5 : 0.75 + 0.25 * Math.sin(this.clock / 260);
     step.rings.forEach((ring, i) => {
-      const gone = busy || step.popped.has(i) || (step.grid?.regionRatio(i) ?? 0) > 0.6;
+      const gone = busy || step.popped.has(i) || (step.grid?.regionRatio(i) ?? 0) >= step.def.threshold;
       ring.alpha += ((gone ? 0 : glow) - ring.alpha) * k;
       ring.scale.set(this.pressing || gone ? 1 : 1 + 0.05 * Math.sin(this.clock / 260));
     });

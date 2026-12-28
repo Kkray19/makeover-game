@@ -68,7 +68,10 @@ function print(g: CanvasRenderingContext2D, pic: HTMLCanvasElement, at: { x: num
   g.shadowOffsetY = 12;
   g.fillStyle = '#fffdf8';
   g.beginPath();
-  g.roundRect(-w / 2 - edge, -h / 2 - edge, w + edge * 2, h + edge * 2 + foot.h, 8);
+  // Phones from before iOS 16 cannot draw rounded corners this way.
+  const card = [-w / 2 - edge, -h / 2 - edge, w + edge * 2, h + edge * 2 + foot.h] as const;
+  if ('roundRect' in g) g.roundRect(...card, 8);
+  else (g as CanvasRenderingContext2D).rect(...card);
   g.fill();
   g.shadowColor = 'transparent';
   g.drawImage(pic, -w / 2, -h / 2);
